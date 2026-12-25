@@ -36,6 +36,7 @@ mod settings;
 mod tray;
 mod ui;
 mod updates;
+mod weather;
 mod wl;
 
 use gtk::prelude::*;
@@ -45,8 +46,9 @@ use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 23] = [
+const COMMANDS: [&str; 24] = [
     "menu",
+    "super",
     "painel",
     "notificacoes",
     "captura",
@@ -74,6 +76,7 @@ const HELP: &str = "Uso: wind-shell [comando]
 
 Sem comando, inicia a interface. Com a interface aberta:
   menu           abre ou fecha o menu iniciar
+  super          faz o que estiver escolhido para a tecla Super
   painel         abre ou fecha o painel do sistema
   notificacoes   abre ou fecha a lista de notificações
   dock, ilha     leva o teclado para a dock ou para a ilha
@@ -313,10 +316,20 @@ fn start(app: &gtk::Application) {
         Rc::new(move || p.toggle())
     };
 
-    let t = toggle_menu.clone();
+    // O botão da Wind e a tecla Super abrem o que a pessoa escolheu.
+    let open = {
+        let menu = toggle_menu.clone();
+        Rc::new(move |what: config::Opens| match what {
+            config::Opens::Menu => menu(),
+            config::Opens::Areas => menu(),
+            config::Opens::Nothing => {}
+        })
+    };
+    let (o, c) = (open.clone(), config.clone());
     dock.start.connect_clicked(move |b| {
         b.set_active(false);
-        t();
+        let what = c.get().menu.button;
+        o(what);
     });
     let t = toggle_panel.clone();
     island.button.connect_clicked(move |b| {
@@ -327,9 +340,10 @@ fn start(app: &gtk::Application) {
     island.popup.on_change(move |open| b.set_active(open));
 
     let reload = {
-        let (config, rules, bars) = (config.clone(), rules.clone(), bars.clone());
+        let (config, rules, bars, menu) = (config.clone(), rules.clone(), bars.clone(), menu.clone());
         move || {
             let (before, bar) = (config.get().look.clone(), config.get().bar);
+            let menu_before = (config.get().menu.clone(), config.get().by_category);
             config.reload();
             let look = config.get().look.clone();
             let new_bar = config.get().bar;
@@ -346,6 +360,13 @@ fn start(app: &gtk::Application) {
             // A transparência é só cor: não precisa montar de novo.
             if new_bar != (config::Bar { clear: new_bar.clear, ..bar }) {
                 bars.arrange(new_bar);
+            }
+            // O menu é montado de novo, com o que mudou, na próxima vez que abrir.
+            let menu_now = (config.get().menu.clone(), config.get().by_category);
+            if menu_now != menu_before
+                && let Some(m) = menu.take()
+            {
+                m.popup.destroy();
             }
             if look.wallpaper != before.wallpaper {
                 screen.send(wl::Command::Wallpaper(look.wallpaper));
@@ -366,9 +387,16 @@ fn start(app: &gtk::Application) {
         let i = i.clone();
         move || i.step_light(step)
     };
-    let (d, i) = (dock.clone(), island.clone());
+    let (d, i, c) = (dock.clone(), island.clone(), config.clone());
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
+        (
+            "super",
+            Box::new(move || {
+                let what = c.get().menu.super_key;
+                open(what);
+            }),
+        ),
         ("painel", Box::new(move || toggle_panel())),
         ("notificacoes", Box::new(move || notices.popup.toggle())),
         ("captura", Box::new(shot(false))),

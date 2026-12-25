@@ -23,7 +23,7 @@ Section: x11
 Priority: optional
 Installed-Size: $(du -sk "$root/pkg/usr" | cut -f1)
 Depends: $libs, labwc (>= 0.8), dbus-daemon, dconf-gsettings-backend, gsettings-desktop-schemas, pipewire-pulse, wireplumber, grim, xdg-utils, polkitd, pkexec
-Recommends: fonts-inter, slurp, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon | adwaita-icon-theme, network-manager, bluez, gnome-keyring, libpam-gnome-keyring, upower, power-profiles-daemon | tuned-ppd, ddcutil, flatpak, pci.ids
+Recommends: fonts-inter, slurp, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon | adwaita-icon-theme, network-manager, bluez, gnome-keyring, libpam-gnome-keyring, curl, upower, power-profiles-daemon | tuned-ppd, ddcutil, flatpak, pci.ids
 Description: ambiente gráfico Wind (protótipo)
  Dock, menu iniciar, ilha do sistema, notificações, bandeja, tela de bloqueio,
  papel de parede e configurações com atualizador, sobre o compositor labwc.

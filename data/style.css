@@ -97,6 +97,11 @@ entry selection, text selection { background-color: alpha(var(--w-accent), 0.35)
 .few .big-time { font-size: 84px; margin-left: -4px; }
 .few .big-date { font-size: 18px; }
 
+.sky-now { font-size: 34px; font-weight: 600; font-feature-settings: "tnum"; line-height: 1.1; }
+.sky-text { font-size: 14px; font-weight: 400; color: var(--w-dim); margin-top: 2px; }
+.wind-popup button.sky { padding: 10px 14px; border-radius: 18px; margin-right: 2px; }
+.wind-popup button.sky:hover { background-color: var(--w-up); }
+
 .session { margin-left: 8px; }
 .wind-popup button.round-action { min-width: 44px; min-height: 44px; border-radius: 999px; background-color: var(--w-up); }
 .wind-popup button.round-action:hover { background-color: var(--w-hover); }
@@ -270,6 +275,11 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .set-row > box { margin: 9px 0; }
 .set-keys, .set-fact, .set-value { font-size: 14px; color: var(--w-dim); }
 .set-note { font-size: 13.5px; font-weight: 400; color: var(--w-dim); margin: 10px 20px 0; }
+.set-entry { all: unset; min-height: 38px; padding: 0 14px; border-radius: 12px; background-color: var(--w-up); caret-color: var(--w-fg); font-size: 14px; }
+.set-entry:focus-within { box-shadow: inset 0 0 0 2px var(--w-accent); }
+.set-entry > text { outline: none; }
+.set-entry > text > placeholder { color: var(--w-dim); opacity: 1; font-weight: 400; }
+.set-row:disabled { opacity: 0.45; }
 .wind-popup .set-choice { border-radius: 18px; }
 .wind-popup .set-choice:hover { background-color: var(--w-up); }
 .wind-popup .set-choice:hover .set-value { color: var(--w-fg); }

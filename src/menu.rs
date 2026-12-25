@@ -4,7 +4,7 @@ use crate::clock::{self, Clock};
 use crate::config::Config;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
-use crate::{apps, dialog, dock, files, power};
+use crate::{apps, dialog, dock, files, power, weather};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const WIDTH: i32 = 760;
 const LIST_WIDTH: i32 = 258;
+/// Largura do menu só com a lista.
+const NARROW: i32 = 430;
 
 #[derive(Clone)]
 enum Row {
@@ -35,6 +37,7 @@ pub struct Menu {
     favorites_empty: gtk::Label,
     fav_scroll: gtk::ScrolledWindow,
     clock_card: gtk::Box,
+    sky: Sky,
     order_text: gtk::Label,
     hint: gtk::Label,
     list: gio::ListStore,
@@ -49,7 +52,9 @@ impl Menu {
     pub fn new(app: &gtk::Application, config: Config, dock: Rc<dock::Dock>, clock: &Clock) -> Rc<Self> {
         let popup = Popup::new(app, "wind-menu", false);
         popup.panel.add_css_class("start-menu");
-        popup.panel.set_size_request(px(WIDTH), ui::menu_height(ui::screen().map_or(1080, |s| s.1)));
+        let prefs = config.get().menu.clone();
+        let width = if prefs.side_panel { WIDTH } else { NARROW };
+        popup.panel.set_size_request(px(width), ui::menu_height(ui::screen().map_or(1080, |s| s.1)));
         popup.panel.set_spacing(px(16));
 
         // Busca.
@@ -86,6 +91,18 @@ impl Menu {
         let date = ui::label("", "big-date");
         clock_card.append(&time);
         clock_card.append(&date);
+        time.set_visible(prefs.clock);
+        date.set_visible(prefs.clock);
+        // Relógio de um lado, clima do outro.
+        let line = gtk::Box::builder().build();
+        let sky = Sky::new();
+        clock_card.set_hexpand(true);
+        clock_card.set_valign(gtk::Align::Center);
+        sky.root.set_valign(gtk::Align::Center);
+        sky.root.set_visible(false);
+        line.append(&clock_card);
+        line.append(&sky.root);
+        let clock_card = line;
         side.append(&clock_card);
         clock.on_tick(move || {
             time.set_label(&clock::time());
@@ -98,14 +115,15 @@ impl Menu {
         hint.set_wrap(true);
         hint.set_lines(2);
         hint.set_max_width_chars(16);
-        side.append(&session);
-        side.set_visible(config.get().side_panel);
-        home.append(&side);
+        if prefs.side_panel {
+            side.append(&session);
+            home.append(&side);
+        }
 
         // Lado 2: todos os aplicativos.
         let all =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["all-apps"]).overflow(gtk::Overflow::Hidden).build();
-        if config.get().side_panel {
+        if prefs.side_panel {
             all.set_width_request(px(LIST_WIDTH));
             all.set_hexpand(false);
         } else {
@@ -126,7 +144,16 @@ impl Menu {
             .css_classes(["apps"])
             .build();
         all.append(&gtk::ScrolledWindow::builder().child(&list_view).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
-        home.append(&all);
+        if prefs.side_panel {
+            home.append(&all);
+        } else {
+            // Só a lista: os botões de sessão descem para baixo dela.
+            let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
+            all.set_vexpand(true);
+            col.append(&all);
+            col.append(&session);
+            home.append(&col);
+        }
         stack.add_named(&home, Some("home"));
 
         // Resultados da busca.
@@ -150,6 +177,7 @@ impl Menu {
             favorites_empty,
             fav_scroll,
             clock_card,
+            sky,
             order_text,
             hint,
             list,
@@ -268,6 +296,7 @@ impl Menu {
                 me.stack.set_visible_child_name("home");
                 me.list_view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
                 me.entry.grab_focus();
+                me.show_weather();
             } else {
                 me.ticket.fetch_add(1, Ordering::Relaxed);
             }
@@ -304,11 +333,12 @@ impl Menu {
         self.favorites_empty.set_visible(found.is_empty());
         // Com poucos favoritos eles crescem um pouco e o relógio ocupa o meio, para não sobrar um vazio.
         let few = found.len() <= 8;
+        let clock = self.config.get().menu.clock;
         let icon = px(if few { 64 } else { 54 });
         self.favorites.set_row_spacing(px(if few { 10 } else { 4 }) as u32);
         self.fav_scroll.set_vexpand(!few);
         self.fav_scroll.set_propagate_natural_height(few);
-        self.clock_card.set_vexpand(few);
+        self.clock_card.set_vexpand(few || !clock);
         self.clock_card.set_valign(if few { gtk::Align::Center } else { gtk::Align::End });
         if few {
             self.clock_card.add_css_class("few")
@@ -499,10 +529,14 @@ impl Menu {
             self.stack.set_visible_child_name("home");
             return;
         }
-        let hits: Vec<Row> = apps::search(&self.apps.borrow(), &query, 5).into_iter().cloned().map(Row::App).collect();
+        let prefs = self.config.get().menu.clone();
+        let hits: Vec<Row> = match prefs.find_apps {
+            true => apps::search(&self.apps.borrow(), &query, 5).into_iter().cloned().map(Row::App).collect(),
+            false => Vec::new(),
+        };
         self.show_results(&query, hits.clone(), Vec::new());
         self.stack.set_visible_child_name("results");
-        if query.chars().count() < 2 {
+        if query.chars().count() < 2 || !prefs.find_files {
             return;
         }
         let (me, ticket) = (self.clone(), self.ticket.clone());
@@ -532,8 +566,13 @@ impl Menu {
             rows.push(Row::Header("Arquivos".into()));
             rows.extend(files.iter().cloned().map(Row::File));
         }
-        rows.push(Row::Header("Web".into()));
-        rows.push(Row::Web(query.into()));
+        if self.config.get().menu.find_web {
+            rows.push(Row::Header("Web".into()));
+            rows.push(Row::Web(query.into()));
+        }
+        if rows.is_empty() {
+            rows.push(Row::Header("Nada encontrado".into()));
+        }
         replace(&self.results, rows);
         // Quando os arquivos chegam depois, não tira a seleção de um aplicativo já escolhido.
         let keep = !files.is_empty() && before != gtk::INVALID_LIST_POSITION && before as usize <= kept;
@@ -567,6 +606,31 @@ impl Menu {
             }
         }
         self.popup.close();
+    }
+
+    // Clima.
+
+    /// Mostra o que já se sabe e, se estiver velho, busca de novo. Com o menu fechado nada roda.
+    fn show_weather(self: &Rc<Self>) {
+        let prefs = self.config.get().menu.clone();
+        let Some(place) = prefs.place.filter(|_| prefs.weather) else { return self.sky.root.set_visible(false) };
+        let known = weather::known(&place);
+        self.sky.set(&place, known.as_ref());
+        if known.is_some_and(|w| w.fresh(weather::now())) || self.sky.busy.replace(true) {
+            return;
+        }
+        let me = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let p = place.clone();
+            let got = gio::spawn_blocking(move || weather::fetch(&p)).await;
+            let Some(me) = me.upgrade() else { return };
+            me.sky.busy.set(false);
+            match got {
+                Ok(Ok(w)) => me.sky.set(&place, Some(&w)),
+                Ok(Err(e)) => me.sky.failed(&e),
+                Err(_) => {}
+            }
+        });
     }
 
     // Sessão.
@@ -633,6 +697,69 @@ impl Menu {
             glib::idle_add_local_once(move || p.unparent());
         });
         pop.popup();
+    }
+}
+
+/// Clima ao lado do relógio.
+struct Sky {
+    root: gtk::Button,
+    icon: Icon,
+    now: gtk::Label,
+    text: gtk::Label,
+    range: gtk::Label,
+    busy: Cell<bool>,
+}
+
+impl Sky {
+    fn new() -> Self {
+        let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        let top = gtk::Box::builder().spacing(px(8)).halign(gtk::Align::End).build();
+        let icon = Icon::new("cloud", px(34));
+        let now = ui::label("", "sky-now");
+        top.append(&icon);
+        top.append(&now);
+        let text = ui::label("", "sky-text");
+        let range = ui::label("", "sky-text");
+        for l in [&text, &range] {
+            l.set_xalign(1.0);
+            l.set_max_width_chars(20);
+        }
+        col.append(&top);
+        col.append(&text);
+        col.append(&range);
+        // O serviço pede que a fonte dos dados fique a um clique.
+        let root = gtk::Button::builder().child(&col).css_classes(["sky"]).build();
+        root.set_focus_on_click(false);
+        root.connect_clicked(|_| apps::open_uri(weather::SOURCE));
+        Sky { root, icon, now, text, range, busy: Cell::new(false) }
+    }
+
+    fn set(&self, place: &weather::Place, w: Option<&weather::Weather>) {
+        let city = place.name.split(',').next().unwrap_or(&place.name);
+        self.root.set_visible(true);
+        self.root.set_tooltip_text(Some(&format!("{}\nDados de Open-Meteo.com", place.name)));
+        let Some(w) = w else {
+            self.icon.set("cloud");
+            self.now.set_label("");
+            self.text.set_label(city);
+            return self.range.set_label("Buscando…");
+        };
+        let (icon, sky) = w.sky();
+        self.icon.set(icon);
+        self.now.set_label(&weather::degrees(w.now));
+        self.text.set_label(&format!("{city}, {}", sky.to_lowercase()));
+        // Sem internet fica o último valor, com a hora dele.
+        let old = glib::DateTime::from_unix_local(w.at).ok().filter(|_| !w.fresh(weather::now()));
+        self.range.set_label(&match old {
+            Some(at) => format!("Visto {}", clock::ago(&at)),
+            None => format!("{} a {}", weather::degrees(w.low), weather::degrees(w.high)),
+        });
+    }
+
+    fn failed(&self, why: &str) {
+        if self.now.label().is_empty() {
+            self.range.set_label(why);
+        }
     }
 }
 

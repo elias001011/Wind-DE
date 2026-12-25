@@ -553,6 +553,13 @@ impl Popup {
         });
     }
 
+    /// Fecha e esquece a janela, para outra ser montada no lugar.
+    pub fn destroy(&self) {
+        self.close();
+        POPUPS.with_borrow_mut(|all| all.retain(|p| p.window != self.window));
+        self.window.destroy();
+    }
+
     pub fn toggle(&self) {
         if self.is_open() { self.close() } else { self.open() }
     }

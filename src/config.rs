@@ -1,6 +1,7 @@
 //! Preferências em ~/.config/wind/wind.conf. Sem o arquivo, valem os padrões.
 
 use crate::colors::{Accent, Theme};
+use crate::weather::Place;
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 use std::cell::RefCell;
@@ -12,7 +13,7 @@ pub struct Data {
     pub pinned: Vec<String>,
     pub favorites: Vec<String>,
     pub by_category: bool,
-    pub side_panel: bool,
+    pub menu: Menu,
     pub web_search: String,
     pub energy: Energy,
     /// Programas que abrem com a sessão: ligados e desligados pela pessoa.
@@ -23,6 +24,34 @@ pub struct Data {
     pub check_updates: bool,
     pub quiet: bool,
     pub bar: Bar,
+}
+
+/// O que o botão da Wind e a tecla Super abrem.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Opens {
+    Menu,
+    Areas,
+    Nothing,
+}
+
+impl Opens {
+    pub const ALL: [(Opens, &str, &str); 3] =
+        [(Opens::Menu, "menu", "Menu iniciar"), (Opens::Areas, "areas", "Áreas de trabalho"), (Opens::Nothing, "nada", "Nada")];
+}
+
+/// O que o menu iniciar mostra e onde a busca procura.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Menu {
+    /// Favoritos e relógio ao lado da lista.
+    pub side_panel: bool,
+    pub clock: bool,
+    pub weather: bool,
+    pub place: Option<Place>,
+    pub find_apps: bool,
+    pub find_files: bool,
+    pub find_web: bool,
+    pub button: Opens,
+    pub super_key: Opens,
 }
 
 /// Lado da tela onde a dock fica.
@@ -264,7 +293,19 @@ fn parse() -> Data {
         pinned,
         favorites,
         by_category: text("menu", "ordem").as_deref() == Some("categoria"),
-        side_panel: flag("menu", "painel_favoritos", true),
+        menu: Menu {
+            side_panel: flag("menu", "painel_favoritos", true),
+            clock: flag("menu", "relogio", true),
+            weather: flag("clima", "mostrar", false),
+            place: text("clima", "cidade").and_then(|name| {
+                Some(Place { name, lat: kf.double("clima", "latitude").ok()?, lon: kf.double("clima", "longitude").ok()? })
+            }),
+            find_apps: flag("busca", "aplicativos", true),
+            find_files: flag("busca", "arquivos", true),
+            find_web: flag("busca", "internet", true),
+            button: pick(&Opens::ALL, text("menu", "botao")),
+            super_key: pick(&Opens::ALL, text("menu", "tecla_super")),
+        },
         web_search: text("busca", "web").unwrap_or("https://www.google.com/search?q=%s".into()),
         energy: Energy {
             blank: ByPower {

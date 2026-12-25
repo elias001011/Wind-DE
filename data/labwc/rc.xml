@@ -24,8 +24,8 @@
   <desktops number="1" />
   <keyboard>
     <numlock>on</numlock>
-    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="wind-shell menu" /></keybind>
-    <keybind key="Super_R" onRelease="yes"><action name="Execute" command="wind-shell menu" /></keybind>
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="wind-shell super" /></keybind>
+    <keybind key="Super_R" onRelease="yes"><action name="Execute" command="wind-shell super" /></keybind>
     <keybind key="W-a"><action name="Execute" command="wind-shell painel" /></keybind>
     <keybind key="W-n"><action name="Execute" command="wind-shell notificacoes" /></keybind>
     <!-- Vale também com a tela bloqueada: se a tela de bloqueio sumir por algum defeito, este atalho a traz de volta. -->
