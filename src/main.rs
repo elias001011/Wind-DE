@@ -24,6 +24,8 @@ mod dock;
 mod drives;
 mod energy;
 mod files;
+mod front;
+mod greeter;
 mod helper;
 mod icon;
 mod images;
@@ -128,7 +130,8 @@ Funciona mesmo com a interface fechada:
   configuracoes [página]
                  abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, teclado,
                  acessibilidade, inicio, atualizacoes, sobre
-  bloquear       bloqueia a tela até a senha da conta ser digitada";
+  bloquear       bloqueia a tela até a senha da conta ser digitada
+  entrada        tela de entrada do computador, chamada pelo greetd (veja wind-entrada)";
 
 fn main() -> glib::ExitCode {
     let arg = std::env::args().nth(1);
@@ -148,6 +151,10 @@ fn main() -> glib::ExitCode {
         }
         Some("preparar") => return session::prepare(),
         Some("bloquear") => return lock::supervise(),
+        Some(greeter::COMMAND) => {
+            greeter::adopt_locale();
+            return greeter::run();
+        }
         Some(lock::SCREEN) => return lock::screen(std::env::args().nth(2).is_some()),
         Some(ask::WINDOW) => return ask::window(),
         Some("--version") => {

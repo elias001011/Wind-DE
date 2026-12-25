@@ -26,6 +26,15 @@ impl Secret {
         s
     }
 
+    /// Passa a cuidar de bytes já prontos, sem copiar.
+    pub fn from_bytes(v: Vec<u8>) -> Self {
+        Secret(v)
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
     /// Cópia terminada em zero, como as bibliotecas em C pedem. Também se apaga sozinha.
     pub fn c_string(&self) -> Secret {
         let mut v = Vec::with_capacity(self.0.len() + 1);

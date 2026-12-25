@@ -1,0 +1,10 @@
+#!/bin/sh
+# Tela de entrada da Wind, para o greetd. Em /etc/greetd/config.toml:
+#   [default_session]
+#   command = "wind-entrada"
+#   user = "_greetd"
+# Roda sem atalho nenhum, e termina quando a sessão da pessoa vai abrir.
+[ -r /etc/default/keyboard ] && . /etc/default/keyboard
+export XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="$XKBVARIANT" XKB_DEFAULT_MODEL="$XKBMODEL" XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
+# Se a tela cair, abre outra sem reiniciar o compositor.
+exec labwc -C /usr/share/wind/entrada -S "sh -c 'until wind-shell entrada; do sleep 1; done'"

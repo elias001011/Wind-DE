@@ -137,14 +137,18 @@ pub fn account(uid: u32) -> Option<(String, String)> {
     }
     let text = |p: *const c_char| if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() };
     let login = text(entry.pw_name);
-    let full = text(entry.pw_gecos).split(',').next().unwrap_or_default().trim().to_string();
-    let shown = if full.is_empty() {
-        let mut c = login.chars();
-        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-    } else {
-        full
-    };
+    let shown = shown_name(&login, &text(entry.pw_gecos));
     Some((login, shown))
+}
+
+/// O nome completo do cadastro ou, sem ele, o de entrada com a primeira letra maiúscula.
+pub fn shown_name(login: &str, gecos: &str) -> String {
+    let full = gecos.split(',').next().unwrap_or_default().trim();
+    if !full.is_empty() {
+        return full.into();
+    }
+    let mut c = login.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
 #[cfg(test)]

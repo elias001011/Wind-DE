@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- Compositor da tela de entrada: nenhum atalho, nenhum menu e uma área só. Ctrl + Alt + F2 continua abrindo um terminal. -->
+<labwc_config>
+  <core><decoration>server</decoration></core>
+  <keyboard>
+    <numlock>on</numlock>
+    <!-- Sem nenhum atalho escrito, o labwc usaria os dele. Este não faz nada. -->
+    <keybind key="W-F35"><action name="None" /></keybind>
+  </keyboard>
+  <mouse>
+    <context name="Root"><mousebind button="Left" action="Press" /></context>
+  </mouse>
+  <desktops number="1" />
+</labwc_config>

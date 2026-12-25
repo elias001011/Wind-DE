@@ -2161,3 +2161,24 @@ msgstr "Wind's source code"
 
 msgid "Licença GNU GPL, versão 3. Sem nenhuma garantia."
 msgstr "GNU GPL, version 3. No warranty."
+
+msgid "Nenhuma conta neste computador pode entrar por aqui."
+msgstr "No account on this computer can sign in here."
+
+msgid "Nenhum ambiente instalado."
+msgstr "No desktop is installed."
+
+msgid "Trocar de usuário"
+msgstr "Switch user"
+
+msgid "Trocar de ambiente"
+msgstr "Switch desktop"
+
+msgid "Toque de novo para reiniciar."
+msgstr "Press again to restart."
+
+msgid "Toque de novo para desligar."
+msgstr "Press again to shut down."
+
+msgid "Não consegui abrir a sessão. Tente de novo."
+msgstr "Couldn't start the session. Try again."

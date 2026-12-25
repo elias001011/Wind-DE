@@ -65,6 +65,18 @@ Se a janela de senha de administrador não abrir, o comando com `sudo` em um ter
 
 As regras da senha ficam em `/etc/pam.d/wind-bloqueio`. Sem esse arquivo a Wind não bloqueia, para não prender ninguém.
 
+## Tela de entrada
+
+Quem quiser pode trocar a tela de entrada do computador pela da Wind, que tem o mesmo visual do bloqueio. Ela é opcional, não é ligada pelo pacote e usa o **greetd**, que confere a senha e abre a sessão. Em `/etc/greetd/config.toml`:
+
+```toml
+[default_session]
+command = "wind-entrada"
+user = "_greetd"
+```
+
+Com uma conta só, ela pede direto a senha. Com mais de uma, começa pela última usada. A escolha de ambiente só aparece se houver outro instalado. Nenhuma senha é guardada: em disco ficam só o último usuário e o ambiente dele, em `~_greetd/.cache/wind-entrada`.
+
 ## Atalhos
 
 | Tecla | O que faz |
@@ -258,6 +270,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/net.rs`, `src/bt.rs`, `src/audio.rs`, `src/power.rs` | NetworkManager, BlueZ, PipeWire, energia, brilho e sessão |
 | `src/notices.rs`, `src/tray.rs`, `src/awake.rs` | Notificações, bandeja e pedidos de tela acesa |
 | `src/lock.rs`, `src/pam.rs`, `src/secret.rs` | Tela de bloqueio e conferência da senha |
+| `src/greeter.rs`, `src/front.rs`, `data/entrada` | Tela de entrada pelo greetd, e o que ela divide com a de bloqueio |
 | `src/polkit.rs`, `src/ask.rs`, `src/dialog.rs` | Pedidos de administrador, janela de senha e confirmações |
 | `src/settings/` | O aplicativo de configurações, uma página por arquivo |
 | `src/updates.rs`, `data/atualizar/` | Atualizador e o ajudante que instala como administrador |

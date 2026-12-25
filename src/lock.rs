@@ -7,13 +7,12 @@
 //! Quem esconde a área de trabalho é o compositor. Se a tela de bloqueio cair, ele continua
 //! mostrando uma tela vazia até outra tela de bloqueio assumir e liberar com a senha certa.
 
-use crate::clock::{self, Clock};
+use crate::clock::Clock;
+use crate::front::{self, Front};
 use crate::i18n::tr;
-use crate::icon::{self, Icon};
 use crate::pam::{self, Answer};
 use crate::secret::{self, Secret};
-use crate::ui::{self, px};
-use crate::{bus, config, net, power, wl};
+use crate::{bus, config, net, power, ui};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_session_lock::Instance;
@@ -188,11 +187,7 @@ struct Screen {
 struct Face {
     monitor: gdk::Monitor,
     window: gtk::Window,
-    field: gtk::Text,
-    go: gtk::Button,
-    note: gtk::Label,
-    net: Icon,
-    battery: Icon,
+    look: Front,
 }
 
 pub fn screen(simple: bool) -> glib::ExitCode {
@@ -288,141 +283,46 @@ impl Screen {
     /// Cria a tela de um monitor. Vale também para os que forem ligados durante o bloqueio.
     fn cover(self: &Rc<Self>, monitor: &gdk::Monitor) {
         let window = gtk::Window::builder().css_classes(["wind-lock"]).build();
-        let root = gtk::Overlay::new();
-        let picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).build();
-        root.set_child(Some(&picture));
-        // Um monitor recém-ligado ainda não sabe o próprio tamanho; o fundo entra quando ele souber.
-        let paint = {
-            let (picture, wallpaper) = (picture.downgrade(), self.wallpaper.clone());
-            move |m: &gdk::Monitor| {
-                // Nesse começo o GTK chega a informar números sem sentido.
-                let (w, h, k) = (m.geometry().width(), m.geometry().height(), m.scale_factor().clamp(1, 4));
-                if let (Some(p), Some(file), true) = (picture.upgrade(), &wallpaper, (1..=16_384).contains(&w) && (1..=16_384).contains(&h))
-                {
-                    p.set_paintable(wl::dimmed(file, w * k, h * k, 0.45).ok().as_ref());
-                }
-            }
-        };
-        paint(monitor);
-        monitor.connect_geometry_notify(paint);
-
-        let top = gtk::Box::builder().orientation(gtk::Orientation::Vertical).halign(gtk::Align::Center).valign(gtk::Align::Start).build();
-        let time = gtk::Label::builder().css_classes(["lock-time"]).build();
-        let date = gtk::Label::builder().css_classes(["lock-date"]).build();
-        top.append(&time);
-        top.append(&date);
-        root.add_overlay(&top);
-        self.clock.on_tick(move || {
-            time.set_label(&clock::time());
-            date.set_label(&clock::date());
-        });
-
-        let form = gtk::Box::builder()
-            .css_classes(["lock-form"])
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(px(14))
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::Start)
-            .build();
-        form.append(&gtk::Label::builder().label(&self.name).css_classes(["lock-name"]).build());
-        let pill = gtk::Box::builder().css_classes(["lock-field"]).halign(gtk::Align::Center).build();
-        let field = secret::field(tr("Senha"));
-        field.set_buffer(&self.buffer);
-        let go = ui::icon_button("next", px(18), tr("Entrar"), "lock-go");
-        pill.append(&field);
-        pill.append(&go);
-        form.append(&pill);
-        let note = gtk::Label::builder().css_classes(["lock-note"]).wrap(true).justify(gtk::Justification::Center).build();
-        note.set_max_width_chars(48);
-        form.append(&note);
-        root.add_overlay(&form);
-        // Relógio e senha ficam na mesma proporção em qualquer tela, sem um encostar no outro.
-        let upper = top.clone();
-        root.connect_get_child_position(move |all, child| {
-            let at = |part: f64| (all.height() as f64 * part) as i32;
-            let size = |w: &gtk::Widget| (w.measure(gtk::Orientation::Horizontal, -1).1, w.measure(gtk::Orientation::Vertical, -1).1);
-            let y = if child == upper.upcast_ref::<gtk::Widget>() {
-                at(0.208)
-            } else if child.has_css_class("lock-form") {
-                at(0.545).max(at(0.208) + size(upper.upcast_ref()).1 + px(12))
-            } else {
-                return None;
-            };
-            let (w, h) = size(child);
-            Some(gdk::Rectangle::new((all.width() - w) / 2, y, w, h))
-        });
-
-        let (net, battery) = (Icon::new("", px(22)), Icon::new("", px(24)));
-        let corner = gtk::Box::builder()
-            .spacing(px(14))
-            .halign(gtk::Align::End)
-            .valign(gtk::Align::End)
-            .margin_end(px(32))
-            .margin_bottom(px(28))
-            .build();
-        corner.append(&net);
-        corner.append(&battery);
-        root.add_overlay(&corner);
-        window.set_child(Some(&root));
-
+        let look = front::build(&window, monitor, self.wallpaper.as_deref(), &self.clock, &self.buffer);
+        look.name.set_label(&self.name);
         let m = Rc::downgrade(self);
-        field.connect_activate(move |f| {
+        look.on_enter(move |f| {
             if let Some(m) = m.upgrade() {
                 m.submit(f);
             }
         });
-        let (m, f) = (Rc::downgrade(self), field.clone());
-        go.connect_clicked(move |_| {
-            if let Some(m) = m.upgrade() {
-                f.grab_focus();
-                m.submit(&f);
-            }
-        });
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let (m, f) = (Rc::downgrade(self), field.clone());
-        keys.connect_key_pressed(move |_, key, _, _| {
-            let Some(m) = m.upgrade() else { return glib::Propagation::Proceed };
-            if key == gdk::Key::Escape {
-                f.set_text("");
-                return glib::Propagation::Stop;
-            }
-            // Começou a digitar: o recado da tentativa anterior sai.
-            if key.to_unicode().is_some_and(|c| !c.is_control()) && !m.busy.get() {
-                m.empty_once.set(false);
-                m.say(if secret::caps_lock() { tr("O Caps Lock está ligado") } else { "" });
-            }
-            glib::Propagation::Proceed
-        });
-        window.add_controller(keys);
-        let m = Rc::downgrade(self);
-        if let Some(k) = gdk::Display::default().and_then(|d| d.default_seat()).and_then(|s| s.keyboard()) {
-            k.connect_caps_lock_state_notify(move |k| {
-                if let Some(m) = m.upgrade()
-                    && !m.busy.get()
-                {
-                    m.say(if k.is_caps_locked() { tr("O Caps Lock está ligado") } else { "" });
+        let (m, n) = (Rc::downgrade(self), Rc::downgrade(self));
+        look.on_keys(
+            &window,
+            move || {
+                if let Some(m) = m.upgrade().filter(|m| !m.busy.get()) {
+                    m.empty_once.set(false);
+                    m.say(front::caps_note(secret::caps_lock()));
                 }
-            });
-        }
-        gtk::prelude::GtkWindowExt::set_focus(&window, Some(&field));
+            },
+            move |on| {
+                if let Some(m) = n.upgrade().filter(|m| !m.busy.get()) {
+                    m.say(front::caps_note(on));
+                }
+            },
+        );
 
         // Um monitor que sai e volta ganha uma tela nova.
         self.faces.borrow_mut().retain(|f| f.monitor.is_valid() && &f.monitor != monitor);
         self.lock.assign_window_to_monitor(&window, monitor);
-        self.faces.borrow_mut().push(Face { monitor: monitor.clone(), window, field, go, note, net, battery });
+        self.faces.borrow_mut().push(Face { monitor: monitor.clone(), window, look });
         self.show_system();
     }
 
     fn say(&self, text: &str) {
-        self.faces.borrow().iter().for_each(|f| f.note.set_label(text));
+        self.faces.borrow().iter().for_each(|f| f.look.note.set_label(text));
     }
 
     fn set_busy(&self, on: bool) {
         self.busy.set(on);
         for f in self.faces.borrow().iter() {
-            f.go.set_sensitive(!on);
-            f.field.set_editable(!on);
+            f.look.go.set_sensitive(!on);
+            f.look.field.set_editable(!on);
         }
     }
 
@@ -477,7 +377,7 @@ impl Screen {
                 _ => tr("Senha errada"),
             });
             for f in me.faces.borrow().iter().filter(|f| f.window.is_active()) {
-                f.field.grab_focus();
+                f.look.field.grab_focus();
             }
         });
     }
@@ -513,14 +413,7 @@ impl Screen {
     fn show_system(&self) {
         let net = self.net.borrow();
         for f in self.faces.borrow().iter() {
-            f.net.set_visible(net.is_some());
-            if let Some(n) = &*net {
-                f.net.set(n.icon());
-            }
-            f.battery.set_visible(self.battery.get().is_some());
-            if let Some((pct, charging)) = self.battery.get() {
-                f.battery.set_shape(&icon::battery(pct, charging));
-            }
+            f.look.show_system(net.as_ref(), self.battery.get());
         }
     }
 }
