@@ -1,6 +1,6 @@
 //! Página Energia. Só mostra o que este computador tem: sem bateria ou tampa, essas linhas não aparecem.
 
-use super::{App, Card, choice, head, page};
+use super::{App, Card, choice, head, page, pick};
 use crate::bus;
 use crate::config::{Lid, PowerButton};
 use crate::icon::Icon;
@@ -51,13 +51,13 @@ async fn fill(root: gtk::Box, app: Rc<App>) {
         card.add(&wait(&app, icon, title, now, "energia", format!("suspender_minutos{end}")));
     }
     if lid {
-        card.add(&pick(&app, "laptop", "Ao fechar a tampa", &Lid::ALL, e.lid, "tampa"));
+        card.add(&pick(&app, "laptop", "Ao fechar a tampa", &Lid::ALL, e.lid, "energia", "tampa"));
     }
     root.append(&card.0);
 
     root.append(&head("Botão de ligar"));
     let card = Card::new();
-    card.add(&pick(&app, "power", "Ao apertar", &PowerButton::ALL, e.button, "botao_ligar"));
+    card.add(&pick(&app, "power", "Ao apertar", &PowerButton::ALL, e.button, "energia", "botao_ligar"));
     root.append(&card.0);
 }
 
@@ -85,24 +85,6 @@ fn wait(app: &Rc<App>, icon: &str, title: &str, now: u32, group: &'static str, k
     choice(Some(icon), title, &minutes(now), options, move |i| {
         current.set(all[i]);
         app.save(group, &key, &all[i].to_string());
-    })
-}
-
-fn pick<T: Copy + PartialEq + 'static>(
-    app: &Rc<App>,
-    icon: &str,
-    title: &str,
-    all: &'static [(T, &'static str, &'static str)],
-    now: T,
-    key: &'static str,
-) -> gtk::Button {
-    let current = Rc::new(std::cell::Cell::new(now));
-    let name = all.iter().find(|a| a.0 == now).map_or("", |a| a.2);
-    let (c, app) = (current.clone(), app.clone());
-    let options = move || all.iter().map(|a| (a.2.to_string(), a.0 == c.get())).collect();
-    choice(Some(icon), title, name, options, move |i| {
-        current.set(all[i].0);
-        app.save("energia", key, all[i].1);
     })
 }
 

@@ -100,7 +100,7 @@ pub struct Notices {
 
 impl Notices {
     pub fn new(app: &gtk::Application, config: Config, dock: Rc<Dock>, clock: &Clock) -> Rc<Self> {
-        let popup = Popup::new(app, "wind-notices", gtk::Align::End);
+        let popup = Popup::new(app, "wind-notices", true);
         popup.panel.add_css_class("notices");
         popup.panel.set_size_request(px(418), -1);
 
@@ -530,6 +530,7 @@ impl Notices {
         self.toast_box.append(&card);
         self.toasts.borrow_mut().push(Toast { id, card, round });
         self.toast_window.set_default_size(-1, -1);
+        ui::place_corner(&self.toast_window);
         self.toast_window.present();
         if let Some(t) = n.stay {
             self.count(n.id, t);

@@ -29,9 +29,10 @@ const BELL: &str =
 pub fn named(name: &str) -> Shape {
     match name {
         // Marca provisória: três rajadas de vento que se enrolam na ponta.
-        "wind" => {
-            shape("M2.5 8.6 H9.2 A2.7 2.7 0 1 0 6.99 4.35 M2.5 12.4 H18 A3.2 3.2 0 1 0 15.38 7.36 M5.5 16.2 H13.2 A2.7 2.7 0 1 1 10.99 20.45", "")
-        }
+        "wind" => shape(
+            "M2.5 8.6 H9.2 A2.7 2.7 0 1 0 6.99 4.35 M2.5 12.4 H18 A3.2 3.2 0 1 0 15.38 7.36 M5.5 16.2 H13.2 A2.7 2.7 0 1 1 10.99 20.45",
+            "",
+        ),
         "search" => shape("M17 10.75 A6.25 6.25 0 1 1 4.5 10.75 A6.25 6.25 0 1 1 17 10.75 Z M15.3 15.3 L20 20", ""),
         "wifi" => shape(WIFI, WIFI_DOT),
         "wired" => shape("M9 4 H15 V9 H9 Z M4 15.5 H10 V20.5 H4 Z M14 15.5 H20 V20.5 H14 Z M12 9 V12.25 M7 15.5 V12.25 H17 V15.5", ""),
@@ -73,6 +74,15 @@ pub fn named(name: &str) -> Shape {
             "",
         ),
         "startup" => shape("M9 5.5 L18.5 12 L9 18.5 Z M5 5.5 V18.5", ""),
+        "dock" => shape(
+            "M5.5 4.5 H18.5 A1.5 1.5 0 0 1 20 6 V18 A1.5 1.5 0 0 1 18.5 19.5 H5.5 A1.5 1.5 0 0 1 4 18 V6 A1.5 1.5 0 0 1 5.5 4.5 Z M4 14.8 H20",
+            "",
+        ),
+        "layers" => shape("M12 3.8 L20 8.2 L12 12.6 L4 8.2 Z M4.5 12.4 L12 16.5 L19.5 12.4 M4.5 16.2 L12 20.3 L19.5 16.2", ""),
+        "hide" => shape(
+            "M9.9 5.6 A9 9 0 0 1 12 5.4 C17 5.4 20 9.6 20.8 12 A11 11 0 0 1 18.6 15.2 M14.3 14.5 A3.2 3.2 0 0 1 9.6 9.8 M6.6 7.2 A12 12 0 0 0 3.2 12 C4 14.4 7 18.6 12 18.6 A9 9 0 0 0 16.6 17.3 M4.5 4.5 L19.5 19.5",
+            "",
+        ),
         "info" => shape("M20.5 12 A8.5 8.5 0 1 1 3.5 12 A8.5 8.5 0 1 1 20.5 12 Z M12 11 V16.2 M12 7.8 V7.9", ""),
         "settings" => shape(
             "M4 7 H13 M17.6 7 H20 M4 17 H6.4 M11 17 H20 M17.6 7 A2.3 2.3 0 1 1 13 7 A2.3 2.3 0 1 1 17.6 7 Z M11 17 A2.3 2.3 0 1 1 6.4 17 A2.3 2.3 0 1 1 11 17 Z",
@@ -219,6 +229,11 @@ impl Icon {
         o.imp().width.set(1.8);
         o.set(name);
         o
+    }
+
+    pub fn resize(&self, size: i32) {
+        self.imp().size.set(size);
+        self.queue_resize();
     }
 
     pub fn set(&self, name: &str) {

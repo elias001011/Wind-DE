@@ -1,0 +1,207 @@
+//! Onde a dock e a ilha ficam: flutuando ou em uma barra só, em qualquer lado, e escondidas ou não.
+
+use crate::config::Bar;
+use crate::dock::Dock;
+use crate::island::Island;
+use crate::ui::{self, px};
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
+/// Tempo da animação de esconder (style.css, `.away`) e espera depois que o mouse sai.
+const SLIDE: Duration = Duration::from_millis(170);
+const LEAVE: Duration = Duration::from_millis(450);
+
+pub struct Bars {
+    dock: Rc<Dock>,
+    island: Rc<Island>,
+    /// Faixa fina na borda que traz as barras de volta. Só existe na tela com "ocultar" ligado.
+    border: gtk::ApplicationWindow,
+    shown: Cell<bool>,
+    /// Muda a cada pedido, para uma espera antiga não valer.
+    round: Cell<u32>,
+}
+
+impl Bars {
+    pub fn new(app: &gtk::Application, dock: Rc<Dock>, island: Rc<Island>) -> Rc<Self> {
+        let border = gtk::ApplicationWindow::builder().application(app).css_classes(["wind-bar", "wind-border"]).build();
+        // Sem tamanho próprio, o GTK faria uma faixa de 200 px.
+        border.set_default_size(2, 2);
+        border.init_layer_shell();
+        border.set_namespace(Some("wind-borda"));
+        border.set_layer(Layer::Top);
+        border.set_keyboard_mode(KeyboardMode::None);
+        border.set_exclusive_zone(-1);
+        border.set_child(Some(&gtk::Box::builder().width_request(2).height_request(2).build()));
+
+        let me = Rc::new(Bars { dock, island, border, shown: Cell::new(true), round: Cell::default() });
+        for w in [&me.dock.window, &me.island.window, &me.border] {
+            w.connect_close_request(|w| {
+                w.set_visible(false);
+                glib::Propagation::Stop
+            });
+            let motion = gtk::EventControllerMotion::new();
+            let weak = Rc::downgrade(&me);
+            motion.connect_enter(move |_, _, _| {
+                if let Some(me) = weak.upgrade() {
+                    me.show();
+                }
+            });
+            let weak = Rc::downgrade(&me);
+            motion.connect_leave(move |_| {
+                if let Some(me) = weak.upgrade() {
+                    me.leave();
+                }
+            });
+            w.add_controller(motion);
+        }
+        let weak = Rc::downgrade(&me);
+        ui::on_busy(move || {
+            if let Some(me) = weak.upgrade() {
+                if ui::busy() { me.show() } else { me.leave() }
+            }
+        });
+        me
+    }
+
+    /// Monta tudo de novo para uma aparência.
+    pub fn arrange(self: &Rc<Self>, look: Bar) {
+        ui::set_look(look);
+        let (dock, island) = (&self.dock, &self.island);
+        let axis = ui::axis();
+        for w in [&dock.window, &island.window, &self.border] {
+            w.set_visible(false);
+        }
+        for shell in [&dock.shell, &island.shell] {
+            ui::clear(shell);
+            shell.set_orientation(axis);
+        }
+        island.lay();
+        let side = match look.side.vertical() {
+            true => "vertical",
+            false => "horizontal",
+        };
+        for pill in [&dock.pill, &island.pill] {
+            pill.set_css_classes(&["pill", if *pill == dock.pill { "dock" } else { "island" }, side]);
+            let (w, h) = if look.side.vertical() { (ui::bar_thickness(), -1) } else { (-1, ui::bar_thickness()) };
+            pill.set_size_request(w, h);
+        }
+
+        dock.shell.append(&dock.pill);
+        if look.full {
+            let space = gtk::Box::builder().hexpand(!look.side.vertical()).vexpand(look.side.vertical()).build();
+            dock.shell.append(&space);
+            dock.shell.append(&island.pill);
+        } else {
+            island.shell.append(&island.pill);
+        }
+        let away = away_class(look);
+        for shell in [&dock.shell, &island.shell] {
+            shell.set_css_classes(&[if look.full { "bar-full" } else { "bar-loose" }, away]);
+            shell.remove_css_class("away");
+        }
+
+        let screen = ui::screen().unwrap_or((1920, 1080));
+        let length = if look.side.vertical() { screen.1 } else { screen.0 };
+        // A bandeja pode aparecer depois: conta com ela.
+        let island_length = island.pill.measure(axis, -1).1 + ui::bar_px(44);
+        let start = if look.start { ui::bar_px(74) } else { ui::bar_px(20) };
+        let room = if look.full { length - island_length - start - px(24) } else { length - 2 * (island_length + px(24)) - start };
+        dock.lay(room);
+
+        ui::place_bar(&dock.window, false);
+        ui::place_bar(&island.window, true);
+        for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+            self.border.set_anchor(e, dock.window.is_anchor(e));
+        }
+        let (a, b) = if look.side.vertical() { (Edge::Top, Edge::Bottom) } else { (Edge::Left, Edge::Right) };
+        self.border.set_anchor(a, true);
+        self.border.set_anchor(b, true);
+
+        self.shown.set(true);
+        self.present();
+        if look.hide {
+            self.leave();
+        }
+    }
+
+    fn windows(&self) -> Vec<gtk::ApplicationWindow> {
+        let mut out = vec![self.dock.window.clone()];
+        if !ui::look().full {
+            out.push(self.island.window.clone());
+        }
+        out
+    }
+
+    /// Põe as janelas na tela, também depois de um monitor sair e voltar.
+    pub fn present(&self) {
+        if gdk::Display::default().is_none_or(|d| d.monitors().n_items() == 0) {
+            return;
+        }
+        for w in self.windows() {
+            w.set_visible(false);
+            // O tamanho muda com o lado e com o estilo: começa do zero.
+            WidgetExt::unrealize(&w);
+            ui::fit_bar(&w);
+            if self.shown.get() {
+                w.present();
+            }
+        }
+        self.border.set_visible(false);
+        if ui::look().hide {
+            self.border.present();
+        }
+    }
+
+    fn show(&self) {
+        self.round.set(self.round.get() + 1);
+        if !ui::look().hide || self.shown.replace(true) {
+            return;
+        }
+        for shell in [&self.dock.shell, &self.island.shell] {
+            shell.add_css_class("away");
+        }
+        self.windows().iter().for_each(|w| w.present());
+        let shells = [self.dock.shell.clone(), self.island.shell.clone()];
+        // No quadro seguinte, para o deslize começar de fora da tela.
+        glib::timeout_add_local_once(Duration::from_millis(16), move || {
+            shells.iter().for_each(|s| s.remove_css_class("away"));
+        });
+    }
+
+    /// O mouse saiu ou um menu fechou: esconde, se nada mais estiver usando as barras.
+    fn leave(self: &Rc<Self>) {
+        if !ui::look().hide || !self.shown.get() {
+            return;
+        }
+        self.round.set(self.round.get() + 1);
+        let (me, mine) = (self.clone(), self.round.get());
+        glib::timeout_add_local_once(LEAVE, move || {
+            if me.round.get() != mine || ui::busy() || !ui::look().hide {
+                return;
+            }
+            me.shown.set(false);
+            for shell in [&me.dock.shell, &me.island.shell] {
+                shell.add_css_class("away");
+            }
+            glib::timeout_add_local_once(SLIDE, move || {
+                if !me.shown.get() {
+                    me.windows().iter().for_each(|w| w.set_visible(false));
+                }
+            });
+        });
+    }
+}
+
+fn away_class(look: Bar) -> &'static str {
+    use crate::config::Side;
+    match look.side {
+        Side::Bottom => "to-bottom",
+        Side::Top => "to-top",
+        Side::Left => "to-left",
+        Side::Right => "to-right",
+    }
+}

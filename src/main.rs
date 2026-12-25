@@ -6,6 +6,7 @@ mod ask;
 mod audio;
 mod autostart;
 mod awake;
+mod bars;
 mod bt;
 mod bus;
 mod clamp;
@@ -267,6 +268,7 @@ fn start(app: &gtk::Application) {
         std::process::exit(1);
     }
     let config = config::Config::load();
+    ui::set_look(config.get().bar);
     ui::style(&display, &config.get().look);
     follow_size(&display, config.get().look.scale);
     let icons = follow_icon_theme();
@@ -285,6 +287,7 @@ fn start(app: &gtk::Application) {
     let schedule = updates::Schedule::new(config.clone(), notices.clone(), dock.clone());
     let rules = energy::Rules::start(config.clone(), screen.clone(), notices.clone());
     let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app));
+    let bars = bars::Bars::new(app, dock.clone(), island.clone());
     glib::spawn_future_local(polkit::serve());
     glib::spawn_future_local(listen_lock());
     clock.sync();
@@ -324,14 +327,25 @@ fn start(app: &gtk::Application) {
     island.popup.on_change(move |open| b.set_active(open));
 
     let reload = {
-        let (config, rules) = (config.clone(), rules.clone());
+        let (config, rules, bars) = (config.clone(), rules.clone(), bars.clone());
         move || {
-            let before = config.get().look.clone();
+            let (before, bar) = (config.get().look.clone(), config.get().bar);
             config.reload();
             let look = config.get().look.clone();
-            if (look.theme, look.accent) != (before.theme, before.accent) {
+            let new_bar = config.get().bar;
+            if new_bar != bar {
+                ui::set_look(new_bar);
+            }
+            let colors = (look.theme, look.accent) != (before.theme, before.accent);
+            if colors || (new_bar.size, new_bar.clear) != (bar.size, bar.clear) {
                 ui::recolor(&look);
+            }
+            if colors {
                 portal.update(&look);
+            }
+            // A transparência é só cor: não precisa montar de novo.
+            if new_bar != (config::Bar { clear: new_bar.clear, ..bar }) {
+                bars.arrange(new_bar);
             }
             if look.wallpaper != before.wallpaper {
                 screen.send(wl::Command::Wallpaper(look.wallpaper));
@@ -381,31 +395,20 @@ fn start(app: &gtk::Application) {
         app.add_action(&a);
     }
 
-    // Se o monitor desliga e volta, as barras são recolocadas.
-    let bars = [dock.window.clone(), island.window.clone()];
-    for w in &bars {
-        w.connect_close_request(|w| {
-            w.set_visible(false);
-            glib::Propagation::Stop
-        });
-        w.present();
-    }
+    bars.arrange(config.get().bar);
     restore_monitors();
-    display.monitors().connect_items_changed(move |m, _, _, added| {
+    // Se o monitor desliga e volta, as barras são recolocadas.
+    let b = bars.clone();
+    display.monitors().connect_items_changed(move |_, _, _, added| {
         if added > 0 {
             restore_monitors();
         }
-        if m.n_items() > 0 {
-            for w in &bars {
-                w.set_visible(false);
-                w.present();
-            }
-        }
+        b.present();
     });
 
     autostart::run(&config);
 
     // Vive enquanto a sessão existir, mesmo sem nenhuma janela visível.
     std::mem::forget(app.hold());
-    std::mem::forget((dock, island, apps_watch, icons));
+    std::mem::forget((bars, apps_watch, icons));
 }

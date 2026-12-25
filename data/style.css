@@ -20,31 +20,53 @@
 }
 .dim { color: var(--w-dim); font-size: 14.5px; font-weight: 400; }
 
-/* Barras de baixo. A margem guarda a sombra (SHADE em ui.rs) e não muda com a escala. */
-.pill {
+/* Dock e ilha. A margem guarda a sombra (SHADE em ui.rs) e não muda com a escala.
+   "Bx" é uma medida de dentro das barras: acompanha também o tamanho escolhido para elas. */
+.pill { background-color: var(--w-bar); }
+.bar-loose .pill {
   margin: 10Px;
-  background-color: var(--w-bg);
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px var(--w-edge), 0 2px 8px var(--w-shadow);
 }
-.dock { padding: 0 10px; }
-.wind-bar .dock-item { border-radius: 18px; }
-.wind-bar .dock-item image { margin: 4px; }
+/* Quase invisível: uma janela sem nenhum desenho não recebe o mouse. */
+.wind-border { background-color: rgba(0, 0, 0, 0.004); }
+.bar-full { background-color: var(--w-bar); }
+.bar-full .pill { background: none; }
+.bar-loose, .bar-full { transition: transform 160ms ease-out; }
+.away.to-bottom { transform: translateY(90Bx); }
+.away.to-top { transform: translateY(-90Bx); }
+.away.to-left { transform: translateX(-90Bx); }
+.away.to-right { transform: translateX(90Bx); }
+
+.dock.horizontal, .island.horizontal { padding: 0 10Bx; }
+.dock.vertical, .island.vertical { padding: 10Bx 0; }
+.wind-bar .dock-item { border-radius: 18Bx; }
+.wind-bar .dock-item image { margin: 4Bx; }
 .wind-bar .dock-item:hover { background-color: var(--w-up); }
 .wind-bar .dock-item:active { background-color: var(--w-hover); }
-.wind-bar .start { min-width: 50px; min-height: 50px; margin-right: 8px; border-radius: 999px; background-color: var(--w-up); }
+.wind-bar .start { min-width: 50Bx; min-height: 50Bx; border-radius: 999px; background-color: var(--w-up); }
+.wind-bar .horizontal > .start { margin-right: 8Bx; }
+.wind-bar .vertical > .start { margin-bottom: 8Bx; }
 .wind-bar .start:hover { background-color: var(--w-hover); }
 .wind-bar .start:checked { background-color: var(--w-press); }
-.dot { min-width: 5px; min-height: 4px; border-radius: 9px; background-color: var(--w-dim); margin-bottom: -4px; transition: min-width 120ms ease-out; }
-.dot.active { min-width: 14px; background-color: var(--w-accent); }
+.dot { min-width: 5px; min-height: 4px; border-radius: 9px; background-color: var(--w-dim); transition: min-width 120ms ease-out, min-height 120ms ease-out; }
+.vertical .dot { min-width: 4px; min-height: 5px; }
+.to-bottom .dot { margin-bottom: -4px; }
+.to-top .dot { margin-top: -4px; }
+.to-left .dot { margin-left: -4px; }
+.to-right .dot { margin-right: -4px; }
+.dot.active { background-color: var(--w-accent); }
+.horizontal .dot.active { min-width: 14px; }
+.vertical .dot.active { min-height: 14px; }
 
-.island { padding: 0 10px; }
-.wind-bar .island-part { min-width: 44px; min-height: 48px; border-radius: 99px; }
-.wind-bar .island-main { padding: 0 16px 0 15px; }
+.wind-bar .island-part { min-width: 44Bx; min-height: 48Bx; border-radius: 99px; }
+.wind-bar .horizontal > .island-main { padding: 0 16Bx 0 15Bx; }
+.wind-bar .vertical > .island-part { min-width: 48Bx; min-height: 44Bx; }
+.wind-bar .vertical > .island-main { padding: 14Bx 0 12Bx; border-radius: 24Bx; }
 .wind-bar .island-part:hover { background-color: var(--w-up); }
 .wind-bar .island-part:checked { background-color: var(--w-hover); }
-.island-time { font-size: 20px; font-weight: 600; font-feature-settings: "tnum"; }
-.news { min-width: 10px; min-height: 10px; border-radius: 99px; background-color: var(--w-accent); margin: 11px 8px 0 0; }
+.island-time { font-size: 20Bx; font-weight: 600; font-feature-settings: "tnum"; }
+.news { min-width: 10Bx; min-height: 10Bx; border-radius: 99px; background-color: var(--w-accent); margin: 11Bx 8Bx 0 0; }
 
 /* Painéis */
 .halo { padding: 12Px; }
@@ -276,6 +298,11 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .set-mock.dark .mock-panel, .set-mock.dark .mock-dock { background-color: #000000; }
 .set-mock.dark .mock-bar { background-color: #1b1b1f; }
 .set-mock.dark .mock-tile { background-color: #3a3b43; }
+.mock-dock-bar { background-color: var(--w-bg); min-height: 10px; border-radius: 99px; }
+.mock-dock-bar.dock { min-width: 78px; }
+.mock-dock-bar.island { min-width: 42px; }
+.mock-dock-bar.full { min-height: 14px; border-radius: 0; }
+.mock-loose { padding: 0 8px 6px; }
 .wind-popup .set-accent { padding: 4px; border-radius: 99px; box-shadow: inset 0 0 0 2px transparent; }
 .wind-popup .set-accent:checked { box-shadow: inset 0 0 0 2px var(--w-accent); }
 .wind-popup .set-accent:focus-visible { outline-offset: 2px; }

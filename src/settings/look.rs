@@ -5,7 +5,7 @@ use crate::colors::{ACCENTS, Theme, hex};
 use crate::config;
 use crate::icon::Icon;
 use crate::images;
-use crate::ui::{self, px};
+use crate::ui::px;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::path::{Path, PathBuf};
@@ -106,22 +106,22 @@ fn theme(name: &str, class: &str) -> (gtk::ToggleButton, gtk::Picture) {
     panel.append(&pair);
     mock.append(&panel);
     mock.append(&gtk::Box::builder().css_classes(["mock-dock"]).halign(gtk::Align::Center).build());
-    let over = gtk::Overlay::builder().child(&picture).css_classes(["set-view"]).overflow(gtk::Overflow::Hidden).build();
-    over.add_overlay(&mock);
+    (super::card_choice(name, &picture, &mock), picture)
+}
 
-    let line = gtk::Box::builder().css_classes(["set-theme-name"]).build();
-    let l = ui::label(name, "set-strong");
-    l.set_hexpand(true);
-    line.append(&l);
-    let mark = gtk::Box::builder().css_classes(["set-check"]).valign(gtk::Align::Center).build();
-    let check = Icon::new("check", px(13));
-    check.set_margin_start(px(4));
-    mark.append(&check);
-    line.append(&mark);
-    let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-    col.append(&over);
-    col.append(&line);
-    (gtk::ToggleButton::builder().child(&col).css_classes(["set-theme"]).build(), picture)
+/// Miniatura do plano de fundo em uso, para os cartões das outras páginas.
+pub fn wallpaper(app: &App, height: i32) -> gtk::Picture {
+    let p = picture(height);
+    let (path, weak) = (app.config.get().look.wallpaper.clone(), p.downgrade());
+    let k = p.scale_factor().max(1);
+    let (w, h) = (px(290) * k, px(height) * k);
+    glib::spawn_future_local(async move {
+        let image = gio::spawn_blocking(move || images::thumbnail(&path, w, h)).await;
+        if let (Ok(Some(t)), Some(p)) = (image, weak.upgrade()) {
+            p.set_paintable(Some(&t));
+        }
+    });
+    p
 }
 
 fn picture(height: i32) -> gtk::Picture {

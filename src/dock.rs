@@ -1,7 +1,6 @@
 //! Dock: botão iniciar, aplicativos fixados e aplicativos abertos.
 
-use crate::config::Config;
-use crate::icon::Icon;
+use crate::config::{Config, Side};
 use crate::ui::{self, px};
 use crate::{apps, wl};
 use gtk::prelude::*;
@@ -13,6 +12,11 @@ use std::rc::Rc;
 pub struct Dock {
     pub window: gtk::ApplicationWindow,
     pub start: gtk::ToggleButton,
+    /// O que vai dentro da janela: a dock, ou a barra inteira com a ilha.
+    pub shell: gtk::Box,
+    pub pill: gtk::Box,
+    /// Espaço que os ícones têm ao longo da barra, sem contar o botão da Wind.
+    room: Cell<i32>,
     row: gtk::Box,
     config: Config,
     windows: RefCell<BTreeMap<u32, (String, wl::Window)>>,
@@ -30,21 +34,26 @@ struct Item {
 
 impl Dock {
     pub fn new(app: &gtk::Application, config: Config) -> Rc<Self> {
-        let window = ui::bar(app, "wind-dock", false);
-        let pill = gtk::Box::builder().css_classes(["pill", "dock"]).height_request(ui::bar_height()).build();
+        let window = ui::bar(app, "wind-dock");
+        let shell = gtk::Box::builder().build();
+        let pill = gtk::Box::builder().css_classes(["pill", "dock"]).build();
         let start = gtk::ToggleButton::builder()
-            .child(&Icon::new("wind", px(34)))
+            .child(&ui::bar_icon("wind", 34))
             .css_classes(["dock-item", "start"])
             .tooltip_text("Menu iniciar")
+            .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
             .build();
         let row = gtk::Box::builder().spacing(px(4)).build();
         pill.append(&start);
         pill.append(&row);
-        window.set_child(Some(&pill));
+        window.set_child(Some(&shell));
 
         let dock = Rc::new(Dock {
             window,
+            shell,
+            pill,
+            room: Cell::new(0),
             start,
             row,
             config,
@@ -53,8 +62,17 @@ impl Dock {
             icon_size: Cell::new(px(48)),
             listener: RefCell::default(),
         });
-        dock.rebuild();
         dock
+    }
+
+    /// Refaz a dock para a aparência em uso. `room` é o espaço ao longo da barra.
+    pub fn lay(self: &Rc<Self>, room: i32) {
+        self.pill.set_orientation(ui::axis());
+        self.row.set_orientation(ui::axis());
+        self.start.set_visible(ui::look().start);
+        self.room.set(room);
+        self.buttons.borrow_mut().clear();
+        self.rebuild();
     }
 
     /// Recebe da thread do Wayland as janelas que abrem, mudam e fecham.
@@ -129,9 +147,8 @@ impl Dock {
             return self.refresh();
         }
         // Com muitos aplicativos abertos os ícones encolhem, para a dock não encostar na ilha.
-        let width = ui::screen().map_or(1920, |s| s.0);
-        let room = width - 2 * px(326 + 30) - px(74);
-        self.icon_size.set((room / ids.len().max(1) as i32 - px(12)).clamp(px(22), px(48)));
+        let most = ui::bar_px(48);
+        self.icon_size.set((self.room.get() / ids.len().max(1) as i32 - ui::bar_px(12)).clamp(px(20).min(most), most));
         ui::clear(&self.row);
         let items: Vec<Item> = ids.into_iter().map(|id| self.item(id)).collect();
         for i in &items {
@@ -139,7 +156,7 @@ impl Dock {
         }
         *self.buttons.borrow_mut() = items;
         // Encolhe a janela junto quando um aplicativo sai da fila.
-        self.window.set_default_size(-1, -1);
+        ui::fit_bar(&self.window);
         self.refresh();
     }
 
@@ -153,10 +170,18 @@ impl Dock {
                 (title.unwrap_or_else(|| id.clone()), Some(apps::icon_for_unknown(&id)))
             }
         };
-        let dot = gtk::Box::builder().css_classes(["dot"]).halign(gtk::Align::Center).valign(gtk::Align::End).can_target(false).build();
+        let (h, v) = match ui::look().side {
+            Side::Bottom => (gtk::Align::Center, gtk::Align::End),
+            Side::Top => (gtk::Align::Center, gtk::Align::Start),
+            Side::Left => (gtk::Align::Start, gtk::Align::Center),
+            Side::Right => (gtk::Align::End, gtk::Align::Center),
+        };
+        let dot = gtk::Box::builder().css_classes(["dot"]).halign(h).valign(v).can_target(false).build();
         let over = gtk::Overlay::builder().child(&ui::app_image(icon.as_ref(), self.icon_size.get())).build();
         over.add_overlay(&dot);
-        let button = gtk::Button::builder().child(&over).css_classes(["dock-item"]).tooltip_text(&name).valign(gtk::Align::Center).build();
+        let button = gtk::Button::builder().child(&over).css_classes(["dock-item"]).tooltip_text(&name).build();
+        button.set_halign(gtk::Align::Center);
+        button.set_valign(gtk::Align::Center);
         button.update_property(&[gtk::accessible::Property::Label(&name)]);
 
         let me = self.clone();
@@ -226,8 +251,8 @@ impl Dock {
 
     fn context_menu(self: &Rc<Self>, anchor: &gtk::Button, id: &str) {
         let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).position(gtk::PositionType::Top).build();
-        pop.set_offset(0, -8);
+        let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).position(ui::away()).build();
+        ui::offset_away(&pop, 8);
         let add = |text: &str, f: Box<dyn Fn()>| {
             let b = gtk::Button::builder().child(&ui::label(text, "menu-text")).css_classes(["menu-row"]).build();
             let p = pop.downgrade();
@@ -267,12 +292,7 @@ impl Dock {
             let all = open.clone();
             add(if open.len() > 1 { "Fechar todas" } else { "Fechar" }, Box::new(move || all.iter().for_each(|w| w.close())));
         }
-        pop.set_parent(anchor);
-        pop.connect_closed(|p| {
-            let p = p.clone();
-            glib::idle_add_local_once(move || p.unparent());
-        });
-        pop.popup();
+        ui::show(&pop, anchor);
     }
 
     /// Só atualiza as marcas de aberto e em uso.

@@ -218,42 +218,48 @@ pub struct Island {
     /// Assinaturas permanentes (rede, bateria, volta da suspensão).
     base: RefCell<Vec<bus::Watch>>,
     pub window: gtk::ApplicationWindow,
+    pub shell: gtk::Box,
+    pub pill: gtk::Box,
+    line: gtk::Box,
+    time: gtk::Label,
 }
 
 impl Island {
     pub fn new(app: &gtk::Application, clock: &Clock, notices: Rc<Notices>, tray: Rc<Tray>) -> Rc<Self> {
-        let window = ui::bar(app, "wind-island", true);
-        let pill = gtk::Box::builder().css_classes(["pill", "island"]).height_request(ui::bar_height()).build();
+        let window = ui::bar(app, "wind-island");
+        let shell = gtk::Box::builder().build();
+        let pill = gtk::Box::builder().css_classes(["pill", "island"]).build();
         let part = |child: &gtk::Widget, tip: &str| {
             // Sem dica ao passar o mouse: ela cobriria a janela que abre logo acima.
-            let b = gtk::ToggleButton::builder().child(child).css_classes(["island-part"]).valign(gtk::Align::Center).build();
+            let b = gtk::ToggleButton::builder().child(child).css_classes(["island-part"]).build();
+            b.set_halign(gtk::Align::Center);
+            b.set_valign(gtk::Align::Center);
             b.update_property(&[gtk::accessible::Property::Label(tip)]);
             pill.append(&b);
             b
         };
-        let arrow = part(Icon::new("up", px(22)).upcast_ref(), "Aplicativos em segundo plano");
+        let arrow = part(ui::bar_icon("up", 22).upcast_ref(), "Aplicativos em segundo plano");
         arrow.set_visible(false);
-        let bell_icon = Icon::new("bell", px(22));
+        let bell_icon = ui::bar_icon("bell", 22);
         let dot = gtk::Box::builder().css_classes(["news"]).halign(gtk::Align::End).valign(gtk::Align::Start).can_target(false).build();
         let over = gtk::Overlay::builder().child(&bell_icon).build();
         over.add_overlay(&dot);
         let bell = part(over.upcast_ref(), "Notificações");
 
-        let line = gtk::Box::builder().spacing(px(13)).valign(gtk::Align::Center).build();
-        let net_icon = Icon::new("offline", px(22));
-        let sound_icon = Icon::new("volume", px(22));
+        let line = gtk::Box::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+        let net_icon = ui::bar_icon("offline", 22);
+        let sound_icon = ui::bar_icon("volume", 22);
         sound_icon.set_visible(false);
-        let battery = Icon::new("", px(23));
+        let battery = ui::bar_icon("", 23);
         battery.set_visible(false);
         let time = ui::label("", "island-time");
-        // Os ícones ficam de um lado e a hora do outro.
-        time.set_margin_start(px(22));
+        time.set_justify(gtk::Justification::Center);
         for w in [net_icon.upcast_ref::<gtk::Widget>(), sound_icon.upcast_ref(), battery.upcast_ref(), time.upcast_ref()] {
             line.append(w);
         }
         let button = part(line.upcast_ref(), "Sistema");
         button.add_css_class("island-main");
-        window.set_child(Some(&pill));
+        window.set_child(Some(&shell));
 
         let (b, i) = (bell.clone(), bell_icon.clone());
         notices.on_state(move |news, quiet| {
@@ -278,10 +284,10 @@ impl Island {
         tray.on_count(move |n| {
             if a.get_visible() != (n > 0) {
                 a.set_visible(n > 0);
-                w.set_default_size(-1, -1);
+                ui::fit_bar(&w);
             }
         });
-        let popup = Popup::new(app, "wind-panel", gtk::Align::End);
+        let popup = Popup::new(app, "wind-panel", true);
         for p in [&tray.popup, &popup] {
             let n = notices.clone();
             p.on_change(move |open| {
@@ -291,11 +297,12 @@ impl Island {
             });
         }
         // A caixa da bandeja nasce acima da setinha.
-        let (t, w) = (tray.clone(), window.clone());
+        let (t, p) = (tray.clone(), pill.clone());
         tray.popup.on_change(move |open| {
             if open {
-                let box_width = t.popup.panel.measure(gtk::Orientation::Horizontal, -1).1;
-                t.popup.shift(w.width() - 20 - box_width + px(6));
+                let axis = ui::axis();
+                let length = if axis == gtk::Orientation::Vertical { p.height() } else { p.width() };
+                t.popup.shift(length - t.popup.panel.measure(axis, -1).1 + px(6));
             }
         });
 
@@ -377,10 +384,16 @@ impl Island {
             live: RefCell::default(),
             base: RefCell::default(),
             window,
+            shell,
+            pill,
+            line,
+            time,
         });
-        let c = clock.clone();
+        let (c, t) = (clock.clone(), me.time.clone());
         clock.on_tick(move || {
-            time.set_label(&clock::time());
+            // Na barra em pé, a hora fica em cima dos minutos.
+            let now = clock::time();
+            t.set_label(&if ui::look().side.vertical() { now.replace(':', "\n") } else { now });
             date.set_label(&clock::short_date());
         });
         me.t_shot.set(false, "Salva uma imagem da tela inteira");
@@ -771,7 +784,23 @@ impl Island {
         while let Some(p) = part.take_if(|p| !p.get_visible()) {
             part = p.next_sibling();
         }
-        ui::focus_bar(&self.window, &part.unwrap_or(self.button.clone().upcast()));
+        // Na barra de ponta a ponta, a ilha mora na janela da dock.
+        let Some(window) = self.pill.root().and_downcast::<gtk::ApplicationWindow>() else { return };
+        ui::focus_bar(&window, &part.unwrap_or(self.button.clone().upcast()));
+    }
+
+    /// Refaz a ilha para a aparência em uso.
+    pub fn lay(&self) {
+        let axis = ui::axis();
+        self.pill.set_orientation(axis);
+        self.line.set_orientation(axis);
+        self.line.set_spacing(ui::bar_px(13));
+        // Os ícones ficam de um lado e a hora do outro.
+        let (start, top) = if axis == gtk::Orientation::Vertical { (0, 4) } else { (22, 0) };
+        self.time.set_margin_start(ui::bar_px(start));
+        self.time.set_margin_top(ui::bar_px(top));
+        let now = clock::time();
+        self.time.set_label(&if axis == gtk::Orientation::Vertical { now.replace(':', "\n") } else { now });
     }
 
     /// Teclas de brilho do teclado.

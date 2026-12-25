@@ -4,6 +4,7 @@
 //! Para criar uma página, faça um módulo com `build` e ponha uma linha em `PAGES`.
 
 mod about;
+mod dock;
 mod energy;
 mod input;
 mod look;
@@ -34,8 +35,9 @@ struct Entry {
 }
 
 /// Páginas, na ordem da barra lateral. São montadas só quando aparecem.
-const PAGES: [Entry; 7] = [
+const PAGES: [Entry; 8] = [
     Entry { id: "aparencia", icon: "palette", title: "Aparência", build: look::build },
+    Entry { id: "dock", icon: "dock", title: "Dock", build: dock::build },
     Entry { id: "tela", icon: "monitor", title: "Tela", build: screen::build },
     Entry { id: "energia", icon: "energy", title: "Energia", build: energy::build },
     Entry { id: "teclado", icon: "keyboard", title: "Teclado e mouse", build: input::build },
@@ -268,14 +270,56 @@ pub fn row(icon: Option<&str>, title: &str, detail: &str, end: Option<&gtk::Widg
 
 /// Linha com chave. Vale clicar em qualquer ponto dela.
 pub fn switch(title: &str, detail: &str, on: bool, f: impl Fn(bool) + 'static) -> gtk::Box {
+    switch_with(None, title, detail, on, f)
+}
+
+pub fn switch_with(icon: Option<&str>, title: &str, detail: &str, on: bool, f: impl Fn(bool) + 'static) -> gtk::Box {
     let s = gtk::Switch::builder().active(on).valign(gtk::Align::Center).build();
     s.update_property(&[gtk::accessible::Property::Label(title)]);
     s.connect_active_notify(move |s| f(s.is_active()));
-    let line = row(None, title, detail, Some(s.upcast_ref()));
+    let line = row(icon, title, detail, Some(s.upcast_ref()));
     let click = gtk::GestureClick::new();
-    click.connect_released(move |_, _, _, _| s.set_active(!s.is_active()));
-    line.first_child().expect("textos da linha").add_controller(click);
+    let own = s.clone();
+    click.connect_released(move |g, _, x, y| {
+        // A chave cuida do próprio clique.
+        let on_switch = g.widget().and_then(|w| w.pick(x, y, gtk::PickFlags::DEFAULT)).is_some_and(|w| w == own || w.is_ancestor(&own));
+        if !on_switch {
+            own.set_active(!own.is_active());
+        }
+    });
+    line.add_controller(click);
     line
+}
+
+/// Chave que grava sim ou não em uma preferência.
+pub fn toggle(app: &Rc<App>, icon: &str, title: &str, detail: &str, on: bool, group: &'static str, key: &'static str) -> gtk::Box {
+    let a = app.clone();
+    switch_with(Some(icon), title, detail, on, move |on| a.save(group, key, if on { "true" } else { "false" }))
+}
+
+/// Lista de opções que grava a escolhida em uma preferência.
+pub fn pick<T: Copy + PartialEq + 'static>(
+    app: &Rc<App>,
+    icon: &str,
+    title: &str,
+    all: &'static [(T, &'static str, &'static str)],
+    now: T,
+    group: &'static str,
+    key: &'static str,
+) -> gtk::Button {
+    let current = Rc::new(Cell::new(now));
+    let name = all.iter().find(|a| a.0 == now).map_or("", |a| a.2);
+    let (a, c) = (app.clone(), current.clone());
+    choice(
+        Some(icon),
+        title,
+        name,
+        move || all.iter().map(|(v, _, text)| (text.to_string(), *v == c.get())).collect(),
+        move |i| {
+            current.set(all[i].0);
+            a.save(group, key, all[i].1);
+        },
+    )
 }
 
 /// Uma opção: como aparece e se é a atual.
@@ -380,4 +424,63 @@ pub fn slider(title: &str, value: f64, f: impl Fn(f64) + 'static) -> gtk::Box {
     let line = row(None, title, "", Some(s.upcast_ref()));
     line.add_css_class("slider-row");
     line
+}
+
+/// Linha com barra e o valor ao lado. Grava quando a mão para.
+#[allow(clippy::too_many_arguments)]
+pub fn range(
+    app: &Rc<App>,
+    icon: &str,
+    title: &str,
+    now: i32,
+    between: std::ops::RangeInclusive<i32>,
+    step: i32,
+    show: impl Fn(i32) -> String + 'static,
+    group: &'static str,
+    key: &'static str,
+) -> gtk::Box {
+    let s = gtk::Scale::builder().orientation(gtk::Orientation::Horizontal).draw_value(false).width_request(px(180)).build();
+    s.set_range(*between.start() as f64, *between.end() as f64);
+    s.set_increments(step as f64, step as f64 * 4.0);
+    s.set_value(now as f64);
+    s.add_css_class("set-scale");
+    s.update_property(&[gtk::accessible::Property::Label(title)]);
+    let value = gtk::Label::builder().label(show(now)).css_classes(["set-fact"]).width_request(px(56)).xalign(1.0).build();
+    let end = gtk::Box::builder().spacing(px(8)).valign(gtk::Align::Center).build();
+    end.append(&s);
+    end.append(&value);
+    let (round, saved, app) = (Rc::new(Cell::new(0u32)), Rc::new(Cell::new(now)), app.clone());
+    s.connect_value_changed(move |s| {
+        let v = (s.value() / step as f64).round() as i32 * step;
+        value.set_label(&show(v));
+        round.set(round.get() + 1);
+        let (mine, round, saved, app) = (round.get(), round.clone(), saved.clone(), app.clone());
+        glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
+            if round.get() == mine && saved.replace(v) != v {
+                app.save(group, key, &v.to_string());
+            }
+        });
+    });
+    let line = row(Some(icon), title, "", Some(end.upcast_ref()));
+    line.add_css_class("slider-row");
+    line
+}
+
+/// Cartão de escolha com uma miniatura em cima do nome.
+pub fn card_choice(name: &str, picture: &gtk::Picture, mock: &impl IsA<gtk::Widget>) -> gtk::ToggleButton {
+    let over = gtk::Overlay::builder().child(picture).css_classes(["set-view"]).overflow(gtk::Overflow::Hidden).build();
+    over.add_overlay(mock);
+    let line = gtk::Box::builder().css_classes(["set-theme-name"]).build();
+    let l = ui::label(name, "set-strong");
+    l.set_hexpand(true);
+    line.append(&l);
+    let mark = gtk::Box::builder().css_classes(["set-check"]).valign(gtk::Align::Center).build();
+    let check = Icon::new("check", px(13));
+    check.set_margin_start(px(4));
+    mark.append(&check);
+    line.append(&mark);
+    let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    col.append(&over);
+    col.append(&line);
+    gtk::ToggleButton::builder().child(&col).css_classes(["set-theme"]).build()
 }

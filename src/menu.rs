@@ -47,7 +47,7 @@ pub struct Menu {
 
 impl Menu {
     pub fn new(app: &gtk::Application, config: Config, dock: Rc<dock::Dock>, clock: &Clock) -> Rc<Self> {
-        let popup = Popup::new(app, "wind-menu", gtk::Align::Center);
+        let popup = Popup::new(app, "wind-menu", false);
         popup.panel.add_css_class("start-menu");
         popup.panel.set_size_request(px(WIDTH), ui::menu_height(ui::screen().map_or(1080, |s| s.1)));
         popup.panel.set_spacing(px(16));

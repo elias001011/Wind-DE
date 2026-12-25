@@ -22,6 +22,55 @@ pub struct Data {
     /// Procura atualizações uma vez por dia e avisa. Desligado, nada roda.
     pub check_updates: bool,
     pub quiet: bool,
+    pub bar: Bar,
+}
+
+/// Lado da tela onde a dock fica.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Side {
+    Bottom,
+    Top,
+    Left,
+    Right,
+}
+
+impl Side {
+    pub const ALL: [(Side, &str, &str); 4] = [
+        (Side::Bottom, "embaixo", "Embaixo"),
+        (Side::Top, "em-cima", "Em cima"),
+        (Side::Left, "esquerda", "Esquerda"),
+        (Side::Right, "direita", "Direita"),
+    ];
+
+    pub fn vertical(self) -> bool {
+        matches!(self, Side::Left | Side::Right)
+    }
+}
+
+/// Como a dock e a ilha aparecem.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Bar {
+    /// Uma barra só, de ponta a ponta, em vez de duas peças flutuantes.
+    pub full: bool,
+    pub side: Side,
+    /// Altura no desenho de 1080 linhas.
+    pub size: i32,
+    /// Transparência, de 0 a 70%.
+    pub clear: i32,
+    pub hide: bool,
+    /// Mostra o botão da Wind.
+    pub start: bool,
+}
+
+impl Bar {
+    pub const SIZES: std::ops::RangeInclusive<i32> = 44..=100;
+    pub const CLEAR: std::ops::RangeInclusive<i32> = 0..=70;
+}
+
+impl Default for Bar {
+    fn default() -> Self {
+        Bar { full: false, side: Side::Bottom, size: 68, clear: 0, hide: false, start: true }
+    }
 }
 
 /// Um valor para quando está na tomada e outro para a bateria.
@@ -203,6 +252,9 @@ fn parse() -> Data {
     let flag = |g: &str, k: &str, normal: bool| kf.boolean(g, k).unwrap_or(normal);
     let minutes =
         |g: &str, k: &str, normal: u32| kf.integer(g, k).ok().and_then(|m| u32::try_from(m).ok()).map_or(normal, |m| m.min(24 * 60));
+    let number = |g: &str, k: &str, normal: i32, range: std::ops::RangeInclusive<i32>| {
+        kf.integer(g, k).unwrap_or(normal).clamp(*range.start(), *range.end())
+    };
     let speed = |k: &str| kf.double("teclado e mouse", k).ok().filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-1.0, 1.0);
     let pinned = list("dock", "fixados").unwrap_or_else(default_apps);
     let favorites = list("menu", "favoritos").unwrap_or_else(|| default_favorites(&pinned));
@@ -242,6 +294,14 @@ fn parse() -> Data {
         },
         check_updates: flag("atualizacoes", "procurar", false),
         quiet: flag("notificacoes", "nao_perturbe", false),
+        bar: Bar {
+            full: text("dock", "estilo").as_deref() == Some("largura"),
+            side: pick(&Side::ALL, text("dock", "posicao")),
+            size: number("dock", "tamanho", 68, Bar::SIZES),
+            clear: number("dock", "transparencia", 0, Bar::CLEAR),
+            hide: flag("dock", "ocultar", false),
+            start: flag("dock", "botao_wind", true),
+        },
     }
 }
 

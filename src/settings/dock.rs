@@ -1,0 +1,60 @@
+//! Página Dock: estilo, lugar, tamanho e quando aparece.
+
+use super::{App, Card, card_choice, head, look, page, pick, range, toggle};
+use crate::config::{Bar, Side};
+use crate::ui::px;
+use gtk::prelude::*;
+use std::rc::Rc;
+
+pub fn build(app: &Rc<App>) -> gtk::Widget {
+    let root = page();
+    let bar = app.config.get().bar;
+
+    root.append(&head("Estilo"));
+    let styles = gtk::Box::builder().spacing(px(14)).homogeneous(true).build();
+    let loose = card_choice("Flutuante", &look::wallpaper(app, 76), &mock(false));
+    let full = card_choice("Largura toda", &look::wallpaper(app, 76), &mock(true));
+    full.set_group(Some(&loose));
+    if bar.full {
+        full.set_active(true)
+    } else {
+        loose.set_active(true)
+    }
+    styles.append(&loose);
+    styles.append(&full);
+    root.append(&styles);
+    let a = app.clone();
+    full.connect_toggled(move |f| a.save("dock", "estilo", if f.is_active() { "largura" } else { "flutuante" }));
+
+    root.append(&head("Tamanho e lugar"));
+    let card = Card::new();
+    card.add(&pick(app, "dock", "Posição", &Side::ALL, bar.side, "dock", "posicao"));
+    card.add(&range(app, "scale", "Tamanho", bar.size, Bar::SIZES, 4, |v| v.to_string(), "dock", "tamanho"));
+    card.add(&range(app, "layers", "Transparência", bar.clear, Bar::CLEAR, 5, |v| format!("{v}%"), "dock", "transparencia"));
+    root.append(&card.0);
+
+    root.append(&head("Comportamento"));
+    let card = Card::new();
+    card.add(&toggle(app, "hide", "Ocultar sozinha", "Aparece ao encostar o mouse na borda da tela.", bar.hide, "dock", "ocultar"));
+    card.add(&toggle(app, "wind", "Mostrar o botão da Wind", "", bar.start, "dock", "botao_wind"));
+    root.append(&card.0);
+    root.upcast()
+}
+
+/// Desenho das barras no lugar delas.
+fn mock(full: bool) -> gtk::Box {
+    let line = gtk::CenterBox::new();
+    line.set_hexpand(true);
+    let bar = |class: &str| gtk::Box::builder().css_classes(["mock-dock-bar", class]).valign(gtk::Align::End).build();
+    if full {
+        let b = bar("full");
+        b.set_hexpand(true);
+        line.set_center_widget(Some(&b));
+    } else {
+        line.set_center_widget(Some(&bar("dock")));
+        line.set_end_widget(Some(&bar("island")));
+    }
+    let out = gtk::Box::builder().valign(gtk::Align::End).css_classes([if full { "mock-full" } else { "mock-loose" }]).build();
+    out.append(&line);
+    out
+}

@@ -52,7 +52,7 @@ pub struct Tray {
 
 impl Tray {
     pub fn new(app: &gtk::Application) -> Rc<Self> {
-        let popup = Popup::new(app, "wind-tray", gtk::Align::End);
+        let popup = Popup::new(app, "wind-tray", true);
         popup.panel.add_css_class("tray");
         let flow = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -268,9 +268,8 @@ impl Tray {
             .propagate_natural_width(true)
             .max_content_height(px(560))
             .build();
-        let pop =
-            gtk::Popover::builder().child(&scroll).has_arrow(false).css_classes(["wind-menu"]).position(gtk::PositionType::Top).build();
-        pop.set_offset(0, -px(8));
+        let pop = gtk::Popover::builder().child(&scroll).has_arrow(false).css_classes(["wind-menu"]).position(ui::away()).build();
+        ui::offset_away(&pop, px(8));
         self.fill_menu(&pop, &list, menu, root, None);
         ui::show(&pop, &i.button);
     }
