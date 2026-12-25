@@ -3,11 +3,13 @@
 //! Ficam em `$XDG_RUNTIME_DIR/wind` e somem ao sair. Nada é escrito nas preferências do GNOME.
 
 use crate::colors::{self, Accent, Theme};
-use crate::config::{self, Config, Input, Look, Windows};
+use crate::config::{self, Config, Data, Input, Look, Windows};
 use crate::i18n::tr;
+use crate::keys;
 use gtk::glib;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const SCHEMES: [&str; 2] = ["claro", "escuro"];
 
@@ -50,6 +52,26 @@ pub fn update(config: &Config) {
     }
 }
 
+/// Os atalhos estão parados: a pessoa está escolhendo um nas configurações, e a combinação precisa chegar lá.
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+/// Para os atalhos do compositor ou os traz de volta.
+pub fn pause(on: bool, config: &Config) {
+    PAUSED.store(on, Ordering::Relaxed);
+    update(config);
+}
+
+/// A pasta com a configuração do compositor escrita pela pessoa, se ela tiver uma.
+pub fn own_labwc() -> Option<PathBuf> {
+    let own = glib::user_config_dir().join("wind/labwc");
+    own.join("rc.xml").is_file().then_some(own)
+}
+
+/// O arquivo da Wind, com os atalhos dela.
+pub fn stock_rc() -> String {
+    std::fs::read_to_string(config::data_file("labwc/rc.xml")).unwrap_or_default()
+}
+
 /// Diz se algum arquivo do compositor mudou.
 fn write(config: &Config) -> io::Result<bool> {
     use std::os::unix::fs::DirBuilderExt;
@@ -58,8 +80,9 @@ fn write(config: &Config) -> io::Result<bool> {
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&labwc)?;
 
     // A configuração da pessoa, se ela tiver uma, ou a da Wind.
-    let own = glib::user_config_dir().join("wind/labwc");
-    let base = if own.join("rc.xml").is_file() { own } else { config::data_file("labwc") };
+    let own = own_labwc();
+    let stock = own.is_none();
+    let base = own.unwrap_or_else(|| config::data_file("labwc"));
     let read = |name: &str| std::fs::read_to_string(base.join(name)).unwrap_or_default();
 
     let frame = match d.look.theme {
@@ -77,10 +100,22 @@ fn write(config: &Config) -> io::Result<bool> {
     // Os botões das janelas são figuras prontas, uma para cada fundo.
     let rc = read("rc.xml");
     let rc = if d.look.theme.is_dark() { rc } else { rc.replace("<name>Wind</name>", "<name>Wind-claro</name>") };
-    let keyboard = keyboard(&d.input, &std::fs::read_to_string("/etc/default/keyboard").unwrap_or_default());
+    let rc = if d.windows.left_buttons { rc.replace(BUTTONS, "<layout>close,iconify,max:</layout>") } else { rc };
+    // Trocar um atalho mexe no arquivo da Wind. No da pessoa, quem manda é ela.
+    let (rc, changed_keys) = if stock { d.keys.apply(&rc) } else { (rc, String::new()) };
+    let extra = windows(&d.windows)
+        + &font(&d.look)
+        + &magnifier(d.magnifier)
+        + &block("keyboard", &(repeat(&d.input) + &changed_keys + &d.keys.own_lines()))
+        + &mouse(&d.input)
+        + &libinput(&d.input);
+    let rc = insert(&rc, &extra);
+    let rc = if PAUSED.load(Ordering::Relaxed) { keys::paused(&rc) } else { rc };
+    let old = std::fs::read_to_string(labwc.join("environment")).unwrap_or_default();
+    let keyboard = pointer(&d.input, &old) + &keyboard(&d.input, &std::fs::read_to_string("/etc/default/keyboard").unwrap_or_default());
     let mut changed = false;
     for (name, text) in [
-        ("rc.xml", insert(&rc, &(windows(&d.windows) + &font(&d.look) + &magnifier(d.magnifier) + &libinput(&d.input)))),
+        ("rc.xml", rc),
         ("themerc-override", frame),
         ("environment", format!("{keyboard}{}", read("environment"))),
         ("menu.xml", menu(read("menu.xml"))),
@@ -90,7 +125,7 @@ fn write(config: &Config) -> io::Result<bool> {
         changed |= put(&labwc.join(name), &text)?;
     }
     // Vale para os aplicativos abertos daqui em diante. Os que ouvem o portal mudam na hora.
-    let own = letters(&root, &d.look);
+    let own = letters(&root, &d);
     let base = dconf(d.look.theme, d.look.accent, |f| config::data_file(f).to_string_lossy().into_owned());
     put(&root.join("dconf-profile"), &base.replacen("user-db:user\n", &format!("user-db:user\n{own}"), 1))?;
     Ok(changed)
@@ -116,6 +151,11 @@ fn insert(xml: &str, block: &str) -> String {
     }
 }
 
+/// Um grupo da configuração, ou nada se estiver vazio: o compositor reclama de um grupo sem conteúdo.
+fn block(name: &str, lines: &str) -> String {
+    if lines.is_empty() { String::new() } else { format!("  <{name}>\n{lines}  </{name}>\n") }
+}
+
 /// Os menus de botão direito da Wind no idioma da pessoa. Os que ela mesma escreveu ficam como estão.
 fn menu(xml: String) -> String {
     const LABELS: [&str; 9] = [
@@ -132,6 +172,38 @@ fn menu(xml: String) -> String {
     LABELS.iter().fold(xml, |x, l| x.replace(&format!("label=\"{l}\""), &format!("label=\"{}\"", tr(l))))
 }
 
+/// Como o arquivo da Wind põe os botões das janelas.
+const BUTTONS: &str = "<layout>icon:iconify,max,close</layout>";
+
+/// Repetição da tecla presa. O normal fica com o compositor.
+fn repeat(i: &Input) -> String {
+    let normal = Input::default();
+    if (i.repeat_rate, i.repeat_delay) == (normal.repeat_rate, normal.repeat_delay) {
+        return String::new();
+    }
+    format!("    <repeatRate>{}</repeatRate><repeatDelay>{}</repeatDelay>\n", i.repeat_rate, i.repeat_delay)
+}
+
+/// Clique duplo e o colar do botão do meio.
+fn mouse(i: &Input) -> String {
+    let mut out = String::new();
+    if i.double_click != Input::default().double_click {
+        out += &format!("  <mouse><doubleClickTime>{}</doubleClickTime></mouse>\n", i.double_click);
+    }
+    if !i.middle_paste {
+        out += "  <core><primarySelection>no</primarySelection></core>\n";
+    }
+    out
+}
+
+/// Tamanho do ponteiro para o compositor e para os aplicativos X11. O normal só é escrito para desfazer outro.
+fn pointer(i: &Input, old: &str) -> String {
+    if i.pointer == Input::default().pointer && !old.lines().any(|l| l.starts_with("XCURSOR_SIZE=")) {
+        return String::new();
+    }
+    format!("XCURSOR_SIZE={}\n", i.pointer)
+}
+
 /// Encaixe, espaço entre janelas e quantidade de áreas de trabalho.
 fn windows(w: &Windows) -> String {
     let yes = |b: bool| if b { "yes" } else { "no" };
@@ -139,11 +211,17 @@ fn windows(w: &Windows) -> String {
     let range = if w.snap { 10 } else { 0 };
     format!(
         "  <core><gap>{}</gap></core>\n  <snapping><range inner=\"{range}\" outer=\"{range}\" /><topMaximize>{}</topMaximize></snapping>\n  \
-         <desktops number=\"{}\" prefix=\"{}\" popupTime=\"700\" />\n",
+         <desktops number=\"{}\" prefix=\"{}\" popupTime=\"700\" />\n{}",
         w.gap,
         yes(w.maximize),
         w.count(),
-        tr("Área")
+        tr("Área"),
+        // Só quando o ponteiro anda: uma janela nova embaixo dele não rouba o teclado de quem está digitando.
+        if w.follow {
+            "  <focus><followMouse>yes</followMouse><followMouseRequiresMovement>yes</followMouseRequiresMovement></focus>\n"
+        } else {
+            ""
+        }
     )
 }
 
@@ -160,12 +238,10 @@ fn magnifier(on: bool) -> String {
         return String::new();
     }
     let key = |keys: &str, action: &str| format!("    <keybind key=\"{keys}\"><action name=\"{action}\" /></keybind>\n");
-    let zoom = [("W-equal", "ZoomIn"), ("W-plus", "ZoomIn"), ("W-KP_Add", "ZoomIn"), ("W-minus", "ZoomOut"), ("W-KP_Subtract", "ZoomOut")];
-    let keys: String = zoom.iter().map(|(k, a)| key(k, a)).collect();
+    let keys: String = keys::ZOOM.iter().map(|(k, a)| key(k, a)).collect();
     format!(
         "  <magnifier><width>-1</width><height>-1</height><initScale>1.5</initScale><increment>0.5</increment><useFilter>yes</useFilter></magnifier>\n  \
-         <keyboard>\n{keys}{}  </keyboard>\n",
-        key("W-0", "ToggleMagnify")
+         <keyboard>\n{keys}  </keyboard>\n"
     )
 }
 
@@ -181,10 +257,21 @@ fn libinput(i: &Input) -> String {
         )
     };
     let profile = if i.mouse_acceleration { "" } else { "<accelProfile>flat</accelProfile>" };
+    let mut touchpad = format!("<tap>{}</tap>", yes(i.tap));
+    for (on, line) in [
+        (!i.typing_guard, "<disableWhileTyping>no</disableWhileTyping>"),
+        (i.mouse_guard, "<sendEventsMode>disabledOnExternalMouse</sendEventsMode>"),
+        (i.two_fingers, "<clickMethod>clickfinger</clickMethod>"),
+    ] {
+        touchpad += if on { line } else { "" };
+    }
+    if i.scroll != 100 {
+        touchpad += &format!("<scrollFactor>{:.2}</scrollFactor>", i.scroll as f64 / 100.0);
+    }
     format!(
         "  <libinput>\n{}{}  </libinput>\n",
         device("default", i.mouse_speed, i.natural_mouse, profile),
-        device("touchpad", i.touchpad_speed, i.natural_touchpad, &format!("<tap>{}</tap>", yes(i.tap))),
+        device("touchpad", i.touchpad_speed, i.natural_touchpad, &touchpad),
     )
 }
 
@@ -198,14 +285,38 @@ fn keyboard(i: &Input, system: &str) -> String {
     if let Some(own) = &i.layout {
         (layout, variant) = split_layout(own);
     }
+    let mut options = of("XKBOPTIONS");
+    if let Some(second) = &i.second {
+        // Só o primeiro do sistema, para a troca ser entre dois. Sem nenhum, o compositor usaria o "us".
+        let first = |s: &str| s.split(',').next().unwrap_or_default().to_string();
+        let (l, v) = split_layout(second);
+        let one = if layout.is_empty() { "us".into() } else { first(&layout) };
+        if (one.as_str(), first(&variant).as_str()) != (l.as_str(), v.as_str()) {
+            (layout, variant) = (format!("{one},{l}"), format!("{},{v}", first(&variant)));
+            let kept = options.split(',').filter(|o| !o.is_empty() && !o.starts_with("grp:")).chain([i.swap.xkb()]);
+            options = kept.collect::<Vec<_>>().join(",");
+        }
+    }
     if layout.is_empty() {
         return String::new();
     }
     format!(
-        "XKB_DEFAULT_LAYOUT={layout}\nXKB_DEFAULT_VARIANT={variant}\nXKB_DEFAULT_MODEL={}\nXKB_DEFAULT_OPTIONS={}\n",
+        "XKB_DEFAULT_LAYOUT={layout}\nXKB_DEFAULT_VARIANT={variant}\nXKB_DEFAULT_MODEL={}\nXKB_DEFAULT_OPTIONS={options}\n",
         of("XKBMODEL"),
-        of("XKBOPTIONS")
     )
+}
+
+/// Os teclados da sessão, em letras curtas ("BR", "US"), na ordem em que o compositor os conhece.
+/// Lê só o que precisa, para a tela de bloqueio.
+pub fn layouts() -> Vec<String> {
+    let own = |key: &str| config::text("teclado e mouse", key);
+    let input = Input { layout: own("teclado"), second: own("segundo_teclado"), ..Default::default() };
+    short_layouts(&keyboard(&input, &std::fs::read_to_string("/etc/default/keyboard").unwrap_or_default()))
+}
+
+fn short_layouts(environment: &str) -> Vec<String> {
+    let line = environment.lines().find_map(|l| l.strip_prefix("XKB_DEFAULT_LAYOUT=")).unwrap_or_default();
+    line.split(',').filter(|l| !l.is_empty()).map(str::to_uppercase).collect()
 }
 
 /// "us(intl)" vira ("us", "intl").
@@ -228,8 +339,10 @@ pub fn system_layout() -> Option<String> {
     }
 }
 
-/// Letra, tamanho do texto e acessibilidade para os aplicativos, quando a pessoa mudou algo. Devolve a linha do perfil.
-fn letters(root: &Path, look: &Look) -> String {
+/// Letra, tamanho do texto, acessibilidade, mouse e botões das janelas para os aplicativos, quando a pessoa mudou algo.
+/// Devolve a linha do perfil.
+fn letters(root: &Path, d: &Data) -> String {
+    let (look, input, normal) = (&d.look, &d.input, Input::default());
     let dir = root.join("texto");
     let file = root.join("dconf-texto");
     let _ = std::fs::remove_dir_all(&dir);
@@ -244,10 +357,22 @@ fn letters(root: &Path, look: &Look) -> String {
     if look.still {
         keys.push((INTERFACE, "enable-animations", "false".into()));
     }
+    if input.pointer != normal.pointer {
+        keys.push((INTERFACE, "cursor-size", input.pointer.to_string()));
+    }
+    if !input.middle_paste {
+        keys.push((INTERFACE, "gtk-enable-primary-paste", "false".into()));
+    }
     if look.contrast {
         // Os aplicativos GTK 3 só têm contraste em um tema à parte, que já vem com o GTK.
         keys.push((INTERFACE, "gtk-theme", format!("'HighContrast{}'", if look.theme.is_dark() { "Inverse" } else { "" })));
         keys.push(("org/gnome/desktop/a11y/interface", "high-contrast", "true".into()));
+    }
+    if input.double_click != normal.double_click {
+        keys.push(("org/gnome/desktop/peripherals/mouse", "double-click", input.double_click.to_string()));
+    }
+    if d.windows.left_buttons {
+        keys.push(("org/gnome/desktop/wm/preferences", "button-layout", "'close,minimize,maximize:appmenu'".into()));
     }
     if keys.is_empty() {
         let _ = std::fs::remove_file(file);
@@ -311,7 +436,49 @@ mod tests {
     fn mouse_so_muda_o_que_foi_pedido() {
         let i = Input { mouse_acceleration: true, ..Default::default() };
         assert!(!libinput(&i).contains("pointerSpeed") && !libinput(&i).contains("accelProfile"));
-        let i = Input { mouse_speed: -0.5, ..Default::default() };
+        let i = Input { mouse_speed: -0.5, mouse_acceleration: false, ..Default::default() };
         assert!(libinput(&i).contains("<pointerSpeed>-0.50</pointerSpeed><accelProfile>flat</accelProfile>"));
+    }
+
+    #[test]
+    fn segundo_teclado_entra_com_o_atalho_de_troca() {
+        let system = "XKBMODEL=\"pc105\"\nXKBLAYOUT=\"br\"\nXKBVARIANT=\"thinkpad\"\nXKBOPTIONS=\"grp:menu_toggle,ctrl:nocaps\"\n";
+        let i = Input { second: Some("us(intl)".into()), swap: config::Swap::AltShift, ..Default::default() };
+        let out = keyboard(&i, system);
+        assert!(out.starts_with("XKB_DEFAULT_LAYOUT=br,us\nXKB_DEFAULT_VARIANT=thinkpad,intl\n"), "{out}");
+        assert!(out.ends_with("XKB_DEFAULT_OPTIONS=ctrl:nocaps,grp:alt_shift_toggle\n"), "{out}");
+        assert_eq!(short_layouts(&out), ["BR", "US"]);
+        assert!(short_layouts("").is_empty());
+        // O mesmo teclado duas vezes não vira dois.
+        let i = Input { second: Some("br(thinkpad)".into()), ..Default::default() };
+        assert_eq!(keyboard(&i, system), keyboard(&Input::default(), system));
+        let i = Input { second: Some("br".into()), ..Default::default() };
+        assert!(keyboard(&i, "").starts_with("XKB_DEFAULT_LAYOUT=us,br\nXKB_DEFAULT_VARIANT=,\n"));
+    }
+
+    #[test]
+    fn no_padrao_nada_novo_vai_para_o_compositor() {
+        let i = Input::default();
+        assert_eq!((repeat(&i), mouse(&i), pointer(&i, "")), Default::default());
+        assert!(!libinput(&i).contains("disableWhileTyping") && !libinput(&i).contains("scrollFactor"));
+        assert_eq!(pointer(&i, "XCURSOR_SIZE=48\n"), "XCURSOR_SIZE=24\n");
+        assert!(stock_layout().contains(BUTTONS));
+    }
+
+    fn stock_layout() -> &'static str {
+        include_str!("../data/labwc/rc.xml")
+    }
+
+    #[test]
+    fn touchpad_leva_o_que_foi_pedido() {
+        let i = Input { typing_guard: false, mouse_guard: true, two_fingers: true, scroll: 150, ..Default::default() };
+        let out = libinput(&i);
+        let (mouse, pad) = out.split_once("category=\"touchpad\"").unwrap();
+        assert!(!mouse.contains("scrollFactor") && !mouse.contains("sendEventsMode"));
+        for line in
+            ["<disableWhileTyping>no<", "<sendEventsMode>disabledOnExternalMouse<", "<clickMethod>clickfinger<", "<scrollFactor>1.50<"]
+        {
+            assert!(pad.contains(line), "{line}");
+        }
     }
 }

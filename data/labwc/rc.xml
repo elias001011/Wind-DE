@@ -43,7 +43,7 @@
     <keybind key="W-7"><action name="Execute" command="wind-shell app7" /></keybind>
     <keybind key="W-8"><action name="Execute" command="wind-shell app8" /></keybind>
     <keybind key="W-9"><action name="Execute" command="wind-shell app9" /></keybind>
-    <keybind key="W-e"><action name="Execute" command="xdg-open ." /></keybind>
+    <keybind key="W-e"><action name="Execute" command="wind-shell arquivos" /></keybind>
     <keybind key="Print"><action name="Execute" command="wind-shell captura" /></keybind>
     <keybind key="S-Print"><action name="Execute" command="wind-shell captura-area" /></keybind>
     <keybind key="W-S-s"><action name="Execute" command="wind-shell captura-area" /></keybind>

@@ -50,12 +50,13 @@ fn versions() -> String {
     output("dpkg-query", &[&["-W", "-f", "${Package} ${Version}\n"], names.as_slice()].concat())
 }
 
-/// As preferências ajudam a repetir o problema. A cidade do clima e os monitores, que têm número de série, ficam de fora.
+/// As preferências ajudam a repetir o problema. Ficam de fora a cidade do clima, os monitores, que têm número de série,
+/// e os atalhos que a pessoa criou, que podem ter um comando com algo dela.
 fn preferences(conf: &str) -> String {
     let mut show = true;
     let keep = conf.lines().filter(|l| {
         if let Some(group) = l.strip_prefix('[') {
-            show = !group.starts_with("clima") && !group.starts_with("monitor");
+            show = !["clima", "monitor", crate::keys::OWN].iter().any(|g| group.starts_with(g));
         }
         show && !l.trim().is_empty()
     });
@@ -133,8 +134,8 @@ mod tests {
 
     #[test]
     fn nothing_personal() {
-        let conf = "[dock]\ntamanho=48\n[clima]\ncidade=Lisboa\nlatitude=1\n[monitor Dell 123]\nmodo=1\n[tela]\nx=1\n";
-        assert_eq!(preferences(conf), "[dock]\ntamanho=48\n[tela]\nx=1");
+        let conf = "[dock]\ntamanho=48\n[clima]\ncidade=Lisboa\nlatitude=1\n[monitor Dell 123]\nmodo=1\n[atalho 1]\ncomando=x senha\n[atalhos]\ndock=W-j\n[tela]\nx=1\n";
+        assert_eq!(preferences(conf), "[dock]\ntamanho=48\n[atalhos]\ndock=W-j\n[tela]\nx=1");
         assert_eq!(replace_word("ana banana ana_x (ana) ana", "ana", "u"), "u banana ana_x (u) u");
     }
 }

@@ -51,7 +51,7 @@ rm -r ~/.config/wind    # só as suas preferências da Wind
 
 A tela de bloqueio confere a mesma senha da sua conta. Se ela cair, volta sozinha, e a área de trabalho continua escondida. Se mesmo assim algo prender você:
 
-1. Aperte **Super + L**. Isso reabre a tela de bloqueio se ela tiver sumido.
+1. Aperte **Super + L**, ou o atalho de bloquear que você escolheu. Isso reabre a tela de bloqueio se ela tiver sumido.
 2. Aperte **Ctrl + Alt + F3**, entre com seu usuário e senha nesse terminal e rode:
    ```sh
    pkill -USR1 wind-shell
@@ -59,7 +59,7 @@ A tela de bloqueio confere a mesma senha da sua conta. Se ela cair, volta sozinh
    Volte com **Ctrl + Alt + F1** ou **F2** (depende da tela de login).
 3. Em último caso, no mesmo terminal, `pkill -x labwc` encerra a sessão da Wind e volta para a tela de login. O que não estava salvo se perde.
 
-Depois, em Configurações, **Sobre**, "Relato de erro" junta em um arquivo de texto as versões, as preferências e os avisos da Wind e do labwc. Nada é enviado. O nome do usuário, o do computador, a cidade do clima e os monitores ficam de fora. Na mesma página, "Restaurar padrões" desfaz as mudanças de aparência e de uso, e dá para voltar atrás.
+Depois, em Configurações, **Sobre**, "Relato de erro" junta em um arquivo de texto as versões, as preferências e os avisos da Wind e do labwc. Nada é enviado. O nome do usuário, o do computador, a cidade do clima, os monitores e os comandos dos seus atalhos ficam de fora. Na mesma página, "Restaurar padrões" desfaz as mudanças de aparência e de uso, e dá para voltar atrás.
 
 Se a janela de senha de administrador não abrir, o comando com `sudo` em um terminal continua funcionando igual.
 
@@ -78,6 +78,8 @@ user = "_greetd"
 Com uma conta só, ela pede direto a senha. Com mais de uma, começa pela última usada. A escolha de ambiente só aparece se houver outro instalado. Nenhuma senha é guardada: em disco ficam só o último usuário e o ambiente dele, em `~_greetd/.cache/wind-entrada`.
 
 ## Atalhos
+
+Estes são os de fábrica. Em Configurações, **Teclado e mouse**, **Atalhos**, quase todos podem ser trocados ou tirados, e dá para criar outros para um aplicativo ou um comando.
 
 | Tecla | O que faz |
 |---|---|
@@ -161,6 +163,36 @@ web=https://www.google.com/search?q=%s
 encaixar=true
 maximizar=true
 espaco=8
+botoes_a_esquerda=false
+foco_segue_o_mouse=false
+
+[teclado e mouse]
+# nomes do XKB; vazio segue o sistema
+teclado=br
+segundo_teclado=us(intl)
+# super_espaco, alt_shift ou caps_lock
+trocar_teclado=super_espaco
+# letras por segundo e milésimos de espera
+repeticao_velocidade=25
+repeticao_espera=600
+clique_duplo=500
+# 24, 32, 48 ou 64
+ponteiro_tamanho=24
+colar_botao_do_meio=true
+touchpad_para_ao_digitar=true
+touchpad_para_com_mouse=false
+touchpad_dois_dedos=false
+# em porcentagem
+touchpad_rolagem_velocidade=100
+
+[atalhos]
+# W é Super, C é Ctrl, A é Alt e S é Shift; "nenhum" tira o atalho
+painel=W-j
+
+[atalho 1]
+teclas=W-Return
+# ou comando=…
+aplicativo=org.gnome.Ptyxis.desktop
 
 [clima]
 # nao, quadro ou compacto
@@ -195,7 +227,7 @@ teclado_na_tela=false
 mouse_pelo_teclado=false
 ```
 
-Se você editar o arquivo à mão, `wind-shell recarregar` aplica. Janelas e atalhos: copie `/usr/share/wind/labwc` para `~/.config/wind/labwc`, edite `rc.xml` e use o mesmo comando.
+Se você editar o arquivo à mão, `wind-shell recarregar` aplica. Para ir além do que as Configurações mudam nas janelas e nos atalhos, copie `/usr/share/wind/labwc` para `~/.config/wind/labwc`, edite `rc.xml` e use o mesmo comando. A partir daí, os atalhos da Wind mudam só por esse arquivo.
 
 A Wind não muda as preferências do GNOME nem de outro ambiente: o tema, a cor e o teclado escolhidos aqui só valem na sessão da Wind.
 

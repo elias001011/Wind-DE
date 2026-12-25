@@ -11,6 +11,11 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+const MODS: gdk::ModifierType = gdk::ModifierType::SUPER_MASK
+    .union(gdk::ModifierType::CONTROL_MASK)
+    .union(gdk::ModifierType::ALT_MASK)
+    .union(gdk::ModifierType::SHIFT_MASK);
+
 pub struct Dialog {
     pub window: gtk::Window,
     /// Textos abaixo do título, na ordem em que vieram.
@@ -67,7 +72,12 @@ impl Dialog {
             m.set_margin_top(px(20));
             panel.append(m);
         }
-        let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(8)).margin_bottom(px(8)).wrap(true).build();
+        let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(8)).margin_bottom(px(8)).build();
+        // Um recado comprido quebra a linha em vez de alargar a janela.
+        note.set_wrap(true);
+        note.set_justify(gtk::Justification::Center);
+        note.set_max_width_chars(1);
+        note.set_hexpand(true);
         panel.append(&note);
         let buttons = gtk::Box::builder().spacing(px(12)).homogeneous(true).build();
         let no = gtk::Button::builder().label(tr("Cancelar")).css_classes(["pill-button"]).build();
@@ -91,8 +101,9 @@ impl Dialog {
         });
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        keys.connect_key_pressed(move |_, key, _, _| {
-            if key == gdk::Key::Escape {
+        keys.connect_key_pressed(move |_, key, _, mods| {
+            // Com um modificador é outra coisa: Ctrl + Shift + Esc pode ser o atalho que a pessoa está escolhendo.
+            if key == gdk::Key::Escape && !mods.intersects(MODS) {
                 f();
                 return glib::Propagation::Stop;
             }

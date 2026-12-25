@@ -46,6 +46,32 @@ pub fn backdrop(monitor: &gdk::Monitor, wallpaper: Option<&Path>) -> gtk::Pictur
     picture
 }
 
+/// Com dois teclados, qual está valendo: a senha digitada no outro sairia errada sem a pessoa saber por quê.
+fn active_layout() -> Option<gtk::Label> {
+    let names = Some(crate::session::layouts()).filter(|l| l.len() > 1)?;
+    let keyboard = gdk::Display::default()?.default_seat()?.keyboard()?;
+    let label = gtk::Label::builder().css_classes(["lock-layout"]).tooltip_text(tr("Tipo de teclado")).build();
+    let show = {
+        let label = label.downgrade();
+        move |k: &gdk::Device| {
+            let name = usize::try_from(k.active_layout_index()).ok().and_then(|i| names.get(i));
+            if let (Some(l), Some(n)) = (label.upgrade(), name) {
+                l.set_label(n);
+            }
+        }
+    };
+    show(&keyboard);
+    let id = keyboard.connect_active_layout_index_notify(show);
+    // O teclado vive mais que a tela, que é refeita a cada monitor.
+    let id = std::cell::Cell::new(Some(id));
+    label.connect_destroy(move |_| {
+        if let Some(id) = id.take() {
+            keyboard.disconnect(id);
+        }
+    });
+    Some(label)
+}
+
 /// Monta tudo dentro de `window`, com o teclado já no campo.
 pub fn build(
     window: &impl IsA<gtk::Window>,
@@ -82,6 +108,9 @@ pub fn build(
     field.set_buffer(buffer);
     let go = ui::icon_button("next", px(18), tr("Entrar"), "lock-go");
     pill.append(&field);
+    if let Some(l) = active_layout() {
+        pill.append(&l);
+    }
     pill.append(&go);
     form.append(&pill);
     let note = gtk::Label::builder().css_classes(["lock-note"]).wrap(true).justify(gtk::Justification::Center).build();

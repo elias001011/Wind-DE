@@ -881,24 +881,6 @@ msgstr "Lock the screen"
 msgid "Trocar de janela"
 msgstr "Switch windows"
 
-msgid "Super + setas"
-msgstr "Super + arrows"
-
-msgid "Encaixar, maximizar e restaurar"
-msgstr "Snap, maximize and restore"
-
-msgid "Ctrl + Super + setas"
-msgstr "Ctrl + Super + arrows"
-
-msgid "Trocar de área"
-msgstr "Switch workspaces"
-
-msgid "Super + Shift + setas"
-msgstr "Super + Shift + arrows"
-
-msgid "Levar a janela para outra área"
-msgstr "Take the window to another workspace"
-
 msgid "Mostrar a área de trabalho"
 msgstr "Show the desktop"
 
@@ -907,9 +889,6 @@ msgstr "Copy and paste history"
 
 msgid "Tela cheia"
 msgstr "Full screen"
-
-msgid "Super + Q ou Alt + F4"
-msgstr "Super + Q or Alt + F4"
 
 msgid "Fechar a janela"
 msgstr "Close the window"
@@ -982,9 +961,6 @@ msgstr "Tap to click"
 
 msgid "A página segue o movimento dos dedos."
 msgstr "The page follows your fingers."
-
-msgid "Super + V mostra o que você copiou. Fica só na memória, e senhas não entram."
-msgstr "Super + V shows what you copied. It stays in memory only, and passwords are left out."
 
 msgid "Guardar o histórico"
 msgstr "Keep the history"
@@ -1532,9 +1508,6 @@ msgstr "Space between windows"
 msgid "Quantidade"
 msgstr "How many"
 
-msgid "Super + Tab mostra todas. Ctrl + Super + setas troca de área."
-msgstr "Super + Tab shows them all. Ctrl + Super + arrows switches."
-
 msgid "Usar áreas de trabalho"
 msgstr "Use workspaces"
 
@@ -2027,9 +2000,6 @@ msgstr "Hearing"
 msgid "Leitor de tela"
 msgstr "Screen reader"
 
-msgid "Lê em voz alta o que está em foco. Super + Alt + S liga e desliga."
-msgstr "Reads aloud what has the focus. Super + Alt + S turns it on and off."
-
 msgid "Digitar e apontar"
 msgstr "Typing and pointing"
 
@@ -2038,9 +2008,6 @@ msgstr "On-screen keyboard"
 
 msgid "O botão ao lado do sino mostra e esconde. Na tela de bloqueio ele ainda não aparece."
 msgstr "The button next to the bell shows and hides it. It doesn't show on the lock screen yet."
-
-msgid "Super + M liga o modo em que as setas movem o ponteiro e o espaço clica."
-msgstr "Super + M starts a mode where the arrows move the pointer and Space clicks."
 
 msgid "Mouse pelo teclado"
 msgstr "Mouse from the keyboard"
@@ -2182,3 +2149,195 @@ msgstr "Press again to shut down."
 
 msgid "Não consegui abrir a sessão. Tente de novo."
 msgstr "Couldn't start the session. Try again."
+
+msgid "ou"
+msgstr "or"
+
+msgid "Espaço"
+msgstr "Space"
+
+msgid "{} do teclado numérico"
+msgstr "{} on the keypad"
+
+msgid "Voltar todos ao padrão"
+msgstr "Reset all"
+
+msgid "Voltar ao padrão"
+msgstr "Reset"
+
+msgid "Seus atalhos"
+msgstr "Your shortcuts"
+
+msgid "Fixos"
+msgstr "Fixed"
+
+msgid "Os da Wind estão no seu arquivo rc.xml, em ~/.config/wind/labwc, e só mudam por lá."
+msgstr "Wind's own are in your rc.xml file, in ~/.config/wind/labwc, and can only be changed there."
+
+msgid "Um comando"
+msgstr "A command"
+
+msgid "Criar atalho"
+msgstr "Add shortcut"
+
+msgid "Comando"
+msgstr "Command"
+
+msgid "O que ele deve fazer? Escreva como no terminal."
+msgstr "What should it do? Type it as you would in a terminal."
+
+msgid "Atalho para um comando"
+msgstr "Shortcut for a command"
+
+msgid "Continuar"
+msgstr "Continue"
+
+msgid "Essa combinação é fixa. Escolha outra."
+msgstr "That combination is fixed. Choose another one."
+
+msgid "Hoje ela é de: {}. Ao salvar, passa para este."
+msgstr "It's currently used by: {}. Saving moves it here."
+
+msgid "Alguns aplicativos usam essa combinação, e ela deixaria de funcionar neles."
+msgstr "Some apps use this combination, and it would stop working in them."
+
+msgid "Aperte as teclas"
+msgstr "Press the keys"
+
+msgid "Aperte a combinação nova. Backspace deixa sem atalho e Esc cancela."
+msgstr "Press the new combination. Backspace leaves it empty and Esc cancels."
+
+msgid "Apagar este atalho"
+msgstr "Delete this shortcut"
+
+msgid "Junte com Super, Ctrl ou Alt."
+msgstr "Combine it with Super, Ctrl or Alt."
+
+msgid "Restaurar o tamanho"
+msgstr "Restore size"
+
+msgid "Encaixar à esquerda"
+msgstr "Snap left"
+
+msgid "Encaixar à direita"
+msgstr "Snap right"
+
+msgid "Ver todas as áreas"
+msgstr "Show all workspaces"
+
+msgid "Área anterior"
+msgstr "Previous workspace"
+
+msgid "Próxima área"
+msgstr "Next workspace"
+
+msgid "Levar a janela para a área anterior"
+msgstr "Move window to the previous workspace"
+
+msgid "Levar a janela para a próxima área"
+msgstr "Move window to the next workspace"
+
+msgid "Mais opções"
+msgstr "More options"
+
+msgid "Mouse e touchpad"
+msgstr "Mouse and touchpad"
+
+msgid "Principal"
+msgstr "Main"
+
+msgid "Segundo"
+msgstr "Second"
+
+msgid "Clique em um atalho para trocar as teclas."
+msgstr "Click a shortcut to change its keys."
+
+msgid "Para trocar entre os dois"
+msgstr "Switch between the two"
+
+msgid "Super + Espaço"
+msgstr "Super + Space"
+
+msgid "Alt + Shift"
+msgstr "Alt + Shift"
+
+msgid "Caps Lock"
+msgstr "Caps Lock"
+
+msgid "{} mostra o que você copiou. Fica só na memória, e senhas não entram."
+msgstr "{} shows what you copied. It stays in memory only, and passwords are left out."
+
+msgid "Fica só na memória, e senhas não entram."
+msgstr "It stays in memory only, and passwords are left out."
+
+msgid "Velocidade da repetição"
+msgstr "Repeat speed"
+
+msgid "{} por s"
+msgstr "{} per s"
+
+msgid "Espera até repetir"
+msgstr "Delay before repeating"
+
+msgid "Segure uma tecla aqui para testar"
+msgstr "Hold a key here to test"
+
+msgid "Tamanho do ponteiro"
+msgstr "Pointer size"
+
+msgid "Velocidade da rolagem"
+msgstr "Scroll speed"
+
+msgid "Em vez de apertar o canto de baixo."
+msgstr "Instead of pressing the bottom corner."
+
+msgid "Clicar com dois dedos é o botão direito"
+msgstr "Two-finger click is a right click"
+
+msgid "Tempo do clique duplo"
+msgstr "Double-click time"
+
+msgid "Colar com o botão do meio"
+msgstr "Middle-click paste"
+
+msgid "Cola o último texto selecionado."
+msgstr "Pastes the last selected text."
+
+msgid "Parar o touchpad ao digitar"
+msgstr "Turn off the touchpad while typing"
+
+msgid "Parar o touchpad com um mouse ligado"
+msgstr "Turn off the touchpad when a mouse is connected"
+
+msgid "Lado dos botões"
+msgstr "Button side"
+
+msgid "{} mostra todas. Super + Ctrl + setas troca de área."
+msgstr "{} shows all of them. Super + Ctrl + arrows switches workspace."
+
+msgid "{} mostra todas."
+msgstr "{} shows all of them."
+
+msgid "A janela embaixo do ponteiro recebe o teclado, sem clicar."
+msgstr "The window under the pointer gets the keyboard, without clicking."
+
+msgid "Foco segue o mouse"
+msgstr "Focus follows the mouse"
+
+msgid "Lê em voz alta o que está em foco. {} liga e desliga."
+msgstr "Reads aloud whatever has the focus. {} turns it on and off."
+
+msgid "Lê em voz alta o que está em foco."
+msgstr "Reads aloud whatever has the focus."
+
+msgid "As setas movem o ponteiro e o espaço clica."
+msgstr "The arrow keys move the pointer and Space clicks."
+
+msgid "{} liga o modo em que as setas movem o ponteiro e o espaço clica."
+msgstr "{} turns on the mode where the arrow keys move the pointer and Space clicks."
+
+msgid "Janelas"
+msgstr "Windows"
+
+msgid "Escolha a combinação. Esc cancela."
+msgstr "Choose the combination. Esc cancels."

@@ -6,6 +6,11 @@ use crate::support;
 use gtk::prelude::*;
 use std::rc::Rc;
 
+/// Uma frase que fala do atalho de uma função, ou `plain` se ela estiver sem nenhum.
+fn with_key(app: &App, id: &str, text: impl Fn(String) -> String, plain: &str) -> String {
+    app.config.get().keys.shown(id).map_or_else(|| plain.to_string(), text)
+}
+
 pub fn build(app: &Rc<App>) -> gtk::Widget {
     let root = page();
     let (look, d) = (app.config.get().look.clone(), app.config.get());
@@ -27,7 +32,12 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         app,
         "volume",
         tr("Leitor de tela"),
-        tr("Lê em voz alta o que está em foco. Super + Alt + S liga e desliga."),
+        &with_key(
+            app,
+            "leitor",
+            |k| tf!("Lê em voz alta o que está em foco. {} liga e desliga.", k),
+            tr("Lê em voz alta o que está em foco."),
+        ),
         d.reader,
         support::READER,
         "leitor",
@@ -51,8 +61,9 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         "teclado_na_tela",
         |_| {},
     ));
-    let hint = tr("Super + M liga o modo em que as setas movem o ponteiro e o espaço clica.");
-    card.add(&toggle(app, "mouse", tr("Mouse pelo teclado"), hint, d.mouse_keys, "acessibilidade", "mouse_pelo_teclado"));
+    let plain = tr("As setas movem o ponteiro e o espaço clica.");
+    let hint = with_key(app, "mouse", |k| tf!("{} liga o modo em que as setas movem o ponteiro e o espaço clica.", k), plain);
+    card.add(&toggle(app, "mouse", tr("Mouse pelo teclado"), &hint, d.mouse_keys, "acessibilidade", "mouse_pelo_teclado"));
     root.append(&card.0);
     root.upcast()
 }

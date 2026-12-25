@@ -9,6 +9,7 @@ mod apps;
 mod dock;
 mod energy;
 mod input;
+mod keys;
 mod look;
 mod menu;
 mod online;
@@ -66,6 +67,9 @@ pub struct App {
     pub config: Config,
     pub window: gtk::ApplicationWindow,
     title: gtk::Label,
+    /// O nome no alto da barra lateral, que dá lugar aos botões da janela quando eles ficam à esquerda.
+    name: gtk::Label,
+    buttons: gtk::Box,
     nav: gtk::ListBox,
     stack: gtk::Stack,
     badge: gtk::Label,
@@ -105,8 +109,8 @@ impl App {
 
         let root = gtk::Box::builder().build();
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-side"]).width_request(px(241)).build();
-        let name = gtk::WindowHandle::builder().child(&ui::label(tr("Configurações"), "set-name")).build();
-        side.append(&name);
+        let name = ui::label(tr("Configurações"), "set-name");
+        side.append(&gtk::WindowHandle::builder().child(&name).build());
         let nav = gtk::ListBox::builder().css_classes(["set-nav"]).selection_mode(gtk::SelectionMode::Browse).build();
         let badge = gtk::Label::builder().css_classes(["set-badge"]).valign(gtk::Align::Center).visible(false).build();
         for p in &PAGES {
@@ -129,12 +133,15 @@ impl App {
         let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         main.append(&gtk::WindowHandle::builder().child(&Clamp::new(&title, px(COLUMN))).build());
         main.append(&stack);
-        let over = gtk::Overlay::builder().child(&main).hexpand(true).build();
-        over.add_overlay(&window_buttons(&window));
-        root.append(&over);
-        window.set_child(Some(&root));
+        main.set_hexpand(true);
+        root.append(&main);
+        let buttons = window_buttons(&window);
+        let over = gtk::Overlay::builder().child(&root).build();
+        over.add_overlay(&buttons);
+        window.set_child(Some(&over));
 
-        let me = Rc::new(App { config, window, title, nav, stack, badge, icons });
+        let me = Rc::new(App { config, window, title, name, buttons, nav, stack, badge, icons });
+        me.place_buttons();
         let weak = Rc::downgrade(&me);
         me.nav.connect_row_selected(move |_, row| {
             if let (Some(me), Some(row)) = (weak.upgrade(), row) {
@@ -155,6 +162,20 @@ impl App {
         me.window.add_controller(shortcuts(&me));
         me.set_badge(crate::updates::known().count());
         me
+    }
+
+    /// Os botões da janela ficam do mesmo lado que os das outras.
+    fn place_buttons(&self) {
+        let left = self.config.get().windows.left_buttons;
+        self.name.set_opacity(if left { 0.0 } else { 1.0 });
+        self.buttons.set_halign(if left { gtk::Align::Start } else { gtk::Align::End });
+        // Fechar fica sempre na ponta.
+        let first = self.buttons.first_child().filter(|b| b.tooltip_text().is_some_and(|t| t == tr("Fechar")));
+        match (left, first) {
+            (true, None) => self.buttons.last_child().iter().for_each(|b| self.buttons.reorder_child_after(b, gtk::Widget::NONE)),
+            (false, Some(b)) => self.buttons.reorder_child_after(&b, self.buttons.last_child().as_ref()),
+            _ => {}
+        }
     }
 
     /// Abre a página pelo nome; um nome desconhecido fica na atual.
@@ -219,6 +240,7 @@ impl App {
     pub fn reload(&self) {
         let before = self.config.get().look.clone();
         self.config.reload();
+        self.place_buttons();
         let look = self.config.get().look.clone();
         if look != before {
             ui::recolor(&look);
@@ -252,7 +274,7 @@ fn shortcuts(app: &Rc<App>) -> gtk::ShortcutController {
 }
 
 fn window_buttons(w: &gtk::ApplicationWindow) -> gtk::Box {
-    let b = gtk::Box::builder().css_classes(["set-buttons"]).halign(gtk::Align::End).valign(gtk::Align::Start).build();
+    let b = gtk::Box::builder().css_classes(["set-buttons"]).valign(gtk::Align::Start).build();
     let add = |icon: &str, tip: &str, f: fn(&gtk::ApplicationWindow)| {
         let button = ui::icon_button(icon, px(18), tip, "set-window");
         button.set_focus_on_click(false);
@@ -296,6 +318,21 @@ pub fn parts(all: Vec<(&'static str, Box<dyn Fn() -> gtk::Widget>)>) -> gtk::Box
     if let Some(b) = first {
         b.set_active(true);
     }
+    root
+}
+
+/// Bloco do que pouca gente muda: fica recolhido até a pessoa abrir.
+pub fn more(rows: Vec<gtk::Widget>) -> gtk::Box {
+    let root = page();
+    let text = gtk::Box::builder().spacing(px(7)).build();
+    text.append(&gtk::Label::new(Some(tr("Mais opções"))));
+    text.append(&Icon::new("up-down", px(16)));
+    let b = gtk::ToggleButton::builder().child(&text).css_classes(["set-more"]).halign(gtk::Align::Start).build();
+    let card = Card::new();
+    rows.iter().for_each(|r| card.add(r));
+    b.bind_property("active", &card.0, "visible").sync_create().build();
+    root.append(&b);
+    root.append(&card.0);
     root
 }
 
@@ -479,7 +516,7 @@ pub fn pick<T: Copy + PartialEq + 'static>(
     let name = all.iter().find(|a| a.0 == now).map_or("", |a| tr(a.2));
     let (a, c) = (app.clone(), current.clone());
     choice(
-        Some(icon),
+        (!icon.is_empty()).then_some(icon),
         title,
         name,
         move || all.iter().map(|(v, _, text)| (tr(text).to_string(), *v == c.get())).collect(),
@@ -629,7 +666,7 @@ pub fn range(
             }
         });
     });
-    let line = row(Some(icon), title, "", Some(end.upcast_ref()));
+    let line = row((!icon.is_empty()).then_some(icon), title, "", Some(end.upcast_ref()));
     line.add_css_class("slider-row");
     line
 }

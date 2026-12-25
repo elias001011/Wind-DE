@@ -273,6 +273,7 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .lock-note { font-size: 15px; min-height: 22px; }
 .wind-lock button:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 /* Só na tela de entrada: escolher o usuário, o ambiente, reiniciar e desligar. */
+.lock-layout { font-size: 13px; font-weight: 600; opacity: 0.6; margin-right: 10px; }
 .wind-lock .lock-pick { min-height: 40px; padding: 0 12px 0 16px; border-radius: 99px; font-size: 15px; }
 .wind-lock .lock-corner { min-width: 40px; min-height: 40px; border-radius: 99px; }
 .wind-lock .lock-pick:hover, .wind-lock .lock-corner:hover { background-color: rgba(255, 255, 255, 0.14); }
@@ -282,9 +283,12 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .ask-badge { min-width: 46px; min-height: 46px; border-radius: 99px; background-color: var(--w-up); }
 .ask-title { font-size: 18px; font-weight: 600; }
 .ask-field { min-height: 53px; padding: 0 20px; border-radius: 99px; background-color: var(--w-up); }
+entry.ask-field { outline: none; border: none; box-shadow: none; }
 .ask-field text { font-size: 16px; min-height: 53px; outline: none; caret-color: var(--w-fg); }
 .ask-field text > placeholder { color: var(--w-dim); opacity: 1; font-weight: 400; }
 .wind-popup .ask .pill-button { min-height: 46px; }
+.ask-keys { font-size: 21px; font-weight: 600; padding: 20px; border-radius: 14px; background-color: var(--w-up); }
+.ask-keys:focus { box-shadow: inset 0 0 0 2px var(--w-accent); outline: none; }
 .ask-note { font-size: 14.5px; min-height: 20px; }
 
 /* Configurações. As medidas seguem as da interface: tela de 1080 linhas. */
@@ -313,7 +317,9 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .set-nav > row:selected .set-nav-text { font-weight: 600; }
 .set-badge { min-width: 14px; min-height: 21px; padding: 0 7px; border-radius: 99px; font-size: 13px; font-weight: 700; background-color: var(--w-accent); color: var(--w-on-accent); }
 .set-title { font-size: 21.5px; font-weight: 600; padding: 24px 110px 18px 4px; }
-.set-buttons { margin: 19px 18px 0 0; }
+.set-buttons { margin: 19px 18px 0; }
+.wind-popup .set-more { min-height: 36px; padding: 0 14px; margin: 18px 0 8px; border-radius: 99px; font-size: 14px; color: var(--w-dim); }
+.wind-popup .set-more:hover, .wind-popup .set-more:checked { background-color: var(--w-up); color: var(--w-fg); }
 .wind-popup .set-window { min-width: 32px; min-height: 32px; border-radius: 99px; color: var(--w-dim); }
 .wind-popup .set-window:hover { background-color: var(--w-up); color: var(--w-fg); }
 .set-page { padding: 0 0 28px; }

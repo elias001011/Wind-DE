@@ -2,6 +2,7 @@
 
 use crate::colors::{Accent, Theme};
 use crate::i18n::tr;
+use crate::keys::Keys;
 use crate::weather::{Place, Source, Style};
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
@@ -21,6 +22,7 @@ pub struct Data {
     pub startup_on: Vec<String>,
     pub startup_off: Vec<String>,
     pub input: Input,
+    pub keys: Keys,
     /// Procura atualizações uma vez por dia e avisa. Desligado, nada roda.
     pub check_updates: bool,
     pub quiet: bool,
@@ -68,6 +70,10 @@ pub struct Windows {
     pub areas: i32,
     pub icons: bool,
     pub icon_size: IconSize,
+    /// Botões de fechar, minimizar e maximizar do lado esquerdo.
+    pub left_buttons: bool,
+    /// A janela embaixo do ponteiro recebe o teclado, sem clicar.
+    pub follow: bool,
 }
 
 impl Windows {
@@ -234,11 +240,59 @@ impl PowerButton {
     ];
 }
 
+/// Como se troca entre os dois teclados.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Swap {
+    #[default]
+    SuperSpace,
+    AltShift,
+    CapsLock,
+}
+
+impl Swap {
+    pub const ALL: [(Swap, &str, &str); 3] = [
+        (Swap::SuperSpace, "super_espaco", "Super + Espaço"),
+        (Swap::AltShift, "alt_shift", "Alt + Shift"),
+        (Swap::CapsLock, "caps_lock", "Caps Lock"),
+    ];
+
+    /// Nome da opção no XKB.
+    pub fn xkb(self) -> &'static str {
+        match self {
+            Swap::SuperSpace => "grp:win_space_toggle",
+            Swap::AltShift => "grp:alt_shift_toggle",
+            Swap::CapsLock => "grp:caps_toggle",
+        }
+    }
+}
+
+/// Tamanhos do ponteiro. O primeiro é o de sempre.
+pub const POINTER: [(i32, &str, &str); 4] = [(24, "24", "Normal"), (32, "32", "Grande"), (48, "48", "Maior"), (64, "64", "O maior")];
+
 /// Teclado, mouse e touchpad. `None` segue o sistema.
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Input {
     /// Nome do teclado no XKB: "br" ou "us(intl)".
     pub layout: Option<String>,
+    /// Um segundo teclado, para trocar com um atalho.
+    pub second: Option<String>,
+    pub swap: Swap,
+    /// Letras por segundo com a tecla presa, e quanto esperar até começar, em milésimos.
+    pub repeat_rate: i32,
+    pub repeat_delay: i32,
+    /// Tempo entre os dois cliques, em milésimos.
+    pub double_click: i32,
+    pub pointer: i32,
+    /// O botão do meio cola o último texto selecionado.
+    pub middle_paste: bool,
+    /// O touchpad para enquanto a pessoa digita.
+    pub typing_guard: bool,
+    /// O touchpad para enquanto houver um mouse ligado.
+    pub mouse_guard: bool,
+    /// Apertar com dois dedos vale como o botão direito, em qualquer lugar.
+    pub two_fingers: bool,
+    /// Velocidade da rolagem no touchpad, em porcentagem.
+    pub scroll: i32,
     /// De -1 (lento) a 1 (rápido).
     pub mouse_speed: f64,
     pub touchpad_speed: f64,
@@ -248,6 +302,39 @@ pub struct Input {
     pub natural_mouse: bool,
     pub natural_touchpad: bool,
     pub tap: bool,
+}
+
+impl Input {
+    pub const RATE: std::ops::RangeInclusive<i32> = 10..=60;
+    pub const DELAY: std::ops::RangeInclusive<i32> = 200..=1000;
+    pub const DOUBLE: std::ops::RangeInclusive<i32> = 200..=1000;
+    pub const SCROLL: std::ops::RangeInclusive<i32> = 25..=300;
+}
+
+impl Default for Input {
+    fn default() -> Self {
+        Input {
+            layout: None,
+            second: None,
+            swap: Swap::SuperSpace,
+            repeat_rate: 25,
+            repeat_delay: 600,
+            double_click: 500,
+            pointer: 24,
+            middle_paste: true,
+            typing_guard: true,
+            mouse_guard: false,
+            two_fingers: false,
+            scroll: 100,
+            mouse_speed: 0.0,
+            touchpad_speed: 0.0,
+            mouse_acceleration: true,
+            left_handed: false,
+            natural_mouse: false,
+            natural_touchpad: true,
+            tap: true,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -390,6 +477,8 @@ fn parse() -> Data {
         kf.integer(g, k).unwrap_or(normal).clamp(*range.start(), *range.end())
     };
     let speed = |k: &str| kf.double("teclado e mouse", k).ok().filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-1.0, 1.0);
+    // Só letras, números e os sinais que os nomes de teclado usam: o valor vai para a configuração do compositor.
+    let xkb = |k: &str| text("teclado e mouse", k).filter(|l| l.chars().all(|c| c.is_ascii_alphanumeric() || "()_-,".contains(c)));
     let pinned = list("dock", "fixados").unwrap_or_else(default_apps);
     let favorites = list("menu", "favoritos").unwrap_or_else(|| default_favorites(&pinned));
     const INPUT: &str = "teclado e mouse";
@@ -432,8 +521,19 @@ fn parse() -> Data {
         startup_on: list("inicio", "ligados").unwrap_or_default(),
         startup_off: list("inicio", "desligados").unwrap_or_default(),
         input: Input {
-            // Só letras, números e os sinais que os nomes de teclado usam: o valor vai para a configuração do compositor.
-            layout: text(INPUT, "teclado").filter(|l| l.chars().all(|c| c.is_ascii_alphanumeric() || "()_-,".contains(c))),
+            layout: xkb("teclado"),
+            // Um só, sem vírgula: ele entra depois do primeiro.
+            second: xkb("segundo_teclado").filter(|l| !l.contains(',')),
+            swap: pick(&Swap::ALL, text(INPUT, "trocar_teclado")),
+            repeat_rate: number(INPUT, "repeticao_velocidade", 25, Input::RATE),
+            repeat_delay: number(INPUT, "repeticao_espera", 600, Input::DELAY),
+            double_click: number(INPUT, "clique_duplo", 500, Input::DOUBLE),
+            pointer: pick(&POINTER, text(INPUT, "ponteiro_tamanho")),
+            middle_paste: flag(INPUT, "colar_botao_do_meio", true),
+            typing_guard: flag(INPUT, "touchpad_para_ao_digitar", true),
+            mouse_guard: flag(INPUT, "touchpad_para_com_mouse", false),
+            two_fingers: flag(INPUT, "touchpad_dois_dedos", false),
+            scroll: number(INPUT, "touchpad_rolagem_velocidade", 100, Input::SCROLL),
             mouse_speed: speed("mouse_velocidade"),
             touchpad_speed: speed("touchpad_velocidade"),
             mouse_acceleration: flag(INPUT, "mouse_aceleracao", true),
@@ -442,6 +542,7 @@ fn parse() -> Data {
             natural_touchpad: flag(INPUT, "touchpad_rolagem_natural", true),
             tap: flag(INPUT, "touchpad_toque", true),
         },
+        keys: Keys::read(&kf),
         check_updates: flag("atualizacoes", "procurar", false),
         quiet: flag("notificacoes", "nao_perturbe", false),
         bar: Bar {
@@ -460,6 +561,8 @@ fn parse() -> Data {
             areas: number("areas", "quantidade", 4, Windows::AREAS),
             icons: flag("area_de_trabalho", "icones", false),
             icon_size: pick(&IconSize::ALL, text("area_de_trabalho", "tamanho")),
+            left_buttons: flag("janelas", "botoes_a_esquerda", false),
+            follow: flag("janelas", "foco_segue_o_mouse", false),
         },
         night: Night {
             on: flag("luz_noturna", "ligada", false),
@@ -519,8 +622,24 @@ fn upgrade(kf: &glib::KeyFile) -> bool {
 fn kept(group: &str, key: &str) -> bool {
     group.starts_with("monitor")
         || group == "inicio"
-        || (group == "teclado e mouse" && key == "teclado")
+        || (group == "teclado e mouse" && ["teclado", "segundo_teclado"].contains(&key))
+        // Os atalhos que a pessoa criou são dela, como os favoritos.
+        || group.starts_with(crate::keys::OWN)
         || ["fixados", "favoritos"].contains(&key)
+}
+
+/// Tira uma preferência, que volta ao padrão, ou o grupo inteiro.
+pub fn forget(group: &str, key: Option<&str>) {
+    let kf = read();
+    let gone = match key {
+        Some(k) => kf.remove_key(group, k),
+        None => kf.remove_group(group),
+    };
+    if gone.is_ok()
+        && let Err(e) = kf.save_to_file(path())
+    {
+        eprintln!("wind-shell: não consegui gravar a preferência: {e}");
+    }
 }
 
 fn backup() -> PathBuf {

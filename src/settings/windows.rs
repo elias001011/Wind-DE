@@ -1,6 +1,6 @@
 //! Página Janelas e áreas: encaixe, espaço, áreas de trabalho e ícones no fundo.
 
-use super::{App, Card, choice, head, page, pick, range, switch_with, toggle};
+use super::{App, Card, choice, head, more, page, pick, range, switch_with, toggle};
 use crate::config::{IconSize, Windows};
 use crate::i18n::tr;
 use gtk::prelude::*;
@@ -16,6 +16,8 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     card.add(&toggle(app, "split", tr("Encaixar ao arrastar para o canto"), "", w.snap, "janelas", "encaixar"));
     card.add(&toggle(app, "expand", tr("Maximizar ao arrastar para cima"), "", w.maximize, "janelas", "maximizar"));
     card.add(&range(app, "gap", tr("Espaço entre janelas"), w.gap, Windows::GAP, 2, |v| format!("{v} px"), "janelas", "espaco"));
+    let sides = &[(false, "false", "Direita"), (true, "true", "Esquerda")];
+    card.add(&pick(app, "window", tr("Lado dos botões"), sides, w.left_buttons, "janelas", "botoes_a_esquerda"));
     root.append(&card.0);
 
     root.append(&head(tr("Áreas de trabalho")));
@@ -35,8 +37,13 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     );
     many.set_visible(w.use_areas);
     let (a, m) = (app.clone(), many.clone());
-    let hint = tr("Super + Tab mostra todas. Ctrl + Super + setas troca de área.");
-    card.add(&switch_with(Some("layers"), tr("Usar áreas de trabalho"), hint, w.use_areas, move |on| {
+    let keys = &app.config.get().keys;
+    let hint = match (keys.shown("areas"), keys.is_changed("anterior") || keys.is_changed("proxima")) {
+        (Some(k), false) => tf!("{} mostra todas. Super + Ctrl + setas troca de área.", k),
+        (Some(k), true) => tf!("{} mostra todas.", k),
+        _ => String::new(),
+    };
+    card.add(&switch_with(Some("layers"), tr("Usar áreas de trabalho"), &hint, w.use_areas, move |on| {
         m.set_visible(on);
         a.save("areas", "usar", if on { "true" } else { "false" });
     }));
@@ -55,5 +62,9 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     }));
     card.add(&size);
     root.append(&card.0);
+
+    let hint = tr("A janela embaixo do ponteiro recebe o teclado, sem clicar.");
+    let follow = toggle(app, "mouse", tr("Foco segue o mouse"), hint, w.follow, "janelas", "foco_segue_o_mouse");
+    root.append(&more(vec![follow.upcast()]));
     root.upcast()
 }

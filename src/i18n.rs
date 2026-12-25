@@ -145,6 +145,15 @@ mod tests {
         assert!(missing.is_empty(), "sem tradução: {missing:#?}");
     }
 
+    /// Os nomes dos atalhos ficam em uma tabela, longe do `tr`.
+    #[test]
+    fn shortcut_names_are_translated() {
+        let table = read(ENGLISH);
+        let names = crate::keys::GROUPS.iter().map(|g| g.0).chain(crate::keys::all().map(|k| k.title));
+        let missing: Vec<&str> = names.filter(|n| !table.contains_key(n)).collect();
+        assert!(missing.is_empty(), "sem tradução: {missing:#?}");
+    }
+
     /// Biblioteca nova precisa entrar na lista de licenças: `licencas/gerar.py` refaz.
     #[test]
     fn licences_are_up_to_date() {

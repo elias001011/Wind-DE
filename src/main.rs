@@ -31,6 +31,7 @@ mod icon;
 mod images;
 mod island;
 mod keyring;
+mod keys;
 mod lock;
 mod markup;
 mod media;
@@ -68,8 +69,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
+const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 33] = [
+const COMMANDS: [&str; 36] = [
     "menu",
     "areas",
     "copiar",
@@ -91,7 +93,10 @@ const COMMANDS: [&str; 33] = [
     "luz-teclado-mais",
     "luz-teclado-menos",
     "luz-teclado",
+    "arquivos",
     "recarregar",
+    "atalhos-parar",
+    "atalhos-voltar",
     "dock",
     "ilha",
     "app1",
@@ -115,6 +120,7 @@ Sem comando, inicia a interface. Com a interface aberta:
   notificacoes   abre ou fecha a lista de notificações
   dock, ilha     leva o teclado para a dock ou para a ilha
   app1 a app9    abre ou troca para o aplicativo daquele lugar da dock
+  arquivos       abre a pasta pessoal no gerenciador de arquivos
   captura        salva uma imagem da tela inteira
   captura-area   salva uma imagem da área escolhida
   desligar, reiniciar, sair
@@ -125,8 +131,11 @@ Sem comando, inicia a interface. Com a interface aberta:
   luz-teclado-mais, luz-teclado-menos, luz-teclado
                  muda, liga e desliga a luz do teclado
   recarregar     lê de novo o wind.conf e aplica o que mudou
+  atalhos-parar, atalhos-voltar
+                 deixa os atalhos passarem para as janelas por um minuto
 
 Funciona mesmo com a interface fechada:
+  abrir ARQUIVO  abre um aplicativo pelo nome do arquivo .desktop
   configuracoes [página]
                  abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, teclado,
                  acessibilidade, inicio, atualizacoes, sobre
@@ -147,6 +156,17 @@ fn main() -> glib::ExitCode {
                     eprintln!("wind-shell: atualizações: {e}");
                     glib::ExitCode::FAILURE
                 }
+            };
+        }
+        Some(OPEN) => {
+            let Some(id) = std::env::args().nth(2) else { return glib::ExitCode::FAILURE };
+            // A interface espera o aplicativo que abre por mensagem; este programa sairia antes de ela chegar.
+            if send_to(OPEN, vec![id.to_variant()]).is_ok() {
+                return glib::ExitCode::SUCCESS;
+            }
+            return match apps::find(&id).map(|a| a.launch(&[], gio::AppLaunchContext::NONE)) {
+                Some(Ok(())) => glib::ExitCode::SUCCESS,
+                _ => glib::ExitCode::FAILURE,
             };
         }
         Some("preparar") => return session::prepare(),
@@ -190,8 +210,18 @@ fn main() -> glib::ExitCode {
 
 /// Entrega o comando para a interface que já está rodando, sem abrir o GTK de novo.
 fn send(command: &str) -> glib::ExitCode {
-    let call = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).and_then(|c| {
-        let (path, args) = order(command);
+    match send_to(command, Vec::new()) {
+        Ok(_) => glib::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("wind-shell: a interface não está aberta ({e})");
+            glib::ExitCode::FAILURE
+        }
+    }
+}
+
+fn send_to(command: &str, args: Vec<glib::Variant>) -> Result<glib::Variant, glib::Error> {
+    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).and_then(|c| {
+        let (path, args) = order(command, args);
         c.call_sync(
             Some(ID),
             &path,
@@ -203,18 +233,11 @@ fn send(command: &str) -> glib::ExitCode {
             2000,
             gio::Cancellable::NONE,
         )
-    });
-    match call {
-        Ok(_) => glib::ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("wind-shell: a interface não está aberta ({e})");
-            glib::ExitCode::FAILURE
-        }
-    }
+    })
 }
 
-fn order(command: &str) -> (String, glib::Variant) {
-    let args = (command, Vec::<glib::Variant>::new(), std::collections::HashMap::<String, glib::Variant>::new()).to_variant();
+fn order(command: &str, args: Vec<glib::Variant>) -> (String, glib::Variant) {
+    let args = (command, args, std::collections::HashMap::<String, glib::Variant>::new()).to_variant();
     (format!("/{}", ID.replace('.', "/")), args)
 }
 
@@ -222,7 +245,7 @@ fn order(command: &str) -> (String, glib::Variant) {
 pub fn tell(command: &'static str) {
     glib::spawn_future_local(async move {
         if let Some(c) = bus::session().await {
-            let (path, args) = order(command);
+            let (path, args) = order(command, Vec::new());
             let _ = bus::call(&c, &bus::object(ID, path), "org.gtk.Actions", "Activate", Some(&args)).await;
         }
     });
@@ -529,6 +552,7 @@ fn start(app: &gtk::Application) {
         ),
         ("captura", Box::new(shot(false))),
         ("captura-area", Box::new(shot(true))),
+        ("arquivos", Box::new(|| apps::open_uri(&gio::File::for_path(glib::home_dir()).uri()))),
         ("recarregar", Box::new(reload)),
         ("dock", Box::new(move || d.focus())),
         ("ilha", Box::new(move || i.focus())),
@@ -551,6 +575,34 @@ fn start(app: &gtk::Application) {
         let a = gio::SimpleAction::new(&format!("app{}", n + 1), None);
         let d = dock.clone();
         a.connect_activate(move |_, _| d.press(n));
+        app.add_action(&a);
+    }
+
+    let open = gio::SimpleAction::new(OPEN, Some(glib::VariantTy::STRING));
+    open.connect_activate(|_, id| {
+        if let Some(app) = id.and_then(|v| v.str()).and_then(apps::find) {
+            apps::launch(&app);
+        }
+    });
+    app.add_action(&open);
+
+    // Se as configurações caírem no meio da escolha de um atalho, os outros voltam sozinhos.
+    let round = Rc::new(std::cell::Cell::new(0u32));
+    for (name, on) in [("atalhos-parar", true), ("atalhos-voltar", false)] {
+        let (c, round) = (config.clone(), round.clone());
+        let a = gio::SimpleAction::new(name, None);
+        a.connect_activate(move |_, _| {
+            round.set(round.get() + 1);
+            session::pause(on, &c);
+            let (c, round, mine) = (c.clone(), round.clone(), round.get());
+            if on {
+                glib::timeout_add_local_once(std::time::Duration::from_secs(60), move || {
+                    if round.get() == mine {
+                        session::pause(false, &c);
+                    }
+                });
+            }
+        });
         app.add_action(&a);
     }
 
