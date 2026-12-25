@@ -24,6 +24,14 @@ pactl load-module module-null-sink sink_name=caixas sink_properties=device.descr
 pactl load-module module-null-sink sink_name=fone sink_properties=device.description=Fone >/dev/null
 pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic sink_properties=device.description=Mic >/dev/null
 pactl set-default-sink caixas; pactl set-default-source mic; pactl set-sink-volume caixas 62%
+# Brilho da tela e luz do teclado de mentira, só no notebook.
+rm -rf /tmp/wind-backlight /tmp/wind-leds; mkdir -p /tmp/wind-backlight /tmp/wind-leds/input3::capslock
+if [ "$kind" = notebook ]; then
+    mkdir -p /tmp/wind-backlight/amdgpu_bl0 "/tmp/wind-leds/asus::kbd_backlight"
+    echo 255 > /tmp/wind-backlight/amdgpu_bl0/max_brightness; echo 160 > /tmp/wind-backlight/amdgpu_bl0/brightness
+    echo 3 > "/tmp/wind-leds/asus::kbd_backlight/max_brightness"; echo 2 > "/tmp/wind-leds/asus::kbd_backlight/brightness"
+fi
+export WIND_BACKLIGHT=/tmp/wind-backlight WIND_LEDS=/tmp/wind-leds
 export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=${TELAS:-1} WLR_LIBINPUT_NO_DEVICES=1
 [ -n "$SESSAO_INTEIRA" ] && export XDG_SESSION_ID=1 || export WIND_NESTED=1
 wind-session > /tmp/wind-labwc.log 2>&1 &

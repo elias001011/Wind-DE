@@ -1,4 +1,4 @@
-//! Bateria, modo de energia, sessão (desligar, suspender...) e brilho da tela.
+//! Bateria, modo de energia, sessão (desligar, suspender...), brilho da tela e luz do teclado.
 
 use crate::bus::{self, Object, PropsExt};
 use crate::i18n::tr;
@@ -6,7 +6,7 @@ use gtk::gio;
 use gtk::gio::prelude::*;
 use gtk::glib::{self, Variant};
 use std::os::fd::OwnedFd;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 const LOGIN: &str = "org.freedesktop.login1";
@@ -181,13 +181,44 @@ fn read(p: PathBuf) -> Option<u32> {
     std::fs::read_to_string(p).ok()?.trim().parse().ok()
 }
 
+/// Pasta de aparelhos do sistema. A variável é para os testes.
+fn devices(test: &str, normal: &str) -> Vec<PathBuf> {
+    let root = std::env::var_os(test).map(PathBuf::from).unwrap_or(normal.into());
+    let mut all: Vec<PathBuf> = std::fs::read_dir(root).into_iter().flatten().flatten().map(|d| d.path()).collect();
+    all.sort();
+    all
+}
+
+fn name_of(dir: &Path) -> String {
+    dir.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// Notebook com duas placas de vídeo tem dois controles, e só um mexe na tela: primeiro os do próprio
+/// notebook, depois o da placa que está com a tela ligada.
+fn panel_order(kind: &str, connector: &str) -> u8 {
+    match (kind.trim(), connector.trim()) {
+        ("firmware", _) => 0,
+        ("platform", _) => 1,
+        (_, "enabled") => 2,
+        _ => 3,
+    }
+}
+
+fn panel() -> Option<(Light, f64)> {
+    let text = |p: PathBuf| std::fs::read_to_string(p).unwrap_or_default();
+    let mut all = devices("WIND_BACKLIGHT", "/sys/class/backlight");
+    all.sort_by_key(|d| panel_order(&text(d.join("type")), &text(d.join("device/enabled"))));
+    all.iter().find_map(|d| {
+        let max = read(d.join("max_brightness")).filter(|m| *m > 0)?;
+        let now = read(d.join("brightness"))?;
+        Some((Light::Panel { name: name_of(d), max }, now as f64 / max as f64))
+    })
+}
+
 /// Descobre como mexer no brilho e devolve o valor atual (0 a 1).
 pub async fn light() -> Option<(Light, f64)> {
-    let root = std::env::var_os("WIND_BACKLIGHT").map(PathBuf::from).unwrap_or("/sys/class/backlight".into());
-    if let Some(dir) = std::fs::read_dir(root).ok().and_then(|mut d| d.next()?.ok()) {
-        let max = read(dir.path().join("max_brightness")).filter(|m| *m > 0)?;
-        let now = read(dir.path().join("brightness"))?;
-        return Some((Light::Panel { name: dir.file_name().to_string_lossy().into_owned(), max }, now as f64 / max as f64));
+    if let Some(p) = panel() {
+        return Some(p);
     }
     // Resposta curta do ddcutil: "VCP 10 C 60 100".
     let out = gio::spawn_blocking(|| {
@@ -206,15 +237,7 @@ pub async fn set_light(l: &Light, value: f64) -> Result<(), String> {
     // Nunca chega a zero, para a tela não apagar de vez.
     let level = |max: u32| ((max as f64 * value).round() as u32).clamp((max / 100).max(1), max);
     match l {
-        Light::Panel { name, max } => {
-            let c = bus::system().await.ok_or("sem acesso ao sistema")?;
-            let o = bus::object(LOGIN, "/org/freedesktop/login1/session/auto");
-            let args: Variant = ("backlight", name.as_str(), level(*max)).to_variant();
-            bus::call(&c, &o, "org.freedesktop.login1.Session", "SetBrightness", Some(&args))
-                .await
-                .map(|_| ())
-                .map_err(|e| bus::explain(&e))
-        }
+        Light::Panel { name, max } => set_level("backlight", name, level(*max)).await,
         Light::Monitor { max } => {
             let v = level(*max).to_string();
             let ok =
@@ -225,5 +248,101 @@ pub async fn set_light(l: &Light, value: f64) -> Result<(), String> {
                 _ => Err("o monitor não aceitou o brilho".into()),
             }
         }
+    }
+}
+
+/// O logind muda o brilho dos aparelhos da sessão sem pedir senha.
+async fn set_level(kind: &str, name: &str, level: u32) -> Result<(), String> {
+    let c = bus::system().await.ok_or("sem acesso ao sistema")?;
+    let o = bus::object(LOGIN, "/org/freedesktop/login1/session/auto");
+    let args: Variant = (kind, name, level).to_variant();
+    bus::call(&c, &o, "org.freedesktop.login1.Session", "SetBrightness", Some(&args)).await.map(|_| ()).map_err(|e| bus::explain(&e))
+}
+
+// Luz do teclado. Só existe em alguns notebooks e teclados USB.
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Glow {
+    dir: PathBuf,
+    /// Muitos têm só dois ou três níveis.
+    pub max: u32,
+}
+
+/// O que as teclas de luz pedem.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Turn {
+    Up,
+    Down,
+    Toggle,
+}
+
+pub fn glow() -> Option<Glow> {
+    let mut all = devices("WIND_LEDS", "/sys/class/leds");
+    all.retain(|d| name_of(d).contains("kbd_backlight"));
+    // O do notebook vem antes do de um teclado ligado por USB.
+    all.sort_by_key(|d| d.canonicalize().is_ok_and(|p| p.to_string_lossy().contains("/usb")));
+    all.into_iter().find_map(|dir| Some(Glow { max: read(dir.join("max_brightness")).filter(|m| *m > 0)?, dir }))
+}
+
+impl Glow {
+    pub fn now(&self) -> Option<u32> {
+        read(self.dir.join("brightness"))
+    }
+
+    pub async fn set(&self, level: u32) -> Result<(), String> {
+        set_level("leds", &name_of(&self.dir), level.min(self.max)).await
+    }
+
+    /// Nestes o próprio notebook às vezes muda a luz sozinho ao apertar a tecla.
+    pub fn by_itself(&self) -> bool {
+        self.dir.join("brightness_hw_changed").exists()
+    }
+
+    /// Um degrau das teclas: de um em um quando há poucos níveis.
+    pub fn step(&self) -> u32 {
+        (self.max / 10).max(1)
+    }
+
+    /// Nível depois da tecla. `last` é o último aceso, para onde a tecla de ligar volta.
+    pub fn turn(&self, now: u32, last: u32, t: Turn) -> u32 {
+        match t {
+            Turn::Up => (now + self.step()).min(self.max),
+            Turn::Down => now.saturating_sub(self.step()),
+            Turn::Toggle if now > 0 => 0,
+            Turn::Toggle if last > 0 => last.min(self.max),
+            Turn::Toggle => self.max,
+        }
+    }
+}
+
+/// O computador sabe suspender? Sem resposta, vale o sim: quem recusa é o sistema.
+pub async fn can_suspend(c: &gio::DBusConnection) -> bool {
+    let o = bus::object(LOGIN, "/org/freedesktop/login1");
+    let r = bus::call(c, &o, "org.freedesktop.login1.Manager", "CanSuspend", None).await;
+    r.ok().is_none_or(|v| v.child_value(0).str() != Some("na"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keyboard_light_steps() {
+        let few = Glow { dir: "/x".into(), max: 3 };
+        assert_eq!(few.turn(2, 0, Turn::Up), 3);
+        assert_eq!(few.turn(3, 0, Turn::Up), 3);
+        assert_eq!(few.turn(0, 0, Turn::Down), 0);
+        assert_eq!(few.turn(2, 2, Turn::Toggle), 0);
+        assert_eq!(few.turn(0, 2, Turn::Toggle), 2);
+        assert_eq!(few.turn(0, 0, Turn::Toggle), 3);
+        let many = Glow { dir: "/x".into(), max: 255 };
+        assert_eq!((many.turn(0, 0, Turn::Up), many.turn(250, 0, Turn::Up)), (25, 255));
+    }
+
+    #[test]
+    fn screen_with_two_cards() {
+        let mut all = [("raw", "disabled"), ("raw", "enabled"), ("platform", ""), ("firmware\n", "")];
+        all.sort_by_key(|(k, c)| panel_order(k, c));
+        assert_eq!(all, [("firmware\n", ""), ("platform", ""), ("raw", "enabled"), ("raw", "disabled")]);
     }
 }

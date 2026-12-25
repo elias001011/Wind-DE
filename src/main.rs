@@ -67,7 +67,7 @@ use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 30] = [
+const COMMANDS: [&str; 33] = [
     "menu",
     "areas",
     "copiar",
@@ -86,6 +86,9 @@ const COMMANDS: [&str; 30] = [
     "botao-ligar",
     "brilho-mais",
     "brilho-menos",
+    "luz-teclado-mais",
+    "luz-teclado-menos",
+    "luz-teclado",
     "recarregar",
     "dock",
     "ilha",
@@ -117,6 +120,8 @@ Sem comando, inicia a interface. Com a interface aberta:
   botao-ligar    faz o que estiver escolhido para o botão de ligar
   brilho-mais, brilho-menos
                  muda o brilho da tela em 5%
+  luz-teclado-mais, luz-teclado-menos, luz-teclado
+                 muda, liga e desliga a luz do teclado
   recarregar     lê de novo o wind.conf e aplica o que mudou
 
 Funciona mesmo com a interface fechada:
@@ -474,6 +479,11 @@ fn start(app: &gtk::Application) {
         let i = i.clone();
         move || i.step_light(step)
     };
+    let i = island.clone();
+    let glow = move |turn: power::Turn| {
+        let i = i.clone();
+        move || i.turn_glow(turn)
+    };
     let (d, i, c, c2, tell) = (dock.clone(), island.clone(), config.clone(), config.clone(), notices.clone());
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
@@ -521,6 +531,9 @@ fn start(app: &gtk::Application) {
         ("botao-ligar", Box::new(move || rules.power_button())),
         ("brilho-mais", Box::new(light(0.05))),
         ("brilho-menos", Box::new(light(-0.05))),
+        ("luz-teclado-mais", Box::new(glow(power::Turn::Up))),
+        ("luz-teclado-menos", Box::new(glow(power::Turn::Down))),
+        ("luz-teclado", Box::new(glow(power::Turn::Toggle))),
     ] {
         let a = gio::SimpleAction::new(name, None);
         a.connect_activate(move |_, _| f());

@@ -5,7 +5,7 @@ Ambiente gráfico leve para Linux, feito para jogos e simplicidade. Esta é a **
 - **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
 - **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima fica ao lado do relógio, se você ligar, com previsão e alertas ao clicar.
 - **Áreas de trabalho** com miniatura das janelas e busca. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
-- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, rede, Bluetooth, energia e música.
+- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, Bluetooth, energia e música.
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
 - **Bandeja**: aplicativos em segundo plano, como Steam e Discord. A setinha só aparece quando há algum.
 - **Tela de bloqueio** e **senha de administrador** no mesmo estilo.
@@ -91,7 +91,7 @@ As regras da senha ficam em `/etc/pam.d/wind-bloqueio`. Sem esse arquivo a Wind 
 | Print | Capturar a tela inteira |
 | Shift + Print ou Super + Shift + S | Capturar uma área |
 
-Na dock e na ilha pelo teclado: setas andam, Enter abre, a tecla Menu mostra as opções e Esc sai. As teclas de brilho, volume e o botão de ligar também funcionam.
+Na dock e na ilha pelo teclado: setas andam, Enter abre, a tecla Menu mostra as opções e Esc sai. As teclas de brilho, volume, luz do teclado e o botão de ligar também funcionam.
 
 Na dock: clique abre, minimiza ou traz de volta; botão do meio abre outra janela; botão direito fixa, tira e fecha. No painel, o botão direito em uma rede salva ou em um aparelho Bluetooth pareado o esquece.
 
@@ -187,6 +187,12 @@ A Wind ainda não tem uma licença escolhida. As bibliotecas que entram dentro d
 ## Idiomas
 
 Português e inglês, conforme o idioma do sistema. Quem usa outro idioma vê o inglês. Os textos em inglês ficam em `idiomas/en.po`, e um dos testes avisa quando falta algum.
+
+## O que depende do computador
+
+Bluetooth, modo avião, bateria, tampa, touchpad, brilho da tela, luz do teclado, microfone, som, suspender e modos de desempenho só aparecem quando o computador tem. Sem Wi-Fi, o botão vira "Internet", da rede por cabo. O que é ligado depois, como um adaptador USB, aparece na hora em que o serviço dele avisa ou quando o painel ou a página abre de novo.
+
+A luz do teclado usa os aparelhos `kbd_backlight` do Linux. Quando o próprio notebook já muda a luz com a tecla, a Wind percebe e não muda de novo.
 
 ## O que roda parado
 

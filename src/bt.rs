@@ -77,7 +77,7 @@ pub async fn status(c: &gio::DBusConnection) -> Status {
 }
 
 /// Mudanças em aparelhos já conhecidos e aparelhos novos por perto.
-pub fn watch(c: &gio::DBusConnection, f: impl Fn() + Clone + 'static) -> [bus::Watch; 3] {
+pub fn watch(c: &gio::DBusConnection, f: impl Fn() + Clone + 'static) -> [bus::Watch; 4] {
     let objects = |signal: &str, f: Box<dyn Fn()>| {
         let iface = Some("org.freedesktop.DBus.ObjectManager");
         c.subscribe_to_signal(Some(BLUEZ), iface, Some(signal), None, None, gio::DBusSignalFlags::NONE, move |_| f())
@@ -85,7 +85,9 @@ pub fn watch(c: &gio::DBusConnection, f: impl Fn() + Clone + 'static) -> [bus::W
     [
         bus::watch(c, BLUEZ, None, None, f.clone()),
         objects("InterfacesAdded", Box::new(f.clone())),
-        objects("InterfacesRemoved", Box::new(f)),
+        objects("InterfacesRemoved", Box::new(f.clone())),
+        // Com o primeiro adaptador ligado, o serviço de Bluetooth começa só agora.
+        bus::watch_owner(c, BLUEZ, move |_| f()),
     ]
 }
 

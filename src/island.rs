@@ -91,6 +91,15 @@ impl Slider {
         Slider { root, button, icon: ic, scale, more, quiet: Rc::default() }
     }
 
+    /// Sem a seta de opções. O espaço dela fica, para as barras terem o mesmo tamanho.
+    fn plain(self) -> Self {
+        self.more.set_opacity(0.0);
+        self.more.set_can_target(false);
+        self.more.set_focusable(false);
+        self.root.set_visible(false);
+        self
+    }
+
     fn set(&self, v: f64) {
         self.quiet.set(true);
         self.scale.set_value(v);
@@ -199,6 +208,13 @@ pub struct Island {
     light: Slider,
     light_how: RefCell<Option<power::Light>>,
     light_round: Cell<u32>,
+    /// Luz do teclado.
+    glow: Slider,
+    glow_round: Cell<u32>,
+    /// Último nível que a Wind viu, para saber se o próprio notebook já atendeu a tecla.
+    glow_seen: Cell<Option<u32>>,
+    /// Último nível aceso, para onde a tecla de ligar volta.
+    glow_lit: Cell<u32>,
     grid: gtk::Grid,
     media: Rc<Media>,
     /// Vive com a ilha: é quem avisa quando um pendrive chega.
@@ -388,15 +404,14 @@ impl Island {
         head.append(&battery_text);
         main.append(&head);
         let volume = Slider::new("volume", tr("Volume"));
-        let light = Slider::new("sun", tr("Brilho"));
-        light.more.set_opacity(0.0);
-        light.more.set_can_target(false);
-        light.more.set_focusable(false);
+        let light = Slider::new("sun", tr("Brilho")).plain();
         light.button.set_can_target(false);
         light.button.set_focusable(false);
-        light.root.set_visible(false);
+        let glow = Slider::new("glow", tr("Luz do teclado")).plain();
+        glow.scale.set_round_digits(0);
         main.append(&volume.root);
         main.append(&light.root);
+        main.append(&glow.root);
         let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(9)).column_spacing(px(9)).margin_top(px(14)).build();
         main.append(&grid);
         let media = Media::new();
@@ -437,6 +452,10 @@ impl Island {
             light,
             light_how: RefCell::default(),
             light_round: Cell::default(),
+            glow,
+            glow_round: Cell::default(),
+            glow_seen: Cell::new(power::glow().and_then(|g| g.now())),
+            glow_lit: Cell::default(),
             grid,
             media,
             _drives: drives,
@@ -505,17 +524,15 @@ impl Island {
         self.base.borrow_mut().push(net_watch);
         self.base.borrow_mut().push(power::watch_wake(&c, move || clock.sync()));
         self.refresh_net(&c).await;
-        if self.refresh_battery(&c).await {
-            let me = Rc::downgrade(&self);
-            let w = power::watch_battery(&c, move || {
-                if let Some(me) = me.upgrade() {
-                    me.spawn(|me, c| async move {
-                        me.refresh_battery(&c).await;
-                    });
-                }
-            });
-            self.base.borrow_mut().push(w);
-        }
+        // Também sem bateria: ela pode chegar depois, e quem não tem não recebe aviso nenhum.
+        let me = Rc::downgrade(&self);
+        let w = power::watch_battery(&c, move || {
+            if let Some(me) = me.upgrade() {
+                me.spawn(|me, c| async move { me.refresh_battery(&c).await });
+            }
+        });
+        self.base.borrow_mut().push(w);
+        self.refresh_battery(&c).await;
     }
 
     fn spawn<F: Future<Output = ()> + 'static>(self: &Rc<Self>, f: impl FnOnce(Rc<Self>, gio::DBusConnection) -> F) {
@@ -525,7 +542,7 @@ impl Island {
         }
     }
 
-    async fn refresh_battery(&self, c: &gio::DBusConnection) -> bool {
+    async fn refresh_battery(&self, c: &gio::DBusConnection) {
         let b = power::battery(c).await;
         self.battery.set_visible(b.is_some());
         self.battery_text.set_visible(b.is_some());
@@ -534,7 +551,6 @@ impl Island {
             let text = format!("{}{pct:.0}%", if charging { tr("Carregando, ") } else { tr("Bateria ") });
             self.battery_text.set_label(&text);
         }
-        b.is_some()
     }
 
     async fn refresh_net(&self, c: &gio::DBusConnection) {
@@ -558,6 +574,9 @@ impl Island {
         self.t_net.set(s.link != net::Link::Offline, &detail);
         if let Some(m) = &self.t_net.more {
             m.set_visible(s.wifi_device);
+        }
+        if !s.wifi_device {
+            self.leave("wifi");
         }
         *self.net.borrow_mut() = s;
         self.layout();
@@ -599,6 +618,24 @@ impl Island {
         self.light.on_drag(move |v| {
             if let Some(me) = me.upgrade() {
                 me.set_light(v);
+            }
+        });
+
+        let me = Rc::downgrade(self);
+        self.glow.on_drag(move |v| {
+            if let Some(me) = me.upgrade() {
+                me.set_glow(v.round() as u32);
+            }
+        });
+        let me = Rc::downgrade(self);
+        self.glow.button.connect_clicked(move |_| {
+            if let Some(me) = me.upgrade()
+                && let Some(g) = power::glow()
+                && let Some(now) = g.now()
+            {
+                let next = g.turn(now, me.glow_lit.get(), power::Turn::Toggle);
+                me.show_glow(&g, next);
+                me.set_glow(next);
             }
         });
 
@@ -669,6 +706,13 @@ impl Island {
         });
     }
 
+    /// O aparelho saiu com a página dele aberta: volta ao começo.
+    fn leave(&self, page: &str) {
+        if self.stack.visible_child_name().is_some_and(|p| p == page) {
+            self.stack.set_visible_child_name("main");
+        }
+    }
+
     fn goto(self: &Rc<Self>, b: &gtk::Button, page: &'static str, before: impl Fn(&Rc<Self>) + 'static) {
         let me = Rc::downgrade(self);
         b.connect_clicked(move |_| {
@@ -717,6 +761,10 @@ impl Island {
             me.refresh_bt(&c).await;
             me.refresh_energy(&c).await;
         });
+        match power::glow().and_then(|g| Some((g.now()?, g))) {
+            Some((now, g)) => self.show_glow(&g, now),
+            None => self.glow.root.set_visible(false),
+        }
         let me = self.clone();
         glib::spawn_future_local(async move {
             let l = power::light().await;
@@ -777,7 +825,9 @@ impl Island {
     // Som.
 
     fn show_audio(self: &Rc<Self>, s: &audio::State) {
-        self.volume.root.set_sensitive(s.current().is_some());
+        self.volume.root.set_visible(!s.sinks.is_empty() || !s.sources.is_empty());
+        self.volume.button.set_sensitive(s.current().is_some());
+        self.volume.scale.set_sensitive(s.current().is_some());
         self.sound_icon.set_visible(s.current().is_some());
         if let Some(c) = s.current() {
             let shown = if c.muted { 0.0 } else { c.volume.min(1.0) };
@@ -856,6 +906,56 @@ impl Island {
         });
     }
 
+    // Luz do teclado.
+
+    fn show_glow(&self, g: &power::Glow, level: u32) {
+        self.glow.quiet.set(true);
+        self.glow.scale.set_range(0.0, g.max as f64);
+        self.glow.scale.set_increments(g.step() as f64, g.step() as f64);
+        self.glow.scale.set_value(level as f64);
+        self.glow.quiet.set(false);
+        self.glow.root.set_visible(true);
+        self.seen_glow(level);
+    }
+
+    fn seen_glow(&self, level: u32) {
+        self.glow_seen.set(Some(level));
+        if level > 0 {
+            self.glow_lit.set(level);
+        }
+    }
+
+    fn set_glow(self: &Rc<Self>, level: u32) {
+        self.glow_round.set(self.glow_round.get() + 1);
+        let (mine, me) = (self.glow_round.get(), self.clone());
+        // Arrastando a barra, só o último valor vai para o aparelho.
+        glib::timeout_add_local_once(Duration::from_millis(12), move || {
+            let Some(g) = power::glow().filter(|_| me.glow_round.get() == mine) else { return };
+            glib::spawn_future_local(async move {
+                match g.set(level).await {
+                    Ok(()) => me.seen_glow(level),
+                    Err(e) => eprintln!("wind-shell: luz do teclado: {e}"),
+                }
+            });
+        });
+    }
+
+    /// Teclas de luz do teclado.
+    pub fn turn_glow(self: &Rc<Self>, turn: power::Turn) {
+        let me = self.clone();
+        // Dá tempo para o notebook que muda a luz sozinho.
+        glib::timeout_add_local_once(Duration::from_millis(40), move || {
+            let Some((g, now)) = power::glow().and_then(|g| Some((g.clone(), g.now()?))) else { return };
+            if g.by_itself() && me.glow_seen.get().is_some_and(|seen| seen != now) {
+                return me.show_glow(&g, now);
+            }
+            me.seen_glow(now);
+            let next = g.turn(now, me.glow_lit.get(), turn);
+            me.show_glow(&g, next);
+            me.set_glow(next);
+        });
+    }
+
     /// Leva o teclado para a ilha, começando pela bandeja quando ela existe.
     pub fn focus(&self) {
         let mut part = self.button.parent().and_then(|p| p.first_child());
@@ -903,6 +1003,7 @@ impl Island {
     async fn refresh_energy(self: &Rc<Self>, c: &gio::DBusConnection) {
         let Some(p) = power::profiles(c).await else {
             self.t_energy.works.set(false);
+            self.leave("energy");
             return self.layout();
         };
         self.t_energy.set(p.active == "performance", &tf!("Modo atual: {}", power::profile_name(&p.active)));
@@ -932,6 +1033,9 @@ impl Island {
 
     async fn refresh_bt(self: &Rc<Self>, c: &gio::DBusConnection) {
         let s = bt::status(c).await;
+        if s.adapter.is_none() {
+            self.leave("bluetooth");
+        }
         let linked: Vec<&str> = s.devices.iter().filter(|d| d.connected).map(|d| d.name.as_str()).collect();
         let detail = match linked.as_slice() {
             _ if !s.on => tr("Desligado"),

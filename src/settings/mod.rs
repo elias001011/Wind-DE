@@ -170,6 +170,13 @@ impl App {
     }
 
     fn show(self: &Rc<Self>, p: &Entry) {
+        // Estas mostram só o que o computador tem, e um aparelho pode ter chegado ou saído.
+        if ["energia", "teclado"].contains(&p.id)
+            && self.stack.visible_child_name().is_none_or(|v| v != p.id)
+            && let Some(old) = self.stack.child_by_name(p.id)
+        {
+            self.stack.remove(&old);
+        }
         if self.stack.child_by_name(p.id).is_none() {
             let page = (p.build)(self);
             page.add_css_class("set-page");

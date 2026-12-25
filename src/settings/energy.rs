@@ -22,11 +22,12 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 }
 
 async fn fill(root: gtk::Box, app: Rc<App>) {
-    let (mut battery, mut lid) = (false, false);
+    let (mut battery, mut lid, mut sleeps) = (false, false, true);
     let system = bus::system().await;
     if let Some(c) = &system {
         battery = power::battery(c).await.is_some();
         lid = power::has_lid(c).await;
+        sleeps = power::can_suspend(c).await;
         if let Some(p) = power::profiles(c).await {
             root.append(&head(tr("Modo de desempenho")));
             root.append(&profiles(c, p));
@@ -44,9 +45,11 @@ async fn fill(root: gtk::Box, app: Rc<App>) {
     }
     root.append(&card.0);
 
-    root.append(&head(tr("Suspender")));
+    if sleeps || lid {
+        root.append(&head(if sleeps { tr("Suspender") } else { tr("Tampa") }));
+    }
     let card = Card::new();
-    for (title, icon, end, _) in sources.into_iter().filter(|s| s.3) {
+    for (title, icon, end, _) in sources.into_iter().filter(|s| s.3 && sleeps) {
         let now = if end.is_empty() { e.suspend.plugged } else { e.suspend.battery };
         let title = if battery { title } else { tr("Depois de") };
         card.add(&wait(&app, icon, title, now, "energia", format!("suspender_minutos{end}")));
@@ -54,7 +57,9 @@ async fn fill(root: gtk::Box, app: Rc<App>) {
     if lid {
         card.add(&pick(&app, "laptop", tr("Ao fechar a tampa"), &Lid::ALL, e.lid, "energia", "tampa"));
     }
-    root.append(&card.0);
+    if sleeps || lid {
+        root.append(&card.0);
+    }
 
     root.append(&head(tr("Botão de ligar")));
     let card = Card::new();

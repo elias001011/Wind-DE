@@ -87,7 +87,9 @@ session = dbus.Interface(login, "org.freedesktop.DBus.Mock").AddSession("1", "se
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSession", "s", "o", f"ret = dbus.ObjectPath('{session}')")
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSessionByPID", "u", "o", f"ret = dbus.ObjectPath('{session}')")
 dbus.SystemBus().get_object("org.freedesktop.login1", session).AddMethod("org.freedesktop.login1.Session", "SetLockedHint", "b", "", "print('bloqueio', args[0])", dbus_interface=MOCK)
-login.AddObject("/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", dbus.Dictionary({}, signature="sv"), [("SetBrightness", "ssu", "", "")])
+login.AddObject("/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", dbus.Dictionary({}, signature="sv"), [
+    # O brilho vai para as pastas de mentira que iniciar.sh monta.
+    ("SetBrightness", "ssu", "", "open(f'/tmp/wind-{args[0]}/{args[1]}/brightness', 'w').write(str(args[2]))")])
 
 # UDisks2: "pendrive.py poe" e "pendrive.py tira" mexem nele de fora.
 UD = "org.freedesktop.UDisks2"

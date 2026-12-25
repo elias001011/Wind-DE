@@ -230,6 +230,10 @@ impl Audio {
             c.introspect().get_sink_info_list(move |r| match r {
                 ListResult::Item(s) => {
                     let name = s.name.as_deref().unwrap_or_default().to_string();
+                    // Saída de mentira que o PipeWire cria quando não há nenhuma.
+                    if name == "auto_null" {
+                        return;
+                    }
                     next.borrow_mut().sinks.push(Sink {
                         label: s.description.as_deref().unwrap_or(&name).to_string(),
                         volume: share(s.volume.avg()),

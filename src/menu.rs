@@ -6,7 +6,7 @@ use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::weather_view::Sky;
-use crate::{accounts, apps, dialog, dock, files, power};
+use crate::{accounts, apps, bus, dialog, dock, files, power};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -234,7 +234,16 @@ impl Menu {
             ("lock", tr("Bloquear"), power::Action::Lock),
             ("exit", tr("Sair"), power::Action::Exit),
         ] {
-            session.append(&me.session_button(icon, text, action));
+            let b = me.session_button(icon, text, action);
+            session.append(&b);
+            // Alguns computadores não sabem suspender.
+            if action == power::Action::Suspend {
+                glib::spawn_future_local(async move {
+                    if let Some(c) = bus::system().await {
+                        b.set_visible(power::can_suspend(&c).await);
+                    }
+                });
+            }
         }
         session.append(&me.hint);
         me.wire();

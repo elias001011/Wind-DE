@@ -43,6 +43,15 @@ pub fn refuse(i: gio::DBusMethodInvocation, name: &str, text: &str) {
 
 /// Avisa quando um programa sai do barramento.
 pub fn watch_gone(c: &gio::DBusConnection, name: &str, f: impl Fn() + 'static) -> Watch {
+    watch_owner(c, name, move |here| {
+        if !here {
+            f();
+        }
+    })
+}
+
+/// Avisa quando um serviço entra (verdadeiro) ou sai do barramento.
+pub fn watch_owner(c: &gio::DBusConnection, name: &str, f: impl Fn(bool) + 'static) -> Watch {
     c.subscribe_to_signal(
         Some("org.freedesktop.DBus"),
         Some("org.freedesktop.DBus"),
@@ -50,11 +59,7 @@ pub fn watch_gone(c: &gio::DBusConnection, name: &str, f: impl Fn() + 'static) -
         Some("/org/freedesktop/DBus"),
         Some(name),
         gio::DBusSignalFlags::NONE,
-        move |s| {
-            if s.parameters.child_value(2).str() == Some("") {
-                f();
-            }
-        },
+        move |s| f(s.parameters.child_value(2).str() != Some("")),
     )
 }
 
