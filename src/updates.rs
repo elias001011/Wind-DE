@@ -409,30 +409,8 @@ fn bare(r: &str) -> &str {
     r.strip_prefix("app/").or(r.strip_prefix("runtime/")).unwrap_or(r)
 }
 
-/// "102.4 MB" em bytes.
-fn human(s: &str) -> u64 {
-    let s = s.replace('\u{a0}', " ");
-    let mut w = s.split_whitespace();
-    let n: f64 = w.next().and_then(|n| n.replace(',', ".").parse().ok()).unwrap_or(0.0);
-    let k = match w.next().and_then(|u| u.chars().next()) {
-        Some('k' | 'K') => 1e3,
-        Some('M') => 1e6,
-        Some('G') => 1e9,
-        _ => 1.0,
-    };
-    (n * k) as u64
-}
-
-/// "412 MB", "1,3 GB".
-pub fn size(bytes: u64) -> String {
-    let b = bytes as f64;
-    match bytes {
-        0 => String::new(),
-        ..1_000_000 => format!("{:.0} kB", (b / 1e3).max(1.0)),
-        ..1_000_000_000 => format!("{:.0} MB", b / 1e6),
-        _ => format!("{:.1} GB", b / 1e9).replace('.', ","),
-    }
-}
+use crate::space::parse as human;
+pub use crate::space::size;
 
 // Instalar.
 

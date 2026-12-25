@@ -101,6 +101,24 @@ impl Dialog {
     }
 }
 
+/// Pergunta e espera a resposta. O foco começa em Cancelar, para um Enter sem querer não confirmar.
+pub async fn ask(name: &str, icon: &str, title: &str, lines: &[String], yes: &str) -> bool {
+    let d = Dialog::new(name, icon, title, lines, None, yes);
+    let (tx, rx) = async_channel::bounded(1);
+    let t = tx.clone();
+    d.yes.connect_clicked(move |_| {
+        let _ = t.try_send(true);
+    });
+    d.on_cancel(move || {
+        let _ = tx.try_send(false);
+    });
+    d.window.present();
+    d.no.grab_focus();
+    let r = rx.recv().await.unwrap_or(false);
+    d.window.destroy();
+    r
+}
+
 thread_local! {
     static OPEN: RefCell<Option<gtk::Window>> = const { RefCell::new(None) };
 }

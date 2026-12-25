@@ -5,6 +5,7 @@
 
 mod about;
 mod access;
+mod apps;
 mod dock;
 mod energy;
 mod input;
@@ -49,7 +50,7 @@ const PAGES: [Entry; 12] = [
     Entry { id: "energia", icon: "energy", title: "Energia", build: energy::build },
     Entry { id: "teclado", icon: "keyboard", title: "Teclado e mouse", build: input::build },
     Entry { id: "acessibilidade", icon: "access", title: "Acessibilidade", build: access::build },
-    Entry { id: "inicio", icon: "startup", title: "Ao iniciar", build: startup::build },
+    Entry { id: "aplicativos", icon: "app", title: "Aplicativos", build: apps::build },
     Entry { id: "atualizacoes", icon: "restart", title: "Atualizações", build: updates::build },
     Entry { id: "sobre", icon: "info", title: "Sobre", build: about::build },
 ];
@@ -137,6 +138,8 @@ impl App {
 
     /// Abre a página pelo nome; um nome desconhecido fica na atual.
     fn go(&self, id: &str) {
+        // Nome antigo da página.
+        let id = if id == "inicio" { "aplicativos" } else { id };
         let at = PAGES.iter().position(|p| p.id == id);
         if at.is_none() && self.nav.selected_row().is_some() {
             return;
@@ -224,6 +227,33 @@ fn window_buttons(w: &gtk::ApplicationWindow) -> gtk::Box {
 }
 
 // Peças das páginas.
+
+/// Partes de uma página, uma de cada vez, escolhidas no alto. Cada uma é montada quando aparece.
+pub fn parts(all: Vec<(&'static str, Box<dyn Fn() -> gtk::Widget>)>) -> gtk::Box {
+    let root = page();
+    let bar = gtk::Box::builder().css_classes(["set-segments"]).homogeneous(true).margin_bottom(px(18)).build();
+    let body = page();
+    root.append(&bar);
+    root.append(&body);
+    let mut first: Option<gtk::ToggleButton> = None;
+    for (name, build) in all {
+        let b = gtk::ToggleButton::builder().label(name).css_classes(["set-segment"]).build();
+        b.set_group(first.as_ref());
+        let body = body.clone();
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                ui::clear(&body);
+                body.append(&build());
+            }
+        });
+        bar.append(&b);
+        first.get_or_insert(b);
+    }
+    if let Some(b) = first {
+        b.set_active(true);
+    }
+    root
+}
 
 /// Página vazia, com espaço para títulos e blocos.
 pub fn page() -> gtk::Box {

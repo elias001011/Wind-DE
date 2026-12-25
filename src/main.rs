@@ -36,6 +36,7 @@ mod pam;
 mod polkit;
 mod portal;
 mod power;
+mod programs;
 mod secret;
 mod session;
 mod settings;

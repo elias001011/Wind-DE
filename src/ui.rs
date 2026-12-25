@@ -269,6 +269,16 @@ pub fn label(text: &str, class: &str) -> gtk::Label {
     gtk::Label::builder().label(text).css_classes([class]).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build()
 }
 
+/// Frase de apoio abaixo de um bloco. Quebra a linha em vez de alargar a página.
+pub fn note(text: &str) -> gtk::Label {
+    let l = label(text, "set-note");
+    l.set_wrap(true);
+    l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+    l.set_max_width_chars(1);
+    l.set_hexpand(true);
+    l
+}
+
 pub fn icon_button(icon: &str, size: i32, tip: &str, class: &str) -> gtk::Button {
     let b = gtk::Button::builder().child(&Icon::new(icon, size)).tooltip_text(tip).css_classes([class]).valign(gtk::Align::Center).build();
     b.update_property(&[gtk::accessible::Property::Label(tip)]);
