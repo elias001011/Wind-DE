@@ -11,6 +11,7 @@ mod input;
 mod look;
 mod menu;
 mod screen;
+mod sound;
 mod startup;
 mod updates;
 mod windows;
@@ -38,12 +39,13 @@ struct Entry {
 }
 
 /// Páginas, na ordem da barra lateral. São montadas só quando aparecem.
-const PAGES: [Entry; 11] = [
+const PAGES: [Entry; 12] = [
     Entry { id: "aparencia", icon: "palette", title: "Aparência", build: look::build },
     Entry { id: "dock", icon: "dock", title: "Dock", build: dock::build },
     Entry { id: "menu", icon: "grid", title: "Menu iniciar", build: menu::build },
     Entry { id: "janelas", icon: "window", title: "Janelas e áreas", build: windows::build },
     Entry { id: "tela", icon: "monitor", title: "Tela", build: screen::build },
+    Entry { id: "som", icon: "volume", title: "Som", build: sound::build },
     Entry { id: "energia", icon: "energy", title: "Energia", build: energy::build },
     Entry { id: "teclado", icon: "keyboard", title: "Teclado e mouse", build: input::build },
     Entry { id: "acessibilidade", icon: "access", title: "Acessibilidade", build: access::build },

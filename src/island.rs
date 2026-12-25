@@ -399,7 +399,7 @@ impl Island {
         me.t_shot.set(false, "Salva uma imagem da tela inteira");
         me.wire();
         let weak = Rc::downgrade(&me);
-        let sound = Audio::new(move |s| {
+        let sound = Audio::new(false, move |s| {
             if let Some(me) = weak.upgrade() {
                 me.show_audio(s);
             }

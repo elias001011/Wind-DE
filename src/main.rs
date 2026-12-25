@@ -99,7 +99,7 @@ Sem comando, inicia a interface. Com a interface aberta:
 
 Funciona mesmo com a interface fechada:
   configuracoes [página]
-                 abre as configurações: aparencia, dock, menu, janelas, tela, energia, teclado,
+                 abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, teclado,
                  acessibilidade, inicio, atualizacoes, sobre
   bloquear       bloqueia a tela até a senha da conta ser digitada";
 
