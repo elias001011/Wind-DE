@@ -5,7 +5,7 @@
 .wind-bar, .wind-popup { background: none; }
 .wind-bar, .wind-popup, .wind-menu {
   color: var(--w-fg);
-  font-family: "Inter", "Inter Variable", "Ubuntu Sans", "Cantarell", sans-serif;
+  font-family: var(--w-font), "Inter", "Inter Variable", "Ubuntu Sans", "Cantarell", sans-serif;
   font-size: 15px;
   font-weight: 500;
 }
@@ -215,7 +215,7 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .wind-popup .tray-item:active { background-color: var(--w-hover); }
 
 /* Tela de bloqueio e senha de administrador */
-.wind-lock { background-color: #000000; color: #ffffff; font-family: "Inter", "Inter Variable", "Ubuntu Sans", "Cantarell", sans-serif; font-size: 15px; }
+.wind-lock { background-color: #000000; color: #ffffff; font-family: var(--w-font), "Inter", "Inter Variable", "Ubuntu Sans", "Cantarell", sans-serif; font-size: 15px; }
 .wind-lock button { all: unset; }
 .lock-time { font-size: 112px; font-weight: 600; font-feature-settings: "tnum"; line-height: 1.0; }
 .lock-date { font-size: 22px; font-weight: 400; }
@@ -380,7 +380,7 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
 .wind-popup button.area-search:hover { background-color: var(--w-up); }
 
 /* Ícones sobre o papel de parede. */
-.wind-desk { background: none; font-family: "Inter", "Inter Variable", "Ubuntu Sans", "Cantarell", sans-serif; }
+.wind-desk { background: none; font-family: var(--w-font), "Inter", "Inter Variable", "Ubuntu Sans", "Cantarell", sans-serif; }
 .wind-desk button.desk-item { all: unset; padding: 8px 4px 4px; border-radius: 12px; }
 .wind-desk button.desk-item:hover { background-color: rgba(255, 255, 255, 0.12); }
 .wind-desk:not(:backdrop) button.desk-item:focus { background-color: rgba(255, 255, 255, 0.22); }

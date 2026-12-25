@@ -25,6 +25,8 @@ pub struct Data {
     pub quiet: bool,
     pub bar: Bar,
     pub windows: Windows,
+    /// Atalhos da lupa do compositor.
+    pub magnifier: bool,
 }
 
 /// Como as janelas se organizam, quantas áreas de trabalho existem e se há ícones no fundo.
@@ -290,8 +292,18 @@ pub struct Look {
     pub accent: Accent,
     /// Tamanho da interface. 1 é o padrão.
     pub scale: f64,
+    /// Nome da letra. Vazio é a da Wind.
+    pub font: String,
+    /// Tamanho só do texto, em porcentagem.
+    pub text: i32,
     pub wallpaper: PathBuf,
 }
+
+/// Letra da Wind.
+pub const FONT: &str = "Inter";
+/// Tamanhos de texto que a interface aguenta sem cortar nada.
+pub const TEXT: [(i32, &str, &str); 5] =
+    [(100, "100", "Normal"), (90, "90", "Pequeno"), (110, "110", "Grande"), (120, "120", "Maior"), (130, "130", "O maior")];
 
 fn read() -> glib::KeyFile {
     let kf = glib::KeyFile::new();
@@ -316,6 +328,9 @@ pub fn look(kf: Option<&glib::KeyFile>) -> Look {
         theme: if name.as_deref() == Some("claro") { Theme::Light } else { Theme::Dark { black } },
         accent: Accent::find(&text("aparencia", "destaque").unwrap_or_default()),
         scale: kf.double("aparencia", "escala").ok().filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0),
+        // O nome vai para o estilo e para o compositor: sinais que fechariam o texto antes da hora ficam de fora.
+        font: text("aparencia", "fonte").filter(|f| !f.contains(['"', '\\', '<', '>', '&', '\n', '\''])).unwrap_or_default(),
+        text: pick(&TEXT, text("aparencia", "texto")),
         wallpaper: text("fundo", "imagem").map(PathBuf::from).unwrap_or_else(default_wallpaper),
     }
 }
@@ -398,6 +413,7 @@ fn parse() -> Data {
             icons: flag("area_de_trabalho", "icones", false),
             icon_size: pick(&IconSize::ALL, text("area_de_trabalho", "tamanho")),
         },
+        magnifier: flag("acessibilidade", "lupa", false),
     }
 }
 

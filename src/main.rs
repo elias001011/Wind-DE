@@ -97,7 +97,8 @@ Sem comando, inicia a interface. Com a interface aberta:
 
 Funciona mesmo com a interface fechada:
   configuracoes [página]
-                 abre as configurações: aparencia, tela, energia, janelas, teclado, inicio, atualizacoes, sobre
+                 abre as configurações: aparencia, dock, menu, janelas, tela, energia, teclado,
+                 acessibilidade, inicio, atualizacoes, sobre
   bloquear       bloqueia a tela até a senha da conta ser digitada";
 
 fn main() -> glib::ExitCode {
@@ -376,7 +377,8 @@ fn start(app: &gtk::Application) {
             if new_bar != bar {
                 ui::set_look(new_bar);
             }
-            let colors = (look.theme, look.accent) != (before.theme, before.accent);
+            let letters = (&look.font, look.text) != (&before.font, before.text);
+            let colors = letters || (look.theme, look.accent) != (before.theme, before.accent);
             if colors || (new_bar.size, new_bar.clear) != (bar.size, bar.clear) {
                 ui::recolor(&look);
             }

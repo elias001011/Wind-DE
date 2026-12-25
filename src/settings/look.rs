@@ -76,6 +76,27 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     card.0.add_css_class("set-gap");
     root.append(&card.0);
 
+    // Só letras de texto corrido: as de largura fixa ficam para o terminal.
+    let families = gtk::prelude::WidgetExt::pango_context(&root).list_families();
+    let mut fonts: Vec<String> = families.iter().filter(|f| !f.is_monospace()).map(|f| f.name().to_string()).collect();
+    fonts.retain(|f| !f.contains("Emoji") && !f.contains("Symbol") && *f != config::FONT && !f.starts_with('.'));
+    fonts.sort_by_key(|f| crate::apps::fold(f));
+    fonts.dedup();
+    fonts.insert(0, String::new());
+    let shown = |f: &str| if f.is_empty() { format!("{} (da Wind)", config::FONT) } else { f.to_string() };
+    let now = Rc::new(std::cell::RefCell::new(look.font.clone()));
+    let (list, n) = (fonts.clone(), now.clone());
+    let options = move || list.iter().map(|f| (shown(f), *f == *n.borrow())).collect();
+    let a = app.clone();
+    let card = Card::new();
+    card.add(&super::choice(Some("font"), "Fonte", &shown(&look.font), options, move |i| {
+        *now.borrow_mut() = fonts[i].clone();
+        a.save("aparencia", "fonte", &fonts[i]);
+    }));
+    card.add(&super::pick(app, "text", "Tamanho do texto", &config::TEXT, look.text, "aparencia", "texto"));
+    root.append(&head("Texto"));
+    root.append(&card.0);
+
     root.append(&head("Plano de fundo"));
     let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(12)).column_spacing(px(12)).build();
     root.append(&grid);

@@ -3,7 +3,7 @@
 //! Ficam em `$XDG_RUNTIME_DIR/wind` e somem ao sair. Nada é escrito nas preferências do GNOME.
 
 use crate::colors::{self, Theme};
-use crate::config::{self, Config, Input, Windows};
+use crate::config::{self, Config, Input, Look, Windows};
 use gtk::glib;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ fn write(config: &Config) -> io::Result<bool> {
     let keyboard = keyboard(&d.input, &std::fs::read_to_string("/etc/default/keyboard").unwrap_or_default());
     let mut changed = false;
     for (name, text) in [
-        ("rc.xml", insert(&read("rc.xml"), &(windows(&d.windows) + &libinput(&d.input)))),
+        ("rc.xml", insert(&read("rc.xml"), &(windows(&d.windows) + &font(&d.look) + &magnifier(d.magnifier) + &libinput(&d.input)))),
         ("themerc-override", frame),
         ("environment", format!("{keyboard}{}", read("environment"))),
         ("menu.xml", read("menu.xml")),
@@ -86,7 +86,9 @@ fn write(config: &Config) -> io::Result<bool> {
         changed |= put(&labwc.join(name), &text)?;
     }
     // Vale para os aplicativos abertos daqui em diante. Os que ouvem o portal mudam na hora.
-    put(&root.join("dconf-profile"), &dconf(d.look.theme, d.look.accent.gnome, |f| config::data_file(f).to_string_lossy().into_owned()))?;
+    let own = letters(&root, &d.look);
+    let base = dconf(d.look.theme, d.look.accent.gnome, |f| config::data_file(f).to_string_lossy().into_owned());
+    put(&root.join("dconf-profile"), &base.replacen("user-db:user\n", &format!("user-db:user\n{own}"), 1))?;
     Ok(changed)
 }
 
@@ -121,6 +123,28 @@ fn windows(w: &Windows) -> String {
         w.gap,
         yes(w.maximize),
         w.count()
+    )
+}
+
+/// Letra dos títulos das janelas e dos menus do compositor.
+fn font(look: &Look) -> String {
+    let name = if look.font.is_empty() { config::FONT } else { &look.font };
+    let size = (11.0 * look.text as f64 / 100.0).round();
+    format!("  <theme><font><name>{name}</name><size>{size}</size><weight>medium</weight></font></theme>\n")
+}
+
+/// A lupa é do próprio compositor. Desligada, os atalhos nem existem.
+fn magnifier(on: bool) -> String {
+    if !on {
+        return String::new();
+    }
+    let key = |keys: &str, action: &str| format!("    <keybind key=\"{keys}\"><action name=\"{action}\" /></keybind>\n");
+    let zoom = [("W-equal", "ZoomIn"), ("W-plus", "ZoomIn"), ("W-KP_Add", "ZoomIn"), ("W-minus", "ZoomOut"), ("W-KP_Subtract", "ZoomOut")];
+    let keys: String = zoom.iter().map(|(k, a)| key(k, a)).collect();
+    format!(
+        "  <magnifier><width>-1</width><height>-1</height><initScale>1.5</initScale><increment>0.5</increment><useFilter>yes</useFilter></magnifier>\n  \
+         <keyboard>\n{keys}{}  </keyboard>\n",
+        key("W-0", "ToggleMagnify")
     )
 }
 
@@ -180,6 +204,37 @@ pub fn system_layout() -> Option<String> {
         ("", _) => None,
         (l, "") => Some(l.into()),
         (l, v) => Some(format!("{l}({v})")),
+    }
+}
+
+/// Letra e tamanho do texto para os aplicativos, quando a pessoa escolheu outros. Devolve a linha do perfil.
+fn letters(root: &Path, look: &Look) -> String {
+    let dir = root.join("texto");
+    let file = root.join("dconf-texto");
+    let _ = std::fs::remove_dir_all(&dir);
+    if look.font.is_empty() && look.text == 100 {
+        let _ = std::fs::remove_file(file);
+        return String::new();
+    }
+    let mut keys = vec![("text-scaling-factor", format!("{:.2}", look.text as f64 / 100.0))];
+    if !look.font.is_empty() {
+        keys.push(("font-name", format!("'{} 11'", look.font)));
+    }
+    let values: String = keys.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+    let locks: String = keys.iter().map(|(k, _)| format!("/org/gnome/desktop/interface/{k}\n")).collect();
+    let made = (|| {
+        std::fs::create_dir_all(dir.join("locks"))?;
+        std::fs::write(dir.join("wind"), format!("[org/gnome/desktop/interface]\n{values}"))?;
+        std::fs::write(dir.join("locks/wind"), locks)?;
+        std::process::Command::new("dconf").arg("compile").arg(&file).arg(&dir).status()
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    match made {
+        Ok(s) if s.success() => format!("file-db:{}\n", file.display()),
+        r => {
+            eprintln!("wind-shell: não consegui passar a letra para os aplicativos: {r:?}");
+            String::new()
+        }
     }
 }
 

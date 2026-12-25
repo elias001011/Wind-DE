@@ -14,7 +14,6 @@
     <cornerRadius>14</cornerRadius>
     <keepBorder>yes</keepBorder>
     <dropShadows>yes</dropShadows>
-    <font><name>Inter</name><size>11</size><weight>medium</weight></font>
   </theme>
   <windowSwitcher preview="yes" outlines="no">
     <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T" />

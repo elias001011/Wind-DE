@@ -20,6 +20,8 @@ const AIR: i32 = 6;
 
 thread_local! {
     static SCALE: Cell<f64> = const { Cell::new(1.0) };
+    /// Tamanho só do texto. 1 é o padrão.
+    static TEXT: Cell<f64> = const { Cell::new(1.0) };
     static STYLE: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
     /// Muda a cada tecla usada nas barras.
     static BAR_ROUND: Cell<u32> = const { Cell::new(0) };
@@ -162,7 +164,7 @@ fn bar_css(css: &str) -> String {
 /// Aplica a escala a todas as medidas em px do CSS. Linhas de 1 e 2 px continuam finas,
 /// e o que estiver escrito como "Px" fica do tamanho que está.
 pub fn scale_css(css: &str) -> String {
-    let k = SCALE.get();
+    let (k, text) = (SCALE.get(), TEXT.get());
     let mut out = String::with_capacity(css.len() + 256);
     let mut rest = css;
     while let Some(at) = rest.find("px") {
@@ -170,7 +172,10 @@ pub fn scale_css(css: &str) -> String {
         let start = head.rfind(|c: char| !c.is_ascii_digit() && c != '.').map_or(0, |i| i + 1);
         out.push_str(&head[..start]);
         match head[start..].parse::<f64>() {
-            Ok(n) if n > 2.0 => out.push_str(&format!("{:.2}", n * k)),
+            Ok(n) if n > 2.0 => {
+                let letter = head[..start].trim_end().ends_with("font-size:");
+                out.push_str(&format!("{:.2}", n * k * if letter { text } else { 1.0 }));
+            }
             _ => out.push_str(&head[start..]),
         }
         out.push_str("px");
@@ -199,6 +204,7 @@ pub fn style(display: &gdk::Display, look: &crate::config::Look) {
 
 /// Troca as cores na hora, sem refazer nenhuma janela.
 pub fn recolor(look: &crate::config::Look) {
+    TEXT.set(look.text as f64 / 100.0);
     STYLE.with_borrow(|css| {
         if let Some(css) = css {
             let shapes = scale_css(&bar_css(include_str!("../data/style.css")));
@@ -207,10 +213,11 @@ pub fn recolor(look: &crate::config::Look) {
                 s.set_gtk_application_prefer_dark_theme(look.theme.is_dark());
             }
             css.load_from_string(&format!(
-                "{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; }}\n{shapes}{}",
+                "{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; --w-font: \"{}\"; }}\n{shapes}{}",
                 colors::css(look.theme, look.accent),
                 1.0 - self::look().clear as f64 / 100.0,
                 colors::hex(look.accent.rgb(true)),
+                if look.font.is_empty() { crate::config::FONT } else { &look.font },
                 crate::settings::dots()
             ));
         }

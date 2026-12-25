@@ -4,6 +4,7 @@
 //! Para criar uma página, faça um módulo com `build` e ponha uma linha em `PAGES`.
 
 mod about;
+mod access;
 mod dock;
 mod energy;
 mod input;
@@ -37,7 +38,7 @@ struct Entry {
 }
 
 /// Páginas, na ordem da barra lateral. São montadas só quando aparecem.
-const PAGES: [Entry; 10] = [
+const PAGES: [Entry; 11] = [
     Entry { id: "aparencia", icon: "palette", title: "Aparência", build: look::build },
     Entry { id: "dock", icon: "dock", title: "Dock", build: dock::build },
     Entry { id: "menu", icon: "grid", title: "Menu iniciar", build: menu::build },
@@ -45,6 +46,7 @@ const PAGES: [Entry; 10] = [
     Entry { id: "tela", icon: "monitor", title: "Tela", build: screen::build },
     Entry { id: "energia", icon: "energy", title: "Energia", build: energy::build },
     Entry { id: "teclado", icon: "keyboard", title: "Teclado e mouse", build: input::build },
+    Entry { id: "acessibilidade", icon: "access", title: "Acessibilidade", build: access::build },
     Entry { id: "inicio", icon: "startup", title: "Ao iniciar", build: startup::build },
     Entry { id: "atualizacoes", icon: "restart", title: "Atualizações", build: updates::build },
     Entry { id: "sobre", icon: "info", title: "Sobre", build: about::build },
