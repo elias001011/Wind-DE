@@ -78,6 +78,7 @@ impl Desk {
         window.set_layer(Layer::Bottom);
         window.set_keyboard_mode(KeyboardMode::OnDemand);
         window.set_exclusive_zone(0);
+        window.set_monitor(ui::main_monitor().as_ref());
         for e in [Edge::Top, Edge::Left] {
             window.set_anchor(e, true);
             window.set_margin(e, px(20));

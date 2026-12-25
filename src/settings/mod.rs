@@ -243,7 +243,10 @@ impl Card {
 
     pub fn add(&self, w: &impl IsA<gtk::Widget>) {
         if self.0.first_child().is_some() {
-            self.0.append(&gtk::Box::builder().css_classes(["set-line"]).build());
+            // O traço some junto com a linha dele.
+            let line = gtk::Box::builder().css_classes(["set-line"]).build();
+            w.bind_property("visible", &line, "visible").sync_create().build();
+            self.0.append(&line);
         }
         self.0.append(w);
     }
@@ -301,6 +304,89 @@ pub fn switch_with(icon: Option<&str>, title: &str, detail: &str, on: bool, f: i
 pub fn toggle(app: &Rc<App>, icon: &str, title: &str, detail: &str, on: bool, group: &'static str, key: &'static str) -> gtk::Box {
     let a = app.clone();
     switch_with(Some(icon), title, detail, on, move |on| a.save(group, key, if on { "true" } else { "false" }))
+}
+
+/// Chave de uma função que usa um programa à parte. Se ele faltar, é baixado antes de ligar, com a senha.
+#[allow(clippy::too_many_arguments)]
+pub fn extra(
+    app: &Rc<App>,
+    icon: &str,
+    title: &str,
+    detail: &str,
+    on: bool,
+    program: &'static str,
+    package: &'static str,
+    group: &'static str,
+    key: &'static str,
+    changed: impl Fn(bool) + 'static,
+) -> gtk::Box {
+    let a = app.clone();
+    let line: Rc<glib::WeakRef<gtk::Box>> = Rc::default();
+    let (l, normal) = (line.clone(), detail.to_string());
+    let changed = Rc::new(changed);
+    let out = switch_with(Some(icon), title, if detail.is_empty() { " " } else { detail }, on, move |on| {
+        let save = |on: bool| a.save(group, key, if on { "true" } else { "false" });
+        if !on || crate::system::has(program) {
+            save(on);
+            return changed(on);
+        }
+        let Some(line) = l.upgrade() else { return };
+        let (a, changed, normal) = (a.clone(), changed.clone(), normal.clone());
+        glib::spawn_future_local(async move {
+            line.set_sensitive(false);
+            say(&line, "Baixando o que falta. A senha é pedida uma vez.");
+            let done = crate::system::run(&["instalar", package]).await;
+            line.set_sensitive(true);
+            match done {
+                Ok(()) => {
+                    say(&line, &normal);
+                    a.save(group, key, "true");
+                    changed(true);
+                }
+                Err(e) => {
+                    say(&line, if e.is_empty() { &normal } else { &e });
+                    // Volta a chave sem repetir o pedido.
+                    if let Some(s) = find::<gtk::Switch>(line.upcast_ref()) {
+                        s.set_active(false);
+                    }
+                }
+            }
+        });
+    });
+    line.set(Some(&out));
+    out
+}
+
+/// Troca a explicação embaixo do título de uma linha.
+pub fn say(line: &gtk::Box, text: &str) {
+    let mut found = None;
+    walk(line.upcast_ref(), &mut |w| {
+        if w.has_css_class("set-detail") && found.is_none() {
+            found = w.clone().downcast::<gtk::Label>().ok();
+        }
+    });
+    if let Some(l) = found {
+        l.set_label(text);
+    }
+}
+
+fn find<T: IsA<gtk::Widget>>(root: &gtk::Widget) -> Option<T> {
+    let mut found = None;
+    walk(root, &mut |w| {
+        if found.is_none() {
+            found = w.clone().downcast::<T>().ok();
+        }
+    });
+    found
+}
+
+fn walk(w: &gtk::Widget, f: &mut dyn FnMut(&gtk::Widget)) {
+    f(w);
+    let mut next = w.first_child();
+    while let Some(c) = next {
+        walk(&c, f);
+        next = c.next_sibling();
+    }
 }
 
 /// Lista de opções que grava a escolhida em uma preferência.

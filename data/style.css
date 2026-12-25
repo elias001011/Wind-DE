@@ -344,6 +344,10 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 tooltip { background-color: var(--w-float); color: var(--w-fg); border: 1px solid var(--w-edge); border-radius: 10px; }
 tooltip label { color: var(--w-fg); padding: 1px 3px; }
 
+.set-monitors { padding: 18px 16px; }
+.set-screen { border-radius: 8px; background-color: var(--w-hover); box-shadow: inset 0 0 0 1px var(--w-edge); }
+.set-screen-number { font-size: 17px; font-weight: 600; }
+
 /* Tela de áreas de trabalho. Fica sobre o papel de parede escurecido, então o texto é sempre claro. */
 .screen { background-color: #0c0c0e; color: #ffffff; }
 .wind-popup button.area { padding: 4px; border-radius: 18px; }

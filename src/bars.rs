@@ -118,6 +118,7 @@ impl Bars {
             self.border.set_anchor(e, dock.window.is_anchor(e));
         }
         let (a, b) = if look.side.vertical() { (Edge::Top, Edge::Bottom) } else { (Edge::Left, Edge::Right) };
+        self.border.set_monitor(ui::main_monitor().as_ref());
         self.border.set_anchor(a, true);
         self.border.set_anchor(b, true);
 

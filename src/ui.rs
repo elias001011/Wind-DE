@@ -22,6 +22,8 @@ thread_local! {
     static SCALE: Cell<f64> = const { Cell::new(1.0) };
     /// Tamanho só do texto. 1 é o padrão.
     static TEXT: Cell<f64> = const { Cell::new(1.0) };
+    /// Conector do monitor principal.
+    static MAIN: RefCell<String> = const { RefCell::new(String::new()) };
     static STYLE: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
     /// Muda a cada tecla usada nas barras.
     static BAR_ROUND: Cell<u32> = const { Cell::new(0) };
@@ -121,6 +123,24 @@ pub fn screen() -> Option<(i32, i32)> {
     let monitors = gdk::Display::default()?.monitors();
     let sizes = monitors.iter::<gdk::Monitor>().flatten().map(|m| (m.geometry().width(), m.geometry().height()));
     sizes.filter(|(w, h)| (1..=32_768).contains(w) && (1..=32_768).contains(h)).min_by_key(|(_, h)| *h)
+}
+
+/// Monitor onde ficam a dock, a ilha e o que abre delas. `None` com um monitor só, que não precisa dizer.
+pub fn main_monitor() -> Option<gdk::Monitor> {
+    let monitors = gdk::Display::default()?.monitors();
+    if monitors.n_items() < 2 {
+        return None;
+    }
+    let name = MAIN.with_borrow(|n| n.clone());
+    let all: Vec<gdk::Monitor> = monitors.iter::<gdk::Monitor>().flatten().collect();
+    all.iter()
+        .find(|m| m.connector().is_some_and(|c| c == name))
+        .or(all.iter().min_by_key(|m| (m.geometry().x(), m.geometry().y())))
+        .cloned()
+}
+
+pub fn set_main_monitor(connector: &str) {
+    MAIN.replace(connector.into());
 }
 
 /// Tamanho da interface: 1 em telas de 1080 linhas ou mais, um pouco menor nas baixas.
@@ -315,6 +335,7 @@ pub fn place_bar(w: &gtk::ApplicationWindow, corner: bool) {
     let b = look();
     let edge = edge();
     let corner_edge = if b.side.vertical() { Edge::Bottom } else { Edge::Right };
+    w.set_monitor(main_monitor().as_ref());
     let across = if b.side.vertical() { [Edge::Top, Edge::Bottom] } else { [Edge::Left, Edge::Right] };
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         w.set_anchor(e, e == edge || (b.full && across.contains(&e)) || (corner && e == corner_edge));
@@ -581,6 +602,7 @@ impl Popup {
     }
 
     fn appear(&self) {
+        self.window.set_monitor(main_monitor().as_ref());
         close_menu();
         self.place();
         self.window.present();
@@ -632,6 +654,7 @@ pub fn corner_window(app: &gtk::Application, name: &str) -> gtk::ApplicationWind
 /// Prende a janela de avisos no canto da ilha.
 pub fn place_corner(w: &gtk::ApplicationWindow) {
     let side = look().side;
+    w.set_monitor(main_monitor().as_ref());
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
         let across = if side == Side::Left { Edge::Left } else { Edge::Right };
         w.set_anchor(e, e == edge() || e == across || (side.vertical() && e == Edge::Bottom));

@@ -1,0 +1,77 @@
+#!/bin/sh
+# Mudanças no sistema pedidas nas configurações da Wind. Roda como administrador, depois da senha.
+# Os argumentos vêm de fora: cada um é conferido antes de usar.
+#
+#   instalar <função>           baixa o programa que uma função opcional usa
+#   remover <pacote>...         desinstala programas do apt, sem apagar as preferências deles
+#   limpar cache|sobras         apaga os pacotes já instalados que ficaram guardados, ou os que ninguém mais usa
+#   restauracao criar           cria um ponto de restauração com o Timeshift
+#   restauracao apagar <ponto>  apaga um ponto de restauração
+[ "$(id -u)" = 0 ] || { echo "Este programa é chamado pelas configurações da Wind." >&2; exit 1; }
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+export APT_LISTCHANGES_FRONTEND=none NEEDRESTART_MODE=l
+unset APT_CONFIG
+umask 022
+trap '' HUP PIPE
+exec </dev/null >/var/log/wind-sistema.log 2>&1
+
+apt() {
+    apt-get -q -y -o DPkg::Lock::Timeout=120 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
+}
+
+recusar() {
+    echo "E: $1"
+    exit 2
+}
+
+case "$1" in
+instalar)
+    case "$2" in
+    luz) pacotes="wlsunset" ;;
+    contas) pacotes="gnome-online-accounts-gtk gvfs-backends gvfs-fuse" ;;
+    restauracao) pacotes="timeshift" ;;
+    *) recusar "função desconhecida" ;;
+    esac
+    # As listas podem estar velhas: procura de novo só se faltar algo.
+    apt install --no-install-recommends $pacotes || { apt update; apt install --no-install-recommends $pacotes; }
+    ;;
+remover)
+    shift
+    [ $# -gt 0 ] && [ $# -le 20 ] || recusar "nenhum pacote"
+    for p in "$@"; do
+        case "$p" in
+        *[!a-z0-9.+:-]* | "" | [!a-z0-9]*) recusar "nome de pacote inválido" ;;
+        esac
+        # O sistema e a própria Wind não saem por aqui.
+        case "$(dpkg-query -W -f '${Essential}/${Priority}' "$p" 2>/dev/null)" in
+        yes/* | */required | "") recusar "$p faz parte do sistema" ;;
+        esac
+        [ "${p%%:*}" != wind ] || recusar "a Wind não se remove por aqui"
+    done
+    # Se a remoção levaria junto algo essencial ou a Wind, não faz nada.
+    plano=$(apt-get -s remove "$@") || recusar "o apt não conseguiu calcular"
+    echo "$plano" | grep -q "^Remv wind " && recusar "isso removeria a Wind"
+    apt remove "$@"
+    ;;
+limpar)
+    case "$2" in
+    cache) apt-get clean ;;
+    sobras) apt autoremove ;;
+    *) recusar "não sei limpar isso" ;;
+    esac
+    ;;
+restauracao)
+    command -v timeshift >/dev/null || recusar "o Timeshift não está instalado"
+    case "$2" in
+    criar) timeshift --create --scripted --comments "Criado pela Wind" ;;
+    apagar)
+        case "$3" in
+        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9]) timeshift --delete --scripted --snapshot "$3" ;;
+        *) recusar "ponto de restauração inválido" ;;
+        esac
+        ;;
+    *) recusar "não sei fazer isso" ;;
+    esac
+    ;;
+*) recusar "pedido desconhecido" ;;
+esac

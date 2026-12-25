@@ -12,4 +12,48 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-atualizar</annotate>
   </action>
+  <action id="io.github.elias001011.wind.instalar">
+    <description>Instalar uma função opcional</description>
+    <message>A Wind quer instalar o programa que esta função usa.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">instalar</annotate>
+  </action>
+  <action id="io.github.elias001011.wind.remover">
+    <description>Desinstalar um aplicativo</description>
+    <message>A Wind quer desinstalar o aplicativo que você escolheu.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">remover</annotate>
+  </action>
+  <action id="io.github.elias001011.wind.limpar">
+    <description>Liberar espaço</description>
+    <message>A Wind quer apagar os arquivos de instalação que você escolheu.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">limpar</annotate>
+  </action>
+  <action id="io.github.elias001011.wind.restauracao">
+    <description>Mexer nos pontos de restauração</description>
+    <message>A Wind quer criar ou apagar um ponto de restauração.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">restauracao</annotate>
+  </action>
 </policyconfig>

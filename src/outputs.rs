@@ -6,6 +6,7 @@
 use crate::config;
 use std::collections::HashMap;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
+use wayland_client::protocol::wl_output::Transform;
 use wayland_client::protocol::wl_registry;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop, event_created_child};
 use wayland_protocols_wlr::output_management::v1::client::{
@@ -35,8 +36,56 @@ pub struct Monitor {
     pub modes: Vec<Mode>,
     pub mode: Mode,
     pub scale: f64,
+    pub turn: Turn,
     x: i32,
-    turned: bool,
+}
+
+impl Monitor {
+    /// Como ele está agora, para mudar só uma coisa.
+    pub fn wish(&self) -> Wish {
+        Wish { key: self.key.clone(), mode: self.mode, scale: self.scale, turn: self.turn, on: self.enabled }
+    }
+}
+
+/// O monitor foi girado?
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Turn {
+    #[default]
+    No,
+    Left,
+    Right,
+    Over,
+}
+
+impl Turn {
+    pub const ALL: [(Turn, &str, &str); 4] = [
+        (Turn::No, "normal", "Normal"),
+        (Turn::Left, "esquerda", "Em pé, girado para a esquerda"),
+        (Turn::Right, "direita", "Em pé, girado para a direita"),
+        (Turn::Over, "invertido", "De cabeça para baixo"),
+    ];
+
+    fn from(t: Transform) -> Self {
+        match t {
+            Transform::_90 | Transform::Flipped90 => Turn::Left,
+            Transform::_270 | Transform::Flipped270 => Turn::Right,
+            Transform::_180 | Transform::Flipped180 => Turn::Over,
+            _ => Turn::No,
+        }
+    }
+
+    fn to(self) -> Transform {
+        match self {
+            Turn::No => Transform::Normal,
+            Turn::Left => Transform::_90,
+            Turn::Right => Transform::_270,
+            Turn::Over => Transform::_180,
+        }
+    }
+
+    fn sideways(self) -> bool {
+        matches!(self, Turn::Left | Turn::Right)
+    }
 }
 
 /// O que mudar em um monitor.
@@ -45,6 +94,8 @@ pub struct Wish {
     pub key: String,
     pub mode: Mode,
     pub scale: f64,
+    pub turn: Turn,
+    pub on: bool,
 }
 
 #[derive(Default)]
@@ -58,7 +109,7 @@ struct Head {
     modes: Vec<ZwlrOutputModeV1>,
     current: Option<ZwlrOutputModeV1>,
     x: i32,
-    turned: bool,
+    turn: Turn,
     scale: f64,
 }
 
@@ -66,6 +117,8 @@ struct Head {
 struct State {
     heads: Vec<(ZwlrOutputHeadV1, Head)>,
     modes: HashMap<u32, Mode>,
+    /// O modo que cada monitor prefere.
+    best: Vec<u32>,
     serial: Option<u32>,
     answer: Option<Answer>,
 }
@@ -106,34 +159,40 @@ impl Session {
                 let mut modes: Vec<Mode> = h.modes.iter().map(of).filter(|m| m.w > 0).collect();
                 modes.sort_by_key(|m| std::cmp::Reverse((m.w as i64 * m.h as i64, m.w, m.refresh)));
                 modes.dedup();
+                // Desligado, ele não tem modo em uso: vale o que ele prefere, ou o maior.
+                let best = h.modes.iter().find(|m| self.state.best.contains(&m.id().protocol_id())).map(of).or(modes.first().copied());
                 Monitor {
                     name: h.name.clone(),
                     key: key(&h.name, &h.make, &h.model, &h.serial),
                     title: title(&h.name, &h.make, &h.model, &h.description),
                     enabled: h.enabled,
-                    mode: h.current.as_ref().map(of).unwrap_or_default(),
+                    mode: h.current.as_ref().filter(|_| h.enabled).map(of).or(best).unwrap_or_default(),
                     modes,
                     scale: if h.scale > 0.0 { h.scale } else { 1.0 },
                     x: h.x,
-                    turned: h.turned,
+                    turn: h.turn,
                 }
             })
             .collect();
-        out.sort_by_key(|m| (m.x, m.name.clone()));
+        out.sort_by_key(|m| (!m.enabled, m.x, m.name.clone()));
         out
     }
 
-    fn apply(&mut self, wishes: &[Wish]) -> Result<Answer, String> {
+    fn apply(&mut self, wishes: &[Wish], order: &[String]) -> Result<Answer, String> {
         let qh = self.queue.handle();
         let mut all = self.monitors();
         for w in wishes {
-            if let Some(m) = all.iter_mut().find(|m| m.key == w.key && m.enabled) {
-                (m.mode, m.scale) = (w.mode, w.scale);
+            if let Some(m) = all.iter_mut().find(|m| m.key == w.key) {
+                (m.mode, m.scale, m.turn, m.enabled) = (w.mode, w.scale, w.turn, w.on);
             }
         }
+        if !all.iter().any(|m| m.enabled) {
+            return Err("Pelo menos um monitor precisa ficar ligado.".into());
+        }
+        sort(&mut all, order);
         // Com mais de um, encosta cada um no seguinte: mudar o tamanho deixaria buraco ou sobreposição.
         let places = places(&all);
-        let several = all.iter().filter(|m| m.enabled).count() > 1;
+        let several = all.len() > 1;
         let c = self.manager.create_configuration(self.state.serial.unwrap_or(0), &qh, ());
         for (proxy, h) in &self.state.heads {
             let Some((m, x)) = all.iter().zip(&places).find(|(m, _)| m.name == h.name) else { continue };
@@ -146,6 +205,7 @@ impl Session {
                 set.set_mode(p);
             }
             set.set_scale(m.scale);
+            set.set_transform(m.turn.to());
             if several {
                 set.set_position(*x, 0);
             }
@@ -160,6 +220,11 @@ impl Session {
     }
 }
 
+/// Põe na ordem escolhida. Os que não estão nela ficam depois, como estavam.
+fn sort(all: &mut [Monitor], order: &[String]) {
+    all.sort_by_key(|m| order.iter().position(|k| *k == m.key).unwrap_or(usize::MAX));
+}
+
 /// Posição horizontal de cada monitor, da esquerda para a direita.
 fn places(all: &[Monitor]) -> Vec<i32> {
     let mut x = 0;
@@ -167,7 +232,7 @@ fn places(all: &[Monitor]) -> Vec<i32> {
         .map(|m| {
             let here = x;
             if m.enabled {
-                let w = if m.turned { m.mode.h } else { m.mode.w };
+                let w = if m.turn.sideways() { m.mode.h } else { m.mode.w };
                 x += (w as f64 / m.scale).round() as i32;
             }
             here
@@ -200,9 +265,10 @@ pub fn list() -> Result<Vec<Monitor>, String> {
     Ok(Session::open()?.monitors())
 }
 
-pub fn apply(wishes: &[Wish]) -> Result<(), String> {
+/// `order` são as chaves dos monitores, da esquerda para a direita.
+pub fn apply(wishes: &[Wish], order: &[String]) -> Result<(), String> {
     for _ in 0..4 {
-        match Session::open()?.apply(wishes)? {
+        match Session::open()?.apply(wishes, order)? {
             Answer::Done => return Ok(()),
             Answer::Refused => return Err("O monitor não aceitou.".into()),
             Answer::Stale => std::thread::sleep(std::time::Duration::from_millis(150)),
@@ -218,27 +284,53 @@ fn group(key: &str) -> String {
 pub fn remember(w: &Wish) {
     config::save(&group(&w.key), "modo", &format!("{}x{}@{}", w.mode.w, w.mode.h, w.mode.refresh));
     config::save(&group(&w.key), "escala", &w.scale.to_string());
+    config::save(&group(&w.key), "giro", Turn::ALL.iter().find(|t| t.0 == w.turn).map_or("normal", |t| t.1));
+    config::save(&group(&w.key), "ligado", if w.on { "true" } else { "false" });
+}
+
+pub fn remember_order(order: &[String]) {
+    // A chave pode ter ponto e vírgula; aqui eles separam os monitores.
+    config::save("monitores", "ordem", &order.iter().map(|k| k.replace(';', ",") + ";").collect::<String>());
+}
+
+fn saved_order() -> Vec<String> {
+    config::text("monitores", "ordem").map(|t| t.split(';').filter(|k| !k.is_empty()).map(String::from).collect()).unwrap_or_default()
 }
 
 /// Volta para o que a pessoa escolheu em cada monitor ligado, se estiver diferente.
 pub fn restore() {
-    let saved = |k: &str| {
-        let (mode, scale) = (config::text(&group(k), "modo"), config::text(&group(k), "escala"));
-        (mode.as_deref().and_then(parse), scale.and_then(|s| s.parse::<f64>().ok()).filter(|s| (0.5..=4.0).contains(s)))
-    };
     let Ok(all) = list() else { return };
-    let wishes: Vec<Wish> = all
+    let mut wishes: Vec<Wish> = all
         .iter()
-        .filter(|m| m.enabled)
-        .filter_map(|m| {
-            let (mode, scale) = saved(&m.key);
-            let mode = mode.filter(|x| m.modes.contains(x)).unwrap_or(m.mode);
-            let w = Wish { key: m.key.clone(), mode, scale: scale.unwrap_or(m.scale) };
-            (w.mode != m.mode || (w.scale - m.scale).abs() > 0.01).then_some(w)
+        .map(|m| {
+            let text = |k: &str| config::text(&group(&m.key), k);
+            let mut w = m.wish();
+            if let Some(mode) = text("modo").as_deref().and_then(parse).filter(|x| m.modes.contains(x)) {
+                w.mode = mode;
+            }
+            if let Some(scale) = text("escala").and_then(|s| s.parse::<f64>().ok()).filter(|s| (0.5..=4.0).contains(s)) {
+                w.scale = scale;
+            }
+            if let Some(turn) = text("giro").and_then(|t| Turn::ALL.iter().find(|x| x.1 == t)) {
+                w.turn = turn.0;
+            }
+            w.on = text("ligado").map_or(m.enabled, |t| t != "false");
+            w
         })
         .collect();
-    if !wishes.is_empty()
-        && let Err(e) = apply(&wishes)
+    // O outro monitor saiu e sobrou só o que estava desligado: ele acende.
+    if !wishes.iter().any(|w| w.on) {
+        wishes.iter_mut().for_each(|w| w.on = true);
+    }
+    let order = saved_order();
+    let mut sorted = all.clone();
+    sort(&mut sorted, &order);
+    let same = |w: &Wish, m: &Monitor| {
+        let now = m.wish();
+        w.on == now.on && (!w.on || (w.mode == now.mode && w.turn == now.turn && (w.scale - now.scale).abs() <= 0.01))
+    };
+    if (wishes.iter().zip(&all).any(|(w, m)| !same(w, m)) || sorted != all)
+        && let Err(e) = apply(&wishes, &order)
     {
         eprintln!("wind-shell: monitores: {e}");
     }
@@ -278,10 +370,7 @@ impl Dispatch<ZwlrOutputHeadV1, ()> for State {
             head::Event::Mode { mode } => h.modes.push(mode),
             head::Event::CurrentMode { mode } => h.current = Some(mode),
             head::Event::Position { x, .. } => h.x = x,
-            head::Event::Transform { transform: WEnum::Value(t) } => {
-                use wayland_client::protocol::wl_output::Transform as T;
-                h.turned = matches!(t, T::_90 | T::_270 | T::Flipped90 | T::Flipped270);
-            }
+            head::Event::Transform { transform: WEnum::Value(t) } => h.turn = Turn::from(t),
             head::Event::Scale { scale } => h.scale = scale,
             _ => {}
         }
@@ -291,8 +380,10 @@ impl Dispatch<ZwlrOutputHeadV1, ()> for State {
 
 impl Dispatch<ZwlrOutputModeV1, ()> for State {
     fn event(st: &mut Self, p: &ZwlrOutputModeV1, ev: mode::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        let m = st.modes.entry(p.id().protocol_id()).or_default();
+        let id = p.id().protocol_id();
+        let m = st.modes.entry(id).or_default();
         match ev {
+            mode::Event::Preferred => st.best.push(id),
             mode::Event::Size { width, height } => (m.w, m.h) = (width, height),
             mode::Event::Refresh { refresh } => m.refresh = refresh,
             _ => {}
@@ -340,8 +431,19 @@ mod tests {
 
     #[test]
     fn um_monitor_encosta_no_outro() {
-        let m = |w, h, scale, turned| Monitor { enabled: true, mode: Mode { w, h, refresh: 60_000 }, scale, turned, ..Default::default() };
-        assert_eq!(places(&[m(2560, 1440, 1.25, false), m(1920, 1080, 1.0, true), m(1920, 1080, 1.0, false)]), [0, 2048, 3128]);
+        let m = |w, h, scale, turn| Monitor { enabled: true, mode: Mode { w, h, refresh: 60_000 }, scale, turn, ..Default::default() };
+        assert_eq!(
+            places(&[m(2560, 1440, 1.25, Turn::No), m(1920, 1080, 1.0, Turn::Left), m(1920, 1080, 1.0, Turn::Over)]),
+            [0, 2048, 3128]
+        );
+    }
+
+    #[test]
+    fn ordem_escolhida() {
+        let m = |k: &str| Monitor { key: k.into(), ..Default::default() };
+        let mut all = [m("a"), m("b"), m("c")];
+        sort(&mut all, &["c".into(), "sumiu".into(), "a".into()]);
+        assert_eq!(all.map(|m| m.key), ["c", "a", "b"]);
     }
 
     #[test]

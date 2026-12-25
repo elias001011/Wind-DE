@@ -1,0 +1,59 @@
+//! Mudanças no sistema que precisam da senha de administrador: baixar o programa de uma função opcional,
+//! desinstalar um aplicativo, liberar espaço e cuidar dos pontos de restauração.
+
+use gtk::gio;
+use std::process::{Command, Stdio};
+
+const HELPER: &str = "/usr/lib/wind/wind-sistema";
+const LOG: &str = "/var/log/wind-sistema.log";
+
+/// O programa está instalado?
+pub fn has(program: &str) -> bool {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|d| d.join(program).is_file())
+}
+
+/// Pede a senha e espera terminar. O erro vazio quer dizer que a pessoa cancelou.
+pub async fn run(args: &[&str]) -> Result<(), String> {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    gio::spawn_blocking(move || {
+        let status = Command::new("pkexec")
+            .arg(HELPER)
+            .args(args)
+            .stdin(Stdio::null())
+            .status()
+            .map_err(|_| "Falta o programa pkexec para pedir a senha.".to_string())?;
+        match status.code() {
+            Some(0) => Ok(()),
+            // 126 é cancelado e 127 é sem autorização (senha errada até o fim, por exemplo).
+            Some(126) => Err(String::new()),
+            Some(127) => Err("A senha de administrador não foi confirmada.".into()),
+            _ => Err(reason(&std::fs::read_to_string(LOG).unwrap_or_default())),
+        }
+    })
+    .await
+    .unwrap_or_else(|_| Err("O pedido falhou.".into()))
+}
+
+fn reason(log: &str) -> String {
+    let line = log.lines().rev().find_map(|l| l.strip_prefix("E: ")).unwrap_or_default();
+    if line.to_lowercase().contains("lock") {
+        return "Outro programa está instalando pacotes. Tente de novo quando ele terminar.".into();
+    }
+    if line.contains("Unable to locate package") || line.contains("Failed to fetch") {
+        return "Não consegui baixar. Confira a internet.".into();
+    }
+    if line.is_empty() { "Não deu certo.".into() } else { format!("Não deu certo: {}.", line.trim_end_matches('.')) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn motivos_em_portugues() {
+        assert!(reason("x\nE: Could not get lock /var/lib/dpkg/lock\n").starts_with("Outro programa"));
+        assert!(reason("E: Unable to locate package wlsunset").contains("internet"));
+        assert_eq!(reason("E: sudo faz parte do sistema"), "Não deu certo: sudo faz parte do sistema.");
+        assert_eq!(reason(""), "Não deu certo.");
+    }
+}

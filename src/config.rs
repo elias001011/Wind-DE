@@ -25,8 +25,26 @@ pub struct Data {
     pub quiet: bool,
     pub bar: Bar,
     pub windows: Windows,
+    pub night: Night,
+    /// Conector do monitor onde ficam a dock e a ilha. Vazio é o primeiro.
+    pub main_monitor: String,
     /// Atalhos da lupa do compositor.
     pub magnifier: bool,
+}
+
+/// Luz noturna.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Night {
+    pub on: bool,
+    /// Cor à noite, em kelvin. Menor é mais quente.
+    pub warmth: i32,
+    /// Começo e fim, em minutos do dia.
+    pub from: i32,
+    pub to: i32,
+}
+
+impl Night {
+    pub const WARMTH: std::ops::RangeInclusive<i32> = 2500..=5500;
 }
 
 /// Como as janelas se organizam, quantas áreas de trabalho existem e se há ícones no fundo.
@@ -413,6 +431,13 @@ fn parse() -> Data {
             icons: flag("area_de_trabalho", "icones", false),
             icon_size: pick(&IconSize::ALL, text("area_de_trabalho", "tamanho")),
         },
+        night: Night {
+            on: flag("luz_noturna", "ligada", false),
+            warmth: number("luz_noturna", "cor", 4000, Night::WARMTH),
+            from: number("luz_noturna", "comeco", 19 * 60, 0..=1439),
+            to: number("luz_noturna", "fim", 7 * 60, 0..=1439),
+        },
+        main_monitor: text("monitores", "principal").unwrap_or_default(),
         magnifier: flag("acessibilidade", "lupa", false),
     }
 }

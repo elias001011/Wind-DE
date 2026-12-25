@@ -26,6 +26,7 @@ mod lock;
 mod markup;
 mod menu;
 mod net;
+mod night;
 mod notices;
 mod outputs;
 mod pam;
@@ -36,6 +37,7 @@ mod secret;
 mod session;
 mod settings;
 mod shots;
+mod system;
 mod tray;
 mod ui;
 mod updates;
@@ -278,6 +280,7 @@ fn start(app: &gtk::Application) {
     }
     let config = config::Config::load();
     ui::set_look(config.get().bar);
+    ui::set_main_monitor(&config.get().main_monitor);
     ui::style(&display, &config.get().look);
     follow_size(&display, config.get().look.scale);
     let icons = follow_icon_theme();
@@ -365,11 +368,14 @@ fn start(app: &gtk::Application) {
 
     let desk = desk::Desk::new(app, config.clone());
     desk.apply();
-    let d = desk.clone();
+    let light = Rc::new(night::Light::default());
+    light.apply(&config);
+    let (d, night) = (desk.clone(), light);
     let reload = {
         let (config, rules, bars, menu) = (config.clone(), rules.clone(), bars.clone(), menu.clone());
         move || {
             let (before, bar) = (config.get().look.clone(), config.get().bar);
+            let main_before = config.get().main_monitor.clone();
             let menu_before = (config.get().menu.clone(), config.get().by_category);
             config.reload();
             let look = config.get().look.clone();
@@ -386,7 +392,9 @@ fn start(app: &gtk::Application) {
                 portal.update(&look);
             }
             // A transparência é só cor: não precisa montar de novo.
-            if new_bar != (config::Bar { clear: new_bar.clear, ..bar }) {
+            let main = config.get().main_monitor.clone();
+            if new_bar != (config::Bar { clear: new_bar.clear, ..bar }) || main != main_before {
+                ui::set_main_monitor(&main);
                 bars.arrange(new_bar);
             }
             // O menu é montado de novo, com o que mudou, na próxima vez que abrir.
@@ -403,6 +411,7 @@ fn start(app: &gtk::Application) {
             schedule.reload();
             session::update(&config);
             d.apply();
+            night.apply(&config);
         }
     };
 
