@@ -117,7 +117,9 @@ entry selection, text selection { background-color: alpha(var(--w-accent), 0.35)
 .sky-pill .sky-now { font-size: 22px; }
 .sky-pill .sky-city, .sky-pill .sky-text { font-size: 13px; font-weight: 500; line-height: 1.15; }
 .beside .clock-card { padding-right: 0; }
-.beside.few .big-date { font-size: 16px; }
+.beside .big-time { line-height: 0.9; }
+.beside .big-date { margin-top: 8px; }
+.beside.few .big-date { font-size: 16px; margin-top: 15px; }
 
 .alarm { color: var(--w-alert); }
 .weather-head { padding: 7px 2px 7px; }

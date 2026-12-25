@@ -91,6 +91,7 @@ pub struct Menu {
     below: gtk::Box,
     clock_card: gtk::Box,
     session: gtk::Box,
+    time: gtk::Label,
     date: gtk::Label,
     /// O quadro do clima está ao lado do relógio?
     beside: Rc<Cell<bool>>,
@@ -157,7 +158,7 @@ impl Menu {
         let sky = Sky::new(config.clone());
         side.append(&below);
         let beside = Rc::new(Cell::new(false));
-        let (narrow, own) = (beside.clone(), date.clone());
+        let (narrow, own) = (beside.clone(), (time.clone(), date.clone()));
         clock.on_tick(move || {
             time.set_label(&clock::time());
             date.set_label(&date_for(narrow.get()));
@@ -223,7 +224,8 @@ impl Menu {
             below,
             clock_card,
             session: session.clone(),
-            date: own,
+            time: own.0,
+            date: own.1,
             beside,
             plan: Cell::default(),
             sky,
@@ -460,6 +462,19 @@ impl Menu {
         plan
     }
 
+    /// Ao lado do quadro do clima, centraliza o relógio pelo que se vê: do topo dos números à linha da data.
+    /// A caixa do texto não serve, porque a fonte guarda em cima dos números uma folga maior que a de baixo.
+    fn level_clock(&self) {
+        let (time, date) = (self.time.create_pango_layout(Some("00:00")), self.date.create_pango_layout(Some("a")));
+        let (ink, all) = time.pixel_extents();
+        // A altura da linha vem do estilo, e o que falta ou sobra é dividido entre cima e baixo.
+        let above = ink.y() - (all.height() - self.time.measure(gtk::Orientation::Vertical, -1).1) / 2;
+        let under = date.pixel_extents().1.height() - date.baseline() / gtk::pango::SCALE;
+        let more = if self.beside.get() { above - under } else { 0 };
+        self.clock_card.set_margin_bottom(more.max(0));
+        self.clock_card.set_margin_top((-more).max(0));
+    }
+
     fn fill_favorites(self: &Rc<Self>) {
         while let Some(c) = self.favorites.first_child() {
             self.favorites.remove(&c);
@@ -487,6 +502,7 @@ impl Menu {
         } else {
             self.below.remove_css_class("few")
         }
+        self.level_clock();
         // Colunas iguais mesmo com poucos favoritos.
         for i in 0..4 {
             self.favorites.attach(&gtk::Box::builder().hexpand(true).build(), i, 1000, 1, 1);

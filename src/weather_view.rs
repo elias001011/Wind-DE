@@ -243,7 +243,8 @@ impl Sky {
         self.alarm_text.set_max_width_chars(if corner { 24 } else { 1 });
         self.root.set_child(Some(&inside));
         self.root.set_css_classes(&["sky", class]);
-        self.root.set_valign(if shape == Shape::Focus { gtk::Align::Fill } else { gtk::Align::Center });
+        // Ao lado do relógio, o quadro nunca fica mais baixo que ele, mesmo com pouca coisa dentro.
+        self.root.set_valign(if matches!(shape, Shape::Card | Shape::Focus) { gtk::Align::Fill } else { gtk::Align::Center });
         self.root.set_halign(if shape == Shape::Tiny { gtk::Align::End } else { gtk::Align::Fill });
         self.root.set_hexpand(shape != Shape::Card);
         self.root.set_size_request(if shape == Shape::Card { px(184) } else { -1 }, -1);
