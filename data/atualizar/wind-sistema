@@ -38,6 +38,8 @@ instalar)
     luz) pacotes="wlsunset" ;;
     contas) pacotes="gnome-online-accounts-gtk gvfs-backends gvfs-fuse" ;;
     restauracao) pacotes="timeshift" ;;
+    teclado) pacotes="wvkbd" ;;
+    leitor) pacotes="orca speech-dispatcher speech-dispatcher-espeak-ng" ;;
     *) recusar "função desconhecida" ;;
     esac
     # As listas podem estar velhas: procura de novo só se faltar algo.

@@ -228,24 +228,42 @@ pub fn system_layout() -> Option<String> {
     }
 }
 
-/// Letra e tamanho do texto para os aplicativos, quando a pessoa escolheu outros. Devolve a linha do perfil.
+/// Letra, tamanho do texto e acessibilidade para os aplicativos, quando a pessoa mudou algo. Devolve a linha do perfil.
 fn letters(root: &Path, look: &Look) -> String {
     let dir = root.join("texto");
     let file = root.join("dconf-texto");
     let _ = std::fs::remove_dir_all(&dir);
-    if look.font.is_empty() && look.text == 100 {
+    const INTERFACE: &str = "org/gnome/desktop/interface";
+    let mut keys = Vec::new();
+    if look.text != 100 {
+        keys.push((INTERFACE, "text-scaling-factor", format!("{:.2}", look.text as f64 / 100.0)));
+    }
+    if !look.font.is_empty() {
+        keys.push((INTERFACE, "font-name", format!("'{} 11'", look.font)));
+    }
+    if look.still {
+        keys.push((INTERFACE, "enable-animations", "false".into()));
+    }
+    if look.contrast {
+        // Os aplicativos GTK 3 só têm contraste em um tema à parte, que já vem com o GTK.
+        keys.push((INTERFACE, "gtk-theme", format!("'HighContrast{}'", if look.theme.is_dark() { "Inverse" } else { "" })));
+        keys.push(("org/gnome/desktop/a11y/interface", "high-contrast", "true".into()));
+    }
+    if keys.is_empty() {
         let _ = std::fs::remove_file(file);
         return String::new();
     }
-    let mut keys = vec![("text-scaling-factor", format!("{:.2}", look.text as f64 / 100.0))];
-    if !look.font.is_empty() {
-        keys.push(("font-name", format!("'{} 11'", look.font)));
+    let mut values = String::new();
+    for (i, (group, k, v)) in keys.iter().enumerate() {
+        if i == 0 || keys[i - 1].0 != *group {
+            values += &format!("[{group}]\n");
+        }
+        values += &format!("{k}={v}\n");
     }
-    let values: String = keys.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
-    let locks: String = keys.iter().map(|(k, _)| format!("/org/gnome/desktop/interface/{k}\n")).collect();
+    let locks: String = keys.iter().map(|(group, k, _)| format!("/{group}/{k}\n")).collect();
     let made = (|| {
         std::fs::create_dir_all(dir.join("locks"))?;
-        std::fs::write(dir.join("wind"), format!("[org/gnome/desktop/interface]\n{values}"))?;
+        std::fs::write(dir.join("wind"), values)?;
         std::fs::write(dir.join("locks/wind"), locks)?;
         std::process::Command::new("dconf").arg("compile").arg(&file).arg(&dir).status()
     })();

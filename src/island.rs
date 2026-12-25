@@ -185,6 +185,8 @@ impl Page {
 pub struct Island {
     pub popup: Popup,
     pub button: gtk::ToggleButton,
+    /// Mostra e esconde o teclado na tela. Só existe com a opção ligada.
+    keys: gtk::ToggleButton,
     notices: Rc<Notices>,
     net_icon: Icon,
     sound_icon: Icon,
@@ -271,6 +273,13 @@ fn fill_drives(root: &gtk::Box, drives: &Rc<Drives>, list: &[Drive], popup: &Pop
 }
 
 impl Island {
+    pub fn show_keys(&self, on: bool) {
+        if self.keys.get_visible() != on {
+            self.keys.set_visible(on);
+            ui::fit_bar(&self.window);
+        }
+    }
+
     pub fn new(app: &gtk::Application, clock: &Clock, notices: Rc<Notices>, tray: Rc<Tray>, drives: Rc<Drives>) -> Rc<Self> {
         let window = ui::bar(app, "wind-island");
         let shell = gtk::Box::builder().build();
@@ -284,6 +293,13 @@ impl Island {
             pill.append(&b);
             b
         };
+        let keys = part(ui::bar_icon("keyboard", 22).upcast_ref(), tr("Teclado na tela"));
+        keys.set_visible(false);
+        let a = app.clone();
+        keys.connect_clicked(move |b| {
+            b.set_active(false);
+            a.activate_action("teclado", None);
+        });
         let arrow = part(ui::bar_icon("up", 22).upcast_ref(), tr("Aplicativos em segundo plano"));
         arrow.set_visible(false);
         let bell_icon = ui::bar_icon("bell", 22);
@@ -409,6 +425,7 @@ impl Island {
         let me = Rc::new(Island {
             popup,
             button,
+            keys,
             notices,
             net_icon,
             sound_icon,
@@ -1081,10 +1098,11 @@ impl Island {
         let mut yes = tr("Confirmar");
         let mut value: Rc<dyn Fn() -> Option<String>> = Rc::new(|| Some(String::new()));
         let mut focus: Option<gtk::Widget> = None;
+        let type_there = matches!(q, bt::Question::Type(_));
         match q {
             bt::Question::Same(code) | bt::Question::Type(code) => {
                 ask.append(&gtk::Label::builder().label(&code).css_classes(["pair-code"]).selectable(false).build());
-                if text.starts_with("Digite") {
+                if type_there {
                     yes = "";
                 }
             }

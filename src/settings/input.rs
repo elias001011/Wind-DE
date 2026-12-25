@@ -28,7 +28,7 @@ const LAYOUTS: [(&str, &str); 14] = [
     ("de", "Alemão"),
 ];
 
-const SHORTCUTS: [(&str, &str); 23] = [
+const SHORTCUTS: [(&str, &str); 28] = [
     ("Super", "Menu iniciar"),
     ("Super + 1 a 9", "Aplicativo daquele lugar da dock"),
     ("Super + T", "Dock pelo teclado"),
@@ -46,6 +46,11 @@ const SHORTCUTS: [(&str, &str); 23] = [
     ("Super + D", "Mostrar a área de trabalho"),
     ("Super + V", "Histórico do copiar e colar"),
     ("Super + F", "Tela cheia"),
+    ("Super + (+), (-) e 0", "Lupa"),
+    ("Super + M", "Mouse pelo teclado"),
+    ("Super + Alt + S", "Leitor de tela"),
+    ("Super + Shift + S", "Capturar uma área"),
+    ("Ctrl + Shift + Esc", "Monitor do sistema"),
     ("Super + Q ou Alt + F4", "Fechar a janela"),
     ("Print", "Capturar a tela"),
     ("Shift + Print", "Capturar uma área"),

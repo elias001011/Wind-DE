@@ -84,6 +84,8 @@ As regras da senha ficam em `/etc/pam.d/wind-bloqueio`. Sem esse arquivo a Wind 
 | Super + Q ou Alt + F4 | Fechar a janela |
 | Alt + Tab | Trocar de janela |
 | Super + (+), (-) e 0 | Lupa, com a chave em Acessibilidade |
+| Super + M | Mover o ponteiro pelo teclado, com a chave em Acessibilidade |
+| Super + Alt + S | Ligar e desligar o leitor de tela |
 | Print | Capturar a tela inteira |
 | Shift + Print ou Super + Shift + S | Capturar uma área |
 
@@ -233,6 +235,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/areas.rs`, `src/shots.rs`, `src/desk.rs` | Áreas de trabalho, miniaturas e ícones na área de trabalho |
 | `src/clips.rs`, `src/media.rs`, `src/drives.rs` | Super + V, música e pendrives |
 | `src/weather.rs`, `src/weather_view.rs`, `src/keyring.rs` | Clima e a chave no chaveiro |
+| `src/support.rs`, `src/helper.rs`, `src/pointer.rs` | Teclado na tela, leitor de tela, luz noturna e mouse pelo teclado |
 | `src/accounts.rs`, `src/store.rs`, `src/system.rs` | Contas e Nextcloud, a loja do GNOME e o que é baixado sob demanda |
 | `src/programs.rs`, `src/space.rs` | Aplicativos instalados e espaço em disco |
 | `src/i18n.rs`, `idiomas/` | Tradução |

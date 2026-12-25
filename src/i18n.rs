@@ -128,7 +128,7 @@ mod tests {
                 }
                 let code = std::fs::read_to_string(&f).unwrap();
                 let code = code.split("#[cfg(test)]\nmod tests").next().unwrap();
-                for start in ["tr(\"", "tf!(\""] {
+                for start in ["tr(\"", "tf!(\"", "title: \""] {
                     for (at, _) in code.match_indices(start) {
                         // "str(" e parecidos não são a nossa.
                         if code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {

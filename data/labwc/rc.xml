@@ -24,6 +24,8 @@
     <keybind key="Super_R" onRelease="yes"><action name="Execute" command="wind-shell super" /></keybind>
     <keybind key="W-a"><action name="Execute" command="wind-shell painel" /></keybind>
     <keybind key="W-v"><action name="Execute" command="wind-shell copiar" /></keybind>
+    <keybind key="W-m"><action name="Execute" command="wind-shell mouse" /></keybind>
+    <keybind key="W-A-s"><action name="Execute" command="wind-shell leitor" /></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="wind-shell monitor" /></keybind>
     <keybind key="W-n"><action name="Execute" command="wind-shell notificacoes" /></keybind>
     <!-- Vale também com a tela bloqueada: se a tela de bloqueio sumir por algum defeito, este atalho a traz de volta. -->

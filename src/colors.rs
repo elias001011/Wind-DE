@@ -92,6 +92,21 @@ impl Accent {
     }
 }
 
+/// Uma das cores do tema, como "#1b1b1e".
+pub fn value(theme: Theme, name: &str) -> &'static str {
+    let text = theme.palette();
+    text.split_once(&format!("{name}: ")).and_then(|(_, t)| t.split_once(';')).map_or("#000000", |(v, _)| v)
+}
+
+/// Reforço do modo de alto contraste, por cima das cores do tema.
+pub fn stronger(theme: Theme) -> &'static str {
+    if theme.is_dark() {
+        ":root { --w-dim: #e8e8ee; --w-edge: rgba(255, 255, 255, 0.8); --w-line: rgba(255, 255, 255, 0.5); --w-track: #74757e; --w-up: #2c2c31; --w-hover: #45454c; --w-shadow: transparent; }\n"
+    } else {
+        ":root { --w-dim: #2a2b30; --w-edge: rgba(0, 0, 0, 0.8); --w-line: rgba(0, 0, 0, 0.5); --w-track: #7d7e88; --w-up: #d3d3da; --w-hover: #bcbcc6; --w-shadow: transparent; }\n"
+    }
+}
+
 /// Luminância e contraste como definidos pela WCAG.
 fn luminance(c: Rgb) -> f64 {
     let f = |v: u8| {

@@ -32,6 +32,8 @@ fn values(look: &Look) -> Values {
     let mut out = HashMap::from([
         ((SPACE, "color-scheme"), (if dark { 1u32 } else { 2 }).to_variant()),
         ((SPACE, "accent-color"), (r, g, b).to_variant()),
+        ((SPACE, "contrast"), u32::from(look.contrast).to_variant()),
+        ((SPACE, "reduced-motion"), u32::from(look.still).to_variant()),
     ]);
     // Sem escolha da pessoa, vale o que o sistema dela já tem.
     let system = gio::SettingsSchemaSource::default().and_then(|s| s.lookup(LETTERS, true)).map(|_| gio::Settings::new(LETTERS));

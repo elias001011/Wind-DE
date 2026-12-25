@@ -37,6 +37,10 @@ use wayland_protocols_wlr::output_power_management::v1::client::{
     zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1,
     zwlr_output_power_v1::{self as output_power, ZwlrOutputPowerV1},
 };
+use wayland_protocols_wlr::virtual_pointer::v1::client::{
+    zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1 as VirtualPointers,
+    zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as VirtualPointer,
+};
 
 #[derive(Clone)]
 pub struct Window {
@@ -108,6 +112,15 @@ pub enum Command {
     Lid {
         dark: bool,
     },
+    /// Ponteiro movido pelo teclado.
+    Pointer(Point),
+}
+
+pub enum Point {
+    Move(f64, f64),
+    Button(u32, bool),
+    Scroll(f64),
+    Leave,
 }
 
 pub type Commands = Inbox<Command>;
@@ -187,6 +200,8 @@ struct State {
     /// Tempo e contagem em andamento de cada espera: apagar a tela e suspender.
     waits: [(u32, Option<ExtIdleNotificationV1>); 2],
     lid_dark: bool,
+    /// Fábrica do ponteiro virtual e o ponteiro, que só existe no modo de mouse pelo teclado.
+    mouse: (Option<VirtualPointers>, Option<VirtualPointer>),
     /// Pedidos de aplicativos para manter a tela acesa.
     awake: Arc<AtomicU32>,
     dark: Vec<ZwlrOutputPowerV1>,
@@ -245,6 +260,7 @@ fn run(
         idle: globals.bind(&qh, 1..=1, ()).ok().zip(globals.bind(&qh, 1..=1, ()).ok()),
         waits: Default::default(),
         lid_dark: false,
+        mouse: (globals.bind(&qh, 1..=2, ()).ok(), None),
         awake,
         dark: Vec::new(),
     };
@@ -331,7 +347,34 @@ impl State {
                     p.destroy();
                 }
             }
+            Command::Pointer(point) => self.point(point, qh),
         }
+    }
+
+    fn point(&mut self, point: Point, qh: &QueueHandle<Self>) {
+        if let Point::Leave = point {
+            if let Some(p) = self.mouse.1.take() {
+                p.destroy();
+            }
+            return;
+        }
+        let (Some(maker), Some(seat)) = (&self.mouse.0, &self.seat) else {
+            return eprintln!("wind-shell: este compositor não aceita mover o ponteiro pelo teclado");
+        };
+        let p = self.mouse.1.get_or_insert_with(|| maker.create_virtual_pointer(Some(seat), qh, ()));
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u32);
+        match point {
+            Point::Move(x, y) => p.motion(time, x, y),
+            Point::Button(b, down) => {
+                p.button(time, b, if down { wl_pointer::ButtonState::Pressed } else { wl_pointer::ButtonState::Released })
+            }
+            Point::Scroll(v) => {
+                p.axis_source(wl_pointer::AxisSource::Continuous);
+                p.axis(time, wl_pointer::Axis::VerticalScroll, v);
+            }
+            Point::Leave => {}
+        }
+        p.frame();
     }
 
     /// Começa a contar de novo uma das esperas.
@@ -715,5 +758,7 @@ delegate_noop!(State: wl_shm_pool::WlShmPool);
 delegate_noop!(State: ZwlrLayerShellV1);
 delegate_noop!(State: WpViewporter);
 delegate_noop!(State: ExtIdleNotifierV1);
+delegate_noop!(State: VirtualPointers);
+delegate_noop!(State: VirtualPointer);
 delegate_noop!(State: ZwlrOutputPowerManagerV1);
 delegate_noop!(State: WpViewport);

@@ -2026,3 +2026,48 @@ msgstr "Created by you"
 
 msgid "Limpeza"
 msgstr "Clean up"
+
+msgid "Textos e linhas mais fortes, também nos aplicativos."
+msgstr "Stronger text and lines, in the apps too."
+
+msgid "Alto contraste"
+msgstr "High contrast"
+
+msgid "Reduzir animações"
+msgstr "Reduce animations"
+
+msgid "Ouvir"
+msgstr "Hearing"
+
+msgid "Leitor de tela"
+msgstr "Screen reader"
+
+msgid "Lê em voz alta o que está em foco. Super + Alt + S liga e desliga."
+msgstr "Reads aloud what has the focus. Super + Alt + S turns it on and off."
+
+msgid "Digitar e apontar"
+msgstr "Typing and pointing"
+
+msgid "Teclado na tela"
+msgstr "On-screen keyboard"
+
+msgid "O botão ao lado do sino mostra e esconde. Na tela de bloqueio ele ainda não aparece."
+msgstr "The button next to the bell shows and hides it. It doesn't show on the lock screen yet."
+
+msgid "Super + M liga o modo em que as setas movem o ponteiro e o espaço clica."
+msgstr "Super + M starts a mode where the arrows move the pointer and Space clicks."
+
+msgid "Mouse pelo teclado"
+msgstr "Mouse from the keyboard"
+
+msgid "Setas movem. Espaço clica, D é o botão direito, Page Up e Page Down rolam. Shift vai devagar. Esc sai."
+msgstr "Arrows move. Space clicks, D is the right button, Page Up and Page Down scroll. Shift goes slowly. Esc leaves."
+
+msgid "O maior"
+msgstr "Largest"
+
+msgid "Super + (+), (-) e 0"
+msgstr "Super + (+), (-) and 0"
+
+msgid "CD ou DVD"
+msgstr "CD or DVD"

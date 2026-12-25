@@ -230,6 +230,9 @@ pub fn recolor(look: &crate::config::Look) {
             let shapes = scale_css(&bar_css(include_str!("../data/style.css")));
             // Vale para as janelas prontas do GTK, como a de escolher um arquivo.
             if let Some(s) = gtk::Settings::default() {
+                if look.still {
+                    s.set_gtk_enable_animations(false);
+                }
                 // Do GTK 4.20 em diante a propriedade é outra, e a antiga só gera aviso.
                 let nick = if look.theme.is_dark() { "dark" } else { "light" };
                 let new = s
@@ -242,8 +245,9 @@ pub fn recolor(look: &crate::config::Look) {
                 }
             }
             css.load_from_string(&format!(
-                "{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; --w-font: \"{}\"; }}\n{shapes}{}",
+                "{}{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; --w-font: \"{}\"; }}\n{shapes}{}",
                 colors::css(look.theme, look.accent),
+                if look.contrast { colors::stronger(look.theme) } else { "" },
                 1.0 - self::look().clear as f64 / 100.0,
                 colors::hex(look.accent.rgb(true)),
                 if look.font.is_empty() { crate::config::FONT } else { &look.font },

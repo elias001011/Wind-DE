@@ -33,6 +33,12 @@ pub struct Data {
     pub clips: bool,
     /// Atalhos da lupa do compositor.
     pub magnifier: bool,
+    /// Teclado na tela.
+    pub touch_keys: bool,
+    /// Leitor de tela.
+    pub reader: bool,
+    /// Mover o mouse pelo teclado.
+    pub mouse_keys: bool,
 }
 
 /// Luz noturna.
@@ -320,6 +326,10 @@ pub struct Look {
     pub font: String,
     /// Tamanho só do texto, em porcentagem.
     pub text: i32,
+    /// Linhas e textos mais fortes.
+    pub contrast: bool,
+    /// Sem animações.
+    pub still: bool,
     pub wallpaper: PathBuf,
 }
 
@@ -355,6 +365,8 @@ pub fn look(kf: Option<&glib::KeyFile>) -> Look {
         // O nome vai para o estilo e para o compositor: sinais que fechariam o texto antes da hora ficam de fora.
         font: text("aparencia", "fonte").filter(|f| !f.contains(['"', '\\', '<', '>', '&', '\n', '\''])).unwrap_or_default(),
         text: pick(&TEXT, text("aparencia", "texto")),
+        contrast: kf.boolean("acessibilidade", "contraste").unwrap_or(false),
+        still: kf.boolean("acessibilidade", "sem_animacoes").unwrap_or(false),
         wallpaper: text("fundo", "imagem").map(PathBuf::from).unwrap_or_else(default_wallpaper),
     }
 }
@@ -448,6 +460,9 @@ fn parse() -> Data {
         main_monitor: text("monitores", "principal").unwrap_or_default(),
         clips: flag("copiar", "historico", false),
         magnifier: flag("acessibilidade", "lupa", false),
+        touch_keys: flag("acessibilidade", "teclado_na_tela", false),
+        reader: flag("acessibilidade", "leitor", false),
+        mouse_keys: flag("acessibilidade", "mouse_pelo_teclado", false),
     }
 }
 

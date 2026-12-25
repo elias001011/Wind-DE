@@ -24,6 +24,7 @@ mod dock;
 mod drives;
 mod energy;
 mod files;
+mod helper;
 mod icon;
 mod images;
 mod island;
@@ -37,6 +38,7 @@ mod night;
 mod notices;
 mod outputs;
 mod pam;
+mod pointer;
 mod polkit;
 mod portal;
 mod power;
@@ -47,6 +49,7 @@ mod settings;
 mod shots;
 mod space;
 mod store;
+mod support;
 mod system;
 mod tray;
 mod ui;
@@ -63,11 +66,14 @@ use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 27] = [
+const COMMANDS: [&str; 30] = [
     "menu",
     "areas",
     "copiar",
     "monitor",
+    "teclado",
+    "mouse",
+    "leitor",
     "super",
     "painel",
     "notificacoes",
@@ -216,6 +222,18 @@ pub fn settings_page(page: &str) {
     }
 }
 
+/// Super + Alt + S liga e desliga o leitor de tela. Se ele ainda não foi baixado, abre a página onde isso é feito.
+fn toggle_reader() {
+    if !system::has(support::READER) {
+        return settings_page("acessibilidade");
+    }
+    let on = config::text("acessibilidade", "leitor").as_deref() == Some("true");
+    config::save("acessibilidade", "leitor", if on { "false" } else { "true" });
+    if let Some(app) = gio::Application::default() {
+        app.activate_action("recarregar", None);
+    }
+}
+
 /// Usa o tema de ícones escolhido pela pessoa e acompanha se ele mudar.
 fn follow_icon_theme(config: &config::Config) -> Option<gio::Settings> {
     const SCHEMA: &str = "org.gnome.desktop.interface";
@@ -232,7 +250,7 @@ fn apply_icon_theme(s: &gio::Settings, config: &config::Config) {
     // Sem escolha da pessoa, vale o da cor de destaque. O padrão do dconf é o de quando a sessão começou.
     let own = s.user_value("icon-theme").and_then(|v| v.str().map(str::to_string));
     g.set_gtk_icon_theme_name(Some(&own.unwrap_or_else(|| config.get().look.accent.icons())));
-    g.set_gtk_enable_animations(s.boolean("enable-animations"));
+    g.set_gtk_enable_animations(s.boolean("enable-animations") && !config.get().look.still);
 }
 
 /// `loginctl lock-session` e programas que pedem o bloqueio pelo sistema.
@@ -388,9 +406,10 @@ fn start(app: &gtk::Application) {
     desk.apply();
     let clips = clips::Clips::new(app, config.clone());
     let copies = clips.clone();
-    let light = Rc::new(night::Light::default());
-    light.apply(&config);
-    let (d, night) = (desk.clone(), light);
+    let support = Rc::new(support::Support::new(config.clone()));
+    let pointer = pointer::Pointer::new(app, screen.clone());
+    island.show_keys(support.keyboard());
+    let (d, help, isle, point) = (desk.clone(), support.clone(), island.clone(), pointer.clone());
     let reload = {
         let (config, rules, bars, menu, icons) = (config.clone(), rules.clone(), bars.clone(), menu.clone(), icons.clone());
         move || {
@@ -403,11 +422,12 @@ fn start(app: &gtk::Application) {
             if new_bar != bar {
                 ui::set_look(new_bar);
             }
-            if let Some(s) = icons.as_ref().filter(|_| look.accent != before.accent) {
+            if let Some(s) = icons.as_ref().filter(|_| (look.accent, look.still) != (before.accent, before.still)) {
                 apply_icon_theme(s, &config);
             }
             let letters = (&look.font, look.text) != (&before.font, before.text);
-            let colors = letters || (look.theme, look.accent) != (before.theme, before.accent);
+            let colors = letters
+                || (look.theme, look.accent, look.contrast, look.still) != (before.theme, before.accent, before.contrast, before.still);
             if colors || (new_bar.size, new_bar.clear) != (bar.size, bar.clear) {
                 ui::recolor(&look);
             }
@@ -434,7 +454,11 @@ fn start(app: &gtk::Application) {
             schedule.reload();
             session::update(&config);
             d.apply();
-            night.apply(&config);
+            help.apply();
+            isle.show_keys(help.keyboard());
+            if !config.get().mouse_keys {
+                point.close();
+            }
             copies.apply();
         }
     };
@@ -449,7 +473,7 @@ fn start(app: &gtk::Application) {
         let i = i.clone();
         move || i.step_light(step)
     };
-    let (d, i, c, tell) = (dock.clone(), island.clone(), config.clone(), notices.clone());
+    let (d, i, c, c2, tell) = (dock.clone(), island.clone(), config.clone(), config.clone(), notices.clone());
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("areas", Box::new(move || toggle_areas())),
@@ -461,6 +485,16 @@ fn start(app: &gtk::Application) {
                 open(what);
             }),
         ),
+        ("teclado", Box::new(move || support.toggle_keyboard())),
+        (
+            "mouse",
+            Box::new(move || {
+                if c2.get().mouse_keys {
+                    pointer.toggle();
+                }
+            }),
+        ),
+        ("leitor", Box::new(toggle_reader)),
         ("painel", Box::new(move || toggle_panel())),
         ("notificacoes", Box::new(move || notices.popup.toggle())),
         (
