@@ -1,0 +1,39 @@
+#!/bin/sh
+# Instala as atualizações do apt. Roda como administrador, chamado pelo polkit depois da senha.
+# Não aceita argumentos e não depende de quem chamou: se a janela fechar, termina o que começou.
+[ "$(id -u)" = 0 ] || { echo "Este programa é chamado pelas configurações da Wind." >&2; exit 1; }
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
+export APT_LISTCHANGES_FRONTEND=none NEEDRESTART_MODE=l
+unset APT_CONFIG
+umask 022
+trap '' HUP PIPE
+mkdir -p /run/wind
+exec </dev/null >/var/log/wind-atualizacao.log 2>&1 3>/run/wind/atualizacao
+
+# Se outro programa estiver instalando algo, espera até dois minutos e tenta de novo.
+tentar() {
+    vezes=0
+    while :; do
+        "$@" >/run/wind/saida 2>&1
+        r=$?
+        cat /run/wind/saida
+        [ $r = 0 ] && return 0
+        grep -qi "lock" /run/wind/saida && [ $vezes -lt 60 ] || return $r
+        vezes=$((vezes + 1))
+        echo "etapa:esperar" >&3
+        sleep 2
+        echo "etapa:listas" >&3
+    done
+}
+
+apt() {
+    apt-get -q -y -o APT::Status-Fd=3 -o DPkg::Lock::Timeout=120 "$@"
+}
+
+echo "etapa:listas" >&3
+tentar dpkg --configure -a || exit 1
+# Uma fonte fora do ar não impede as outras.
+tentar apt update
+echo "etapa:instalar" >&3
+# "upgrade" nunca remove pacotes. Arquivos de configuração que a pessoa mudou ficam como estão.
+apt -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade

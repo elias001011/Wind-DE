@@ -1,0 +1,772 @@
+//! Atualizações de apt e Flatpak numa lista só. Snap fica de fora.
+//!
+//! Procurar não pede senha: o apt usa listas próprias, guardadas no cache da pessoa. Nada roda sozinho com a
+//! chave desligada. Instalar só acontece quando a pessoa manda, num processo à parte que termina mesmo se a
+//! janela for fechada no meio.
+
+use crate::config::Config;
+use crate::notices::Notices;
+use crate::{dock, lock};
+use gtk::gio::prelude::*;
+use gtk::{gio, glib};
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap};
+use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::rc::Rc;
+use std::time::Duration;
+
+/// Processos à parte: procurar e instalar.
+pub const CHECK: &str = "--procurar-atualizacoes";
+pub const INSTALL: &str = "--instalar-atualizacoes";
+const HELPER: &str = "/usr/lib/wind/wind-atualizar";
+/// Escrito pelo ajudante, que roda como administrador.
+const HELPER_PROGRESS: &str = "/run/wind/atualizacao";
+const HELPER_LOG: &str = "/var/log/wind-atualizacao.log";
+
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Item {
+    pub name: String,
+    /// Versões: "26.3.1 → 26.3.2".
+    pub detail: String,
+    pub bytes: u64,
+    pub icon: String,
+    /// Peça do sistema sem nome conhecido; vai para o "Mais N do sistema".
+    pub part: bool,
+    pub restart: bool,
+    pub flatpak: bool,
+}
+
+/// O que a última verificação encontrou.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Known {
+    /// Quando foi, em segundos desde 1970.
+    pub at: Option<i64>,
+    pub items: Vec<Item>,
+    /// Esperam porque o apt teria que remover outros pacotes.
+    pub held: u32,
+    pub warning: String,
+    /// Algum programa foi instalado ou removido depois da verificação.
+    pub stale: bool,
+}
+
+impl Known {
+    pub fn count(&self) -> usize {
+        if self.stale { 0 } else { self.items.len() }
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.items.iter().map(|i| i.bytes).sum()
+    }
+}
+
+fn cache() -> PathBuf {
+    glib::user_cache_dir().join("wind")
+}
+
+fn dpkg_time() -> i64 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata("/var/lib/dpkg/status").map_or(0, |m| m.mtime())
+}
+
+/// Lê o que já se sabe, sem procurar nada.
+pub fn known() -> Known {
+    let kf = glib::KeyFile::new();
+    if kf.load_from_file(cache().join("atualizacoes"), glib::KeyFileFlags::NONE).is_err() {
+        return Known::default();
+    }
+    let text = |g: &str, k: &str| kf.string(g, k).map(|s| s.to_string()).unwrap_or_default();
+    let flag = |g: &str, k: &str| kf.boolean(g, k).unwrap_or(false);
+    let items = kf
+        .groups()
+        .iter()
+        .filter(|g| g.as_str() != "geral")
+        .map(|g| Item {
+            name: text(g, "nome"),
+            detail: text(g, "detalhe"),
+            bytes: kf.uint64(g, "bytes").unwrap_or(0),
+            icon: text(g, "icone"),
+            part: flag(g, "peca"),
+            restart: flag(g, "reiniciar"),
+            flatpak: flag(g, "flatpak"),
+        })
+        .collect();
+    Known {
+        at: kf.int64("geral", "quando").ok(),
+        items,
+        held: kf.integer("geral", "esperam").unwrap_or(0).max(0) as u32,
+        warning: text("geral", "aviso"),
+        stale: kf.int64("geral", "dpkg").is_ok_and(|t| t != dpkg_time()),
+    }
+}
+
+fn store(k: &Known) {
+    let kf = glib::KeyFile::new();
+    kf.set_int64("geral", "quando", k.at.unwrap_or(0));
+    kf.set_int64("geral", "dpkg", dpkg_time());
+    kf.set_integer("geral", "esperam", k.held as i32);
+    kf.set_string("geral", "aviso", &k.warning);
+    for (n, i) in k.items.iter().enumerate() {
+        let g = format!("{n:04}");
+        kf.set_string(&g, "nome", &i.name);
+        kf.set_string(&g, "detalhe", &i.detail);
+        kf.set_uint64(&g, "bytes", i.bytes);
+        kf.set_string(&g, "icone", &i.icon);
+        kf.set_boolean(&g, "peca", i.part);
+        kf.set_boolean(&g, "reiniciar", i.restart);
+        kf.set_boolean(&g, "flatpak", i.flatpak);
+    }
+    let _ = std::fs::create_dir_all(cache());
+    if let Err(e) = kf.save_to_file(cache().join("atualizacoes")) {
+        eprintln!("wind-shell: atualizações: {e}");
+    }
+}
+
+fn now() -> i64 {
+    glib::DateTime::now_utc().map_or(0, |d| d.to_unix())
+}
+
+fn installed(program: &str) -> bool {
+    glib::find_program_in_path(program).is_some()
+}
+
+fn output(c: &mut Command) -> Option<Output> {
+    c.env("LC_ALL", "C.UTF-8").env_remove("GSK_RENDERER").stdin(Stdio::null()).output().ok()
+}
+
+// Procurar.
+
+/// Procura nos dois lados e guarda o resultado. Demora: chame fora da interface.
+pub fn check() -> Result<Known, String> {
+    let mut k = Known::default();
+    let mut problems = Vec::new();
+    // As duas buscas só esperam a rede, então vão juntas.
+    let (apt, flatpak) = std::thread::scope(|s| {
+        let a = s.spawn(|| installed("apt-get").then(check_apt));
+        let f = s.spawn(|| installed("flatpak").then(check_flatpak));
+        (a.join().ok().flatten(), f.join().ok().flatten())
+    });
+    let mut worked = apt.is_none() && flatpak.is_none();
+    match apt {
+        Some(Ok((items, held, warning))) => {
+            worked = true;
+            k.items.extend(items);
+            k.held = held;
+            problems.extend(warning);
+        }
+        Some(Err(e)) => problems.push(e),
+        None => {}
+    }
+    match flatpak {
+        Some(Ok(items)) => {
+            worked = true;
+            k.items.extend(items);
+        }
+        Some(Err(e)) => problems.push(e),
+        None => {}
+    }
+    k.warning = problems.join("\n");
+    if !worked {
+        return Err(k.warning);
+    }
+    k.items.sort_by_key(|i| (i.part, !i.restart, crate::apps::fold(&i.name)));
+    k.at = Some(now());
+    store(&k);
+    Ok(k)
+}
+
+/// Prepara uma configuração do apt que lê as fontes do sistema, mas guarda as listas no cache da pessoa.
+fn private_apt() -> std::io::Result<PathBuf> {
+    let root = cache().join("apt");
+    let parts = root.join("conf.d");
+    let _ = std::fs::remove_dir_all(&parts);
+    for d in ["conf.d", "lists/partial", "archives/partial"] {
+        std::fs::create_dir_all(root.join(d))?;
+    }
+    // As preferências do sistema (proxy, versão preferida) continuam valendo.
+    for f in std::fs::read_dir("/etc/apt/apt.conf.d").into_iter().flatten().flatten() {
+        let _ = std::os::unix::fs::symlink(f.path(), parts.join(f.file_name()));
+    }
+    let r = root.display();
+    // O que outros pacotes penduram no "apt update" precisa de administrador e não serve aqui.
+    let own = format!(
+        "#clear APT::Update::Pre-Invoke;\n#clear APT::Update::Post-Invoke;\n#clear APT::Update::Post-Invoke-Success;\n\
+         #clear Acquire::IndexTargets::deb::DEP-11;\n#clear Acquire::IndexTargets::deb::DEP-11-icons-small;\n\
+         #clear Acquire::IndexTargets::deb::DEP-11-icons;\n#clear Acquire::IndexTargets::deb::DEP-11-icons-hidpi;\n\
+         #clear Acquire::IndexTargets::deb::DEP-11-icons-large;\n#clear Acquire::IndexTargets::deb::Contents-deb;\n\
+         Acquire::Languages \"none\";\nAcquire::GzipIndexes \"true\";\nDebug::NoLocking \"true\";\n\
+         Dir::State::Lists \"{r}/lists\";\nDir::Cache::Archives \"{r}/archives\";\n\
+         Dir::Cache::pkgcache \"\";\nDir::Cache::srcpkgcache \"\";\n"
+    );
+    std::fs::write(parts.join("zz-wind"), own)?;
+    let main = root.join("apt.conf");
+    std::fs::write(&main, format!("Dir::Etc::Parts \"{}\";\n", parts.display()))?;
+    Ok(main)
+}
+
+type Apt = (Vec<Item>, u32, Option<String>);
+
+fn check_apt() -> Result<Apt, String> {
+    let conf = private_apt().map_err(|e| format!("Não consegui preparar o apt: {e}"))?;
+    let apt = |args: &[&str]| output(Command::new("apt-get").args(args).env("APT_CONFIG", &conf)).ok_or("O apt não abriu.".to_string());
+    let up = apt(&["update", "-q", "--error-on=any"])?;
+    let mut warning = None;
+    if !up.status.success() {
+        let text = String::from_utf8_lossy(&up.stderr).into_owned();
+        let hosts = failed_hosts(&text);
+        let have = std::fs::read_dir(conf.with_file_name("lists"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|f| f.file_name().to_string_lossy().contains("Packages"));
+        if !have || !gio::NetworkMonitor::default().is_network_available() {
+            return Err("Não consegui falar com os servidores. Confira a internet.".into());
+        }
+        warning =
+            Some(if hosts.is_empty() { "Uma das fontes do apt falhou.".into() } else { format!("Sem resposta de {}.", hosts.join(", ")) });
+    }
+    let plan = apt(&["-s", "--with-new-pkgs", "upgrade"])?;
+    if !plan.status.success() {
+        return Err(format!("O apt encontrou um problema: {}", first_error(&String::from_utf8_lossy(&plan.stderr))));
+    }
+    let plan = String::from_utf8_lossy(&plan.stdout).into_owned();
+    let uris = apt(&["--print-uris", "-y", "--with-new-pkgs", "upgrade"])?;
+    let sizes = sizes(&String::from_utf8_lossy(&uris.stdout));
+    let packages: Vec<Package> = plan.lines().filter_map(package).collect();
+    Ok((group(&packages, &sizes, app_name), held(&plan), warning))
+}
+
+fn failed_hosts(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = text
+        .lines()
+        .filter(|l| l.contains("Failed to fetch"))
+        .filter_map(|l| l.split("://").nth(1)?.split('/').next().map(String::from))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+fn first_error(text: &str) -> String {
+    let line = text.lines().find_map(|l| l.strip_prefix("E: ").or(l.strip_prefix("dpkg: error: "))).unwrap_or("sem detalhes");
+    line.chars().take(160).collect()
+}
+
+#[derive(Debug, PartialEq, Clone)]
+struct Package {
+    name: String,
+    old: Option<String>,
+    new: String,
+}
+
+/// "Inst libc6 [2.41-1] (2.41-2 Debian:testing [amd64])".
+fn package(line: &str) -> Option<Package> {
+    let rest = line.strip_prefix("Inst ")?;
+    let (name, rest) = rest.split_once(' ')?;
+    let (old, rest) = match rest.strip_prefix('[') {
+        Some(r) => r.split_once("] ").map(|(o, r)| (Some(o.to_string()), r))?,
+        None => (None, rest),
+    };
+    let new = rest.strip_prefix('(')?.split([' ', ')']).next()?;
+    Some(Package { name: name.into(), old, new: new.into() })
+}
+
+/// "3 upgraded, 0 newly installed, 0 to remove and 2 not upgraded."
+fn held(plan: &str) -> u32 {
+    let line = plan.lines().find(|l| l.ends_with(" not upgraded."));
+    line.and_then(|l| l.trim_end_matches(" not upgraded.").rsplit(' ').next()?.parse().ok()).unwrap_or(0)
+}
+
+/// Tamanho de cada pacote: "'http://…/foo_1.0_amd64.deb' foo_1.0_amd64.deb 12345 SHA256:…".
+fn sizes(text: &str) -> HashMap<String, u64> {
+    let of = |l: &str| {
+        let mut w = l.strip_prefix('\'')?.split_whitespace().skip(1);
+        Some((w.next()?.split('_').next()?.to_string(), w.next()?.parse().ok()?))
+    };
+    text.lines().filter_map(of).collect()
+}
+
+/// Só a versão do programa, sem os números do empacotador: "1:26.3.2-1+b1" vira "26.3.2".
+fn short(version: &str) -> &str {
+    let v = version.split_once(':').map_or(version, |(_, v)| v);
+    let v = v.rsplit_once('-').map_or(v, |(v, _)| v);
+    v.split(['+', '~']).next().filter(|s| !s.is_empty()).unwrap_or(v)
+}
+
+fn versions(old: Option<&str>, new: &str) -> String {
+    match old {
+        None => format!("Novo, {}", short(new)),
+        Some(old) if short(old) == short(new) => format!("{}, correção", short(new)),
+        Some(old) => format!("{} → {}", short(old), short(new)),
+    }
+}
+
+/// Junta os pacotes que são partes da mesma coisa e dá nome aos que a pessoa conhece.
+fn group(all: &[Package], sizes: &HashMap<String, u64>, app: impl Fn(&str) -> Option<String>) -> Vec<Item> {
+    const KERNEL: [&str; 6] = ["linux-image", "linux-headers", "linux-modules", "linux-base", "linux-kbuild", "linux-generic"];
+    const MESA: [&str; 7] = ["mesa-", "libgl1-mesa", "libglx-mesa", "libegl-mesa", "libgbm", "libglapi-mesa", "libxatracker"];
+    let mut groups: BTreeMap<&str, Vec<&Package>> = BTreeMap::new();
+    let mut out = Vec::new();
+    for p in all {
+        let is = |list: &[&str]| list.iter().any(|k| p.name.starts_with(k));
+        if is(&KERNEL) {
+            groups.entry("Kernel do Linux").or_default().push(p);
+        } else if is(&MESA) {
+            groups.entry("Mesa (placa de vídeo)").or_default().push(p);
+        } else {
+            let name = if p.name == "wind" { Some("Wind".into()) } else { app(&p.name) };
+            out.push(Item {
+                part: name.is_none(),
+                icon: if name.is_some() { "app" } else { "package" }.into(),
+                name: name.unwrap_or_else(|| p.name.clone()),
+                detail: versions(p.old.as_deref(), &p.new),
+                bytes: sizes.get(&p.name).copied().unwrap_or(0),
+                ..Default::default()
+            });
+        }
+    }
+    for (name, list) in groups {
+        let kernel = name.starts_with("Kernel");
+        // O kernel novo chega como outro pacote: o antigo não aparece no plano.
+        let main = list.iter().find(|p| p.old.is_some()).unwrap_or(&list[0]);
+        out.push(Item {
+            name: name.into(),
+            detail: versions(main.old.as_deref(), &main.new) + if kernel { ", pede para reiniciar" } else { "" },
+            bytes: list.iter().filter_map(|p| sizes.get(&p.name)).sum(),
+            icon: if kernel { "chip" } else { "package" }.into(),
+            restart: kernel,
+            ..Default::default()
+        });
+    }
+    out
+}
+
+/// Nome do aplicativo que o pacote instala, como aparece no menu.
+fn app_name(package: &str) -> Option<String> {
+    let base = Path::new("/var/lib/dpkg/info");
+    let list = ["", ":amd64"].iter().find_map(|a| std::fs::read_to_string(base.join(format!("{package}{a}.list"))).ok())?;
+    let files = list.lines().filter(|l| l.starts_with("/usr/share/applications/") && l.ends_with(".desktop"));
+    files
+        .filter_map(|f| {
+            let kf = glib::KeyFile::new();
+            kf.load_from_file(f, glib::KeyFileFlags::KEEP_TRANSLATIONS).ok()?;
+            if kf.boolean("Desktop Entry", "NoDisplay").unwrap_or(false) {
+                return None;
+            }
+            kf.locale_string("Desktop Entry", "Name", None).ok().map(|s| s.to_string())
+        })
+        .next()
+}
+
+fn check_flatpak() -> Result<Vec<Item>, String> {
+    let run = |args: &[&str]| output(Command::new("flatpak").args(args)).ok_or("O Flatpak não abriu.".to_string());
+    let text = |o: &Output| String::from_utf8_lossy(&o.stdout).into_owned();
+    if text(&run(&["remotes", "--columns=name"])?).trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let new = run(&["remote-ls", "--updates", "--columns=ref,name,version,download-size"])?;
+    if !new.status.success() {
+        return Err("O Flatpak não conseguiu falar com o servidor.".into());
+    }
+    let old = text(&run(&["list", "--columns=ref,version"])?);
+    Ok(flatpaks(&text(&new), &old))
+}
+
+fn flatpaks(new: &str, old: &str) -> Vec<Item> {
+    // As colunas vêm separadas por tabulação. Aplicativos aparecem como "app/…" ou só pelo nome.
+    let have: HashMap<&str, &str> = old.lines().filter_map(|l| l.split_once('\t')).map(|(r, v)| (bare(r), v.trim())).collect();
+    new.lines()
+        .filter_map(|l| {
+            let mut c = l.split('\t').map(str::trim);
+            let (r, name, version) = (c.next()?, c.next()?, c.next().unwrap_or_default());
+            let bytes = c.next().map_or(0, human);
+            let id = bare(r).split('/').next()?;
+            // Bibliotecas e traduções que os aplicativos usam.
+            let part = r.starts_with("runtime/")
+                || [".Platform", ".Sdk", ".Locale", ".GL.", ".Extension", ".codecs", ".openh264"].iter().any(|k| id.contains(k));
+            let old = have.get(bare(r)).copied().unwrap_or_default();
+            let detail = match (old, version) {
+                (_, "") | ("", _) => "Flatpak".into(),
+                (o, n) if o == n => format!("{n}, correção"),
+                (o, n) => format!("{o} → {n}"),
+            };
+            let name = if name.is_empty() { id } else { name };
+            Some(Item {
+                name: name.into(),
+                detail,
+                bytes,
+                icon: if part { "package" } else { "app" }.into(),
+                part,
+                flatpak: true,
+                ..Default::default()
+            })
+        })
+        .collect()
+}
+
+fn bare(r: &str) -> &str {
+    r.strip_prefix("app/").or(r.strip_prefix("runtime/")).unwrap_or(r)
+}
+
+/// "102.4 MB" em bytes.
+fn human(s: &str) -> u64 {
+    let s = s.replace('\u{a0}', " ");
+    let mut w = s.split_whitespace();
+    let n: f64 = w.next().and_then(|n| n.replace(',', ".").parse().ok()).unwrap_or(0.0);
+    let k = match w.next().and_then(|u| u.chars().next()) {
+        Some('k' | 'K') => 1e3,
+        Some('M') => 1e6,
+        Some('G') => 1e9,
+        _ => 1.0,
+    };
+    (n * k) as u64
+}
+
+/// "412 MB", "1,3 GB".
+pub fn size(bytes: u64) -> String {
+    let b = bytes as f64;
+    match bytes {
+        0 => String::new(),
+        ..1_000_000 => format!("{:.0} kB", (b / 1e3).max(1.0)),
+        ..1_000_000_000 => format!("{:.0} MB", b / 1e6),
+        _ => format!("{:.1} GB", b / 1e9).replace('.', ","),
+    }
+}
+
+// Instalar.
+
+/// Como vai a instalação, para a janela mostrar.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Progress {
+    pub percent: f64,
+    pub text: String,
+    /// `Some("")` terminou bem; outro texto é o que deu errado.
+    pub end: Option<String>,
+}
+
+fn run_dir() -> PathBuf {
+    glib::user_runtime_dir()
+}
+
+fn progress_file() -> PathBuf {
+    run_dir().join("wind-atualizacao")
+}
+
+fn say(p: &Progress) {
+    let end = p.end.as_deref().map(|e| format!("fim={}\n", e.replace('\n', " "))).unwrap_or_default();
+    let new = run_dir().join("wind-atualizacao.novo");
+    if std::fs::write(&new, format!("{:.0}\n{}\n{end}", p.percent, p.text.replace('\n', " "))).is_ok() {
+        let _ = std::fs::rename(new, progress_file());
+    }
+}
+
+/// Uma instalação por vez. O arquivo fica trancado enquanto ela durar.
+fn only_one() -> Option<std::fs::File> {
+    let f = std::fs::File::options().create(true).append(true).open(run_dir().join("wind-atualizacao.trava")).ok()?;
+    (unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0).then_some(f)
+}
+
+pub fn installing() -> bool {
+    only_one().is_none()
+}
+
+pub fn progress() -> Option<Progress> {
+    let text = std::fs::read_to_string(progress_file()).ok()?;
+    let mut l = text.lines();
+    let (percent, text) = (l.next()?.parse().ok()?, l.next()?.to_string());
+    Some(Progress { percent, text, end: l.next().and_then(|e| e.strip_prefix("fim=")).map(String::from) })
+}
+
+/// Começa a instalação num processo solto da janela.
+pub fn install() -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    let _ = std::fs::remove_file(progress_file());
+    let mut c = Command::new(lock::own_program());
+    c.arg(INSTALL).stdin(Stdio::null());
+    unsafe {
+        c.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        })
+    };
+    c.spawn().map(|_| ())
+}
+
+/// O processo que instala. Só ele escreve o andamento.
+pub fn install_now() -> glib::ExitCode {
+    let Some(_one) = only_one() else { return glib::ExitCode::SUCCESS };
+    let k = known();
+    let (apt, flatpak) = (k.items.iter().any(|i| !i.flatpak), k.items.iter().any(|i| i.flatpak));
+    // O apt fica com a maior parte da barra quando os dois têm o que fazer.
+    let share = if apt && flatpak { 80.0 } else { 100.0 };
+    let mut trouble = Vec::new();
+    if apt {
+        say(&Progress { text: "Esperando a senha de administrador".into(), ..Default::default() });
+        match install_apt(share) {
+            Ok(()) => {}
+            Err(e) if e.is_empty() => {
+                // A pessoa cancelou a senha: não faz mais nada.
+                say(&Progress { end: Some("Nada foi instalado.".into()), ..Default::default() });
+                return glib::ExitCode::SUCCESS;
+            }
+            Err(e) => trouble.push(e),
+        }
+    }
+    if flatpak {
+        say(&Progress { percent: if apt { share } else { 5.0 }, text: "Atualizando os Flatpaks".into(), end: None });
+        // O próprio Flatpak pede autorização se o sistema exigir.
+        match output(Command::new("flatpak").args(["update", "-y", "--noninteractive"])) {
+            Some(o) if o.status.success() => {}
+            _ => trouble.push("O Flatpak não conseguiu atualizar tudo.".into()),
+        }
+    }
+    let rest =
+        Known { at: Some(now()), held: k.held, items: if trouble.is_empty() { Vec::new() } else { k.items.clone() }, ..Default::default() };
+    store(&rest);
+    say(&Progress { percent: 100.0, text: "Pronto".into(), end: Some(trouble.join(" ")) });
+    let body = if !trouble.is_empty() {
+        "Nem tudo foi instalado. Veja em Configurações."
+    } else if k.items.iter().any(|i| i.restart) {
+        "Reinicie quando puder para usar o kernel novo."
+    } else {
+        "Tudo em dia."
+    };
+    notify("Atualizações instaladas", body);
+    if trouble.is_empty() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE }
+}
+
+/// Erro vazio quer dizer que a pessoa cancelou.
+fn install_apt(share: f64) -> Result<(), String> {
+    let begin = std::time::SystemTime::now();
+    let mut child = Command::new("pkexec")
+        .arg(HELPER)
+        .stdin(Stdio::null())
+        .spawn()
+        .map_err(|_| "Falta o programa pkexec para pedir a senha.".to_string())?;
+    let status = loop {
+        if let Ok(Some(s)) = child.try_wait() {
+            break s;
+        }
+        let fresh = std::fs::metadata(HELPER_PROGRESS).and_then(|m| m.modified()).is_ok_and(|t| t >= begin);
+        if fresh && let Some((percent, text)) = apt_status(&std::fs::read_to_string(HELPER_PROGRESS).unwrap_or_default()) {
+            say(&Progress { percent: percent * share / 100.0, text, end: None });
+        }
+        std::thread::sleep(Duration::from_millis(400));
+    };
+    match status.code() {
+        Some(0) => Ok(()),
+        // 126 é cancelado e 127 é sem autorização (senha errada até o fim, por exemplo).
+        Some(126) => Err(String::new()),
+        Some(127) => Err("A senha de administrador não foi confirmada.".into()),
+        _ => {
+            let log = std::fs::read_to_string(HELPER_LOG).unwrap_or_default();
+            Err(match first_error(&log) {
+                e if e.to_lowercase().contains("lock") => {
+                    "Outro programa está instalando pacotes. Tente de novo quando ele terminar.".into()
+                }
+                e => format!("O apt parou: {e}."),
+            })
+        }
+    }
+}
+
+/// Última linha do andamento do apt: "pmstatus:pacote:45.5:Unpacking pacote". Baixar é a primeira metade.
+fn apt_status(text: &str) -> Option<(f64, String)> {
+    let line = text.lines().rev().find(|l| l.starts_with("dlstatus:") || l.starts_with("pmstatus:") || l.starts_with("etapa:"))?;
+    let mut p = line.splitn(4, ':');
+    let (kind, what, percent) = (p.next()?, p.next()?, p.next().and_then(|n| n.parse::<f64>().ok()).unwrap_or(0.0));
+    // A linha "etapa" separa ler as listas (5% da barra), baixar e instalar.
+    let installing = text.lines().any(|l| l == "etapa:instalar");
+    Some(match kind {
+        "etapa" if what == "esperar" => (0.0, "Esperando outro programa terminar de instalar".into()),
+        "pmstatus" => (55.0 + percent * 0.45, format!("Instalando {}", what.split(':').next().unwrap_or(what))),
+        "dlstatus" if installing => (5.0 + percent * 0.5, "Baixando".into()),
+        _ if installing => (5.0, "Baixando".into()),
+        _ => (percent * 0.05, "Conferindo as versões".into()),
+    })
+}
+
+fn notify(title: &str, body: &str) {
+    let hints: HashMap<String, glib::Variant> =
+        HashMap::from([("desktop-entry".into(), "io.github.elias001011.Wind.Configuracoes".to_variant())]);
+    let args = ("Wind", 0u32, "wind-configuracoes", title, body, Vec::<String>::new(), hints, -1i32).to_variant();
+    if let Ok(c) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
+        let _ = c.call_sync(
+            Some("org.freedesktop.Notifications"),
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "Notify",
+            Some(&args),
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            3000,
+            gio::Cancellable::NONE,
+        );
+    }
+}
+
+// Procurar sozinho, só com a chave ligada.
+
+const DAY: i64 = 24 * 60 * 60;
+/// Espera depois de entrar na sessão, e entre tentativas quando a hora não é boa.
+const SETTLE: i64 = 5 * 60;
+const LATER: i64 = 30 * 60;
+
+pub struct Schedule {
+    config: Config,
+    notices: Rc<Notices>,
+    dock: Rc<dock::Dock>,
+    /// Muda quando a chave é mexida: uma espera antiga não vale mais.
+    round: Cell<u32>,
+    on: Cell<bool>,
+}
+
+impl Schedule {
+    pub fn new(config: Config, notices: Rc<Notices>, dock: Rc<dock::Dock>) -> Rc<Self> {
+        let me = Rc::new(Schedule { config, notices, dock, round: Cell::new(0), on: Cell::new(false) });
+        me.reload();
+        me
+    }
+
+    pub fn reload(self: &Rc<Self>) {
+        let on = self.config.get().check_updates && std::env::var_os("WIND_NESTED").is_none();
+        if self.on.replace(on) == on {
+            return;
+        }
+        self.round.set(self.round.get() + 1);
+        if on {
+            self.wait(due(known().at, now()));
+        }
+    }
+
+    fn wait(self: &Rc<Self>, seconds: i64) {
+        // WIND_PROCURAR_S existe para os testes não esperarem um dia.
+        let seconds = std::env::var("WIND_PROCURAR_S").ok().and_then(|s| s.parse().ok()).unwrap_or(seconds);
+        let (me, mine) = (Rc::downgrade(self), self.round.get());
+        glib::timeout_add_seconds_local_once(seconds.max(1) as u32, move || {
+            if let Some(me) = me.upgrade().filter(|m| m.round.get() == mine) {
+                glib::spawn_future_local(async move { me.look(mine).await });
+            }
+        });
+    }
+
+    async fn look(self: Rc<Self>, mine: u32) {
+        let net = gio::NetworkMonitor::default();
+        // Não atrapalha um jogo nem gasta internet de celular.
+        if self.dock.fullscreen() || !net.is_network_available() || net.is_network_metered() || installing() {
+            return self.wait(LATER);
+        }
+        let before = known();
+        let program = lock::own_program();
+        let args = ["nice".as_ref(), "-n19".as_ref(), program.as_os_str(), CHECK.as_ref()];
+        let done = match gio::Subprocess::newv(&args, gio::SubprocessFlags::NONE) {
+            Ok(p) => p.wait_check_future().await.is_ok(),
+            Err(_) => false,
+        };
+        // A pessoa desligou a chave no meio.
+        if self.round.get() != mine {
+            return;
+        }
+        let k = known();
+        if done && k.count() > 0 && k.items != before.items {
+            let n = k.count();
+            let title = if n == 1 { "1 atualização".into() } else { format!("{n} atualizações") };
+            let size = size(k.bytes());
+            let body = if size.is_empty() { "Clique para ver.".into() } else { format!("{size} para baixar. Clique para ver.") };
+            self.notices.say("restart", &title, &body, Some(Rc::new(|| crate::settings_page("atualizacoes"))));
+        }
+        self.wait(if done { DAY } else { LATER });
+    }
+}
+
+/// Segundos até a próxima busca.
+fn due(last: Option<i64>, now: i64) -> i64 {
+    last.map_or(SETTLE, |l| (l + DAY - now).clamp(SETTLE, DAY))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn le_o_plano_do_apt() {
+        let p = package("Inst libc6 [2.41-1] (2.41-2 Debian:testing [amd64]) []").unwrap();
+        assert_eq!(p, Package { name: "libc6".into(), old: Some("2.41-1".into()), new: "2.41-2".into() });
+        assert_eq!(package("Inst linux-image-7.3.9 (7.3.9-1 Debian:testing [amd64])").unwrap().old, None);
+        assert_eq!(package("Conf libc6 (2.41-2 Debian:testing [amd64])"), None);
+        assert_eq!(held("x\n3 upgraded, 0 newly installed, 0 to remove and 12 not upgraded.\nInst a"), 12);
+    }
+
+    #[test]
+    fn tamanhos() {
+        let s = sizes("Reading...\n'http://a/pool/foo_1.0_amd64.deb' foo_1.0_amd64.deb 12345 SHA256:aa\n");
+        assert_eq!(s.get("foo"), Some(&12345));
+        assert_eq!([0, 900, 412_300_000, 1_340_000_000].map(size), ["", "1 kB", "412 MB", "1,3 GB"]);
+        assert_eq!(human("102.4\u{a0}MB"), 102_400_000);
+    }
+
+    #[test]
+    fn versoes_curtas() {
+        assert_eq!(versions(Some("1:26.3.1-1+b1"), "1:26.3.2-1"), "26.3.1 → 26.3.2");
+        assert_eq!(versions(Some("2.41-1"), "2.41-2"), "2.41, correção");
+        assert_eq!(versions(None, "7.3.9-1"), "Novo, 7.3.9");
+    }
+
+    #[test]
+    fn junta_kernel_e_mesa() {
+        let p = |n: &str, o: Option<&str>, v: &str| Package { name: n.into(), old: o.map(Into::into), new: v.into() };
+        let all = [
+            p("linux-image-7.3.9-amd64", None, "7.3.9-1"),
+            p("linux-image-amd64", Some("7.3.8-1"), "7.3.9-1"),
+            p("libgbm1", Some("26.3.1-1"), "26.3.2-1"),
+            p("mesa-vulkan-drivers", Some("26.3.1-1"), "26.3.2-1"),
+            p("steam-launcher", Some("1:1.0.0.84"), "1:1.0.0.85"),
+            p("libc6", Some("2.41-1"), "2.41-2"),
+        ];
+        let sizes = HashMap::from([("linux-image-7.3.9-amd64".into(), 96), ("libgbm1".into(), 1), ("mesa-vulkan-drivers".into(), 2)]);
+        let g = group(&all, &sizes, |n| (n == "steam-launcher").then(|| "Steam".into()));
+        let find = |n: &str| g.iter().find(|i| i.name == n).unwrap();
+        assert_eq!(g.len(), 4);
+        assert_eq!(find("Kernel do Linux").detail, "7.3.8 → 7.3.9, pede para reiniciar");
+        assert!(find("Kernel do Linux").restart && find("Kernel do Linux").bytes == 96);
+        assert_eq!(find("Mesa (placa de vídeo)").bytes, 3);
+        assert_eq!(find("Steam").detail, "1.0.0.84 → 1.0.0.85");
+        assert!(find("libc6").part && !find("Steam").part);
+    }
+
+    #[test]
+    fn separa_aplicativo_de_biblioteca_no_flatpak() {
+        let new =
+            "com.discordapp.Discord/x86_64/stable\tDiscord\t0.0.119\t102.0 MB\norg.gnome.Platform/x86_64/49\tGNOME Platform\t\t300 MB\n";
+        let f = flatpaks(new, "com.discordapp.Discord/x86_64/stable\t0.0.118\n");
+        assert_eq!((f[0].name.as_str(), f[0].detail.as_str(), f[0].part), ("Discord", "0.0.118 → 0.0.119", false));
+        assert!(f[1].part);
+    }
+
+    #[test]
+    fn andamento() {
+        assert_eq!(apt_status("etapa:listas\n"), Some((0.0, "Conferindo as versões".into())));
+        let (p, t) = apt_status("etapa:listas\ndlstatus:1:50.0:x\netapa:instalar\ndlstatus:1:100:Retrieving\n").unwrap();
+        assert_eq!((p, t.as_str()), (55.0, "Baixando"));
+        let (p, t) = apt_status("etapa:instalar\npmstatus:libc6:100.0:Installed libc6 (amd64)\nlixo").unwrap();
+        assert_eq!((p, t.as_str()), (100.0, "Instalando libc6"));
+        assert_eq!(apt_status(""), None);
+    }
+
+    #[test]
+    fn proxima_busca() {
+        assert_eq!(due(None, 1000), SETTLE);
+        assert_eq!(due(Some(1000), 1000 + DAY * 3), SETTLE);
+        assert_eq!(due(Some(1000), 1000), DAY);
+        // Relógio que andou para trás não adia para sempre.
+        assert_eq!(due(Some(1_000_000_000), 0), DAY);
+    }
+
+    #[test]
+    fn fontes_que_falharam() {
+        let t = "W: Failed to fetch https://repo.steampowered.com/steam/dists/stable/InRelease  Could not resolve\nE: x";
+        assert_eq!(failed_hosts(t), ["repo.steampowered.com"]);
+        assert_eq!(first_error("W: a\nE: Unable to lock\n"), "Unable to lock");
+    }
+}

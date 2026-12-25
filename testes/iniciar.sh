@@ -5,12 +5,17 @@ kind=${1:-notebook}; size=${2:-1920x1080}
 here=$(cd "$(dirname "$0")" && pwd)
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/tmp/wind-run}; mkdir -p -m700 "$XDG_RUNTIME_DIR"
 cd "$HOME"; export LANG=pt_BR.UTF-8 DCONF_PROFILE=/usr/share/wind/dconf-profile XDG_CURRENT_DESKTOP=Wind:wlroots
-sys=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)
-export DBUS_SYSTEM_BUS_ADDRESS=$(echo "$sys" | head -1)
+# BARRAMENTO=endereço usa um sistema de verdade (polkit, por exemplo) no lugar do falso.
+if [ -z "$BARRAMENTO" ]; then
+    sys=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)
+    export DBUS_SYSTEM_BUS_ADDRESS=$(echo "$sys" | head -1)
+else
+    export DBUS_SYSTEM_BUS_ADDRESS=$BARRAMENTO
+fi
 ses=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)
 export DBUS_SESSION_BUS_ADDRESS=$(echo "$ses" | head -1)
-"$here/sistema-falso.py" "$kind" > /tmp/wind-mock.log 2>&1 &
-for _ in $(seq 50); do grep -q pronto /tmp/wind-mock.log && break; sleep .1; done
+[ -n "$BARRAMENTO" ] || "$here/sistema-falso.py" "$kind" > /tmp/wind-mock.log 2>&1 &
+[ -n "$BARRAMENTO" ] || for _ in $(seq 50); do grep -q pronto /tmp/wind-mock.log && break; sleep .1; done
 pipewire > /tmp/wind-pw.log 2>&1 & sleep .3
 wireplumber > /tmp/wind-wp.log 2>&1 &
 pipewire-pulse > /tmp/wind-pp.log 2>&1 &

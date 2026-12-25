@@ -132,7 +132,9 @@ fn read(args: &Variant) -> Option<Request> {
     // A própria conta, se puder autorizar; senão a primeira que puder.
     let uid = uids.iter().copied().find(|u| *u == me).or_else(|| uids.first().copied())?;
     let program = details.get("program").cloned().or_else(|| program(details.get("polkit.caller-pid")?.parse().ok()?));
-    Some(Request { action, message, cookie, uid, program: program.unwrap_or_default() })
+    // O pkexec é só o meio: quem pede está na mensagem.
+    let program = program.filter(|p| p != "pkexec").unwrap_or_default();
+    Some(Request { action, message, cookie, uid, program })
 }
 
 /// Nome do programa que pediu, para a pessoa reconhecer.
