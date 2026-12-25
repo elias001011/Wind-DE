@@ -12,7 +12,7 @@ DESTDIR="$root/pkg" ./install.sh
 install -Dm644 README.md -t "$root/pkg/usr/share/doc/wind"
 {
     echo "Wind, ambiente gráfico"
-    echo "https://github.com/elias001011/WindDE"
+    echo "https://github.com/elias001011/Wind-DE"
     echo
     echo "Copyright (C) 2026 Elias Nunes"
     echo

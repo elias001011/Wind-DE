@@ -7,7 +7,7 @@
 # pessoal e, se o programa "gh" estiver conectado, vai para os segredos do GitHub. Ela nunca aparece na tela.
 set -euo pipefail
 cd "$(dirname "$0")"
-projeto=elias001011/WindDE
+projeto=elias001011/Wind-DE
 copia="$HOME/wind-chave-secreta.asc"
 command -v gpg >/dev/null || { echo "Falta o gpg: sudo apt install gnupg"; exit 1; }
 if [ -e wind.asc ] || [ -e "$copia" ]; then

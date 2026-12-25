@@ -32,7 +32,7 @@ const HELPER_LOG: &str = "/var/log/wind-atualizacao.log";
 pub enum Group {
     /// O ambiente gráfico, que vem das releases dele.
     Wind,
-    /// O sistema WindOS. Só existe em quem o usa.
+    /// O sistema Wind OS. Só existe em quem o usa.
     WindOs,
     /// A distribuição por baixo.
     #[default]
@@ -60,7 +60,7 @@ impl Group {
     pub fn title(self) -> &'static str {
         match self {
             Group::Wind => "Wind DE",
-            Group::WindOs => "WindOS",
+            Group::WindOs => "Wind OS",
             Group::System if distro().contains(&"ubuntu".to_string()) => "Ubuntu",
             Group::System => "Debian",
             Group::Apps => tr("Aplicativos"),
@@ -463,7 +463,7 @@ fn group(all: &[Package], sizes: &HashMap<String, u64>, app: impl Fn(&str) -> Op
             let name = if p.name == "wind" { Some("Wind".into()) } else { app(&p.name) };
             out.push(Item {
                 group: own,
-                // As peças do WindOS são poucas e têm nome próprio.
+                // As peças do Wind OS são poucas e têm nome próprio.
                 part: name.is_none() && own != Group::WindOs,
                 icon: if name.is_some() { "app" } else { "package" }.into(),
                 name: name.unwrap_or_else(|| p.name.clone()),
