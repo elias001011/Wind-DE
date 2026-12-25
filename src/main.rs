@@ -8,6 +8,7 @@ mod awake;
 mod bt;
 mod bus;
 mod clock;
+mod colors;
 mod config;
 mod dock;
 mod files;
@@ -21,8 +22,10 @@ mod net;
 mod notices;
 mod pam;
 mod polkit;
+mod portal;
 mod power;
 mod secret;
+mod session;
 mod tray;
 mod ui;
 mod wl;
@@ -41,6 +44,7 @@ Sem comando, inicia a interface. Com a interface aberta:
   notificacoes   abre ou fecha a lista de notificações
   captura        salva uma imagem da tela inteira
   captura-area   salva uma imagem da área escolhida
+  recarregar     lê de novo o wind.conf e aplica o que mudou
 
 Funciona mesmo com a interface fechada:
   bloquear       bloqueia a tela até a senha da conta ser digitada";
@@ -49,7 +53,8 @@ fn main() -> glib::ExitCode {
     let arg = std::env::args().nth(1);
     let command = match arg.as_deref() {
         None => None,
-        Some(c @ ("menu" | "painel" | "notificacoes" | "captura" | "captura-area")) => Some(c),
+        Some(c @ ("menu" | "painel" | "notificacoes" | "captura" | "captura-area" | "recarregar")) => Some(c),
+        Some("preparar") => return session::prepare(),
         Some("bloquear") => return lock::supervise(),
         Some(lock::SCREEN) => return lock::screen(std::env::args().nth(2).is_some()),
         Some(ask::WINDOW) => return ask::window(),
@@ -187,8 +192,9 @@ fn start(app: &gtk::Application) {
 
     let clock = clock::Clock::default();
     let awake = std::sync::Arc::default();
-    let windows = wl::start(config.get().look.wallpaper.clone(), config.get().blank_minutes, std::sync::Arc::clone(&awake));
+    let windows = wl::start(config.get().look.wallpaper.clone(), config.get().energy.blank.plugged, std::sync::Arc::clone(&awake));
     awake::serve(awake);
+    let portal = portal::Portal::serve(config.clone());
     let dock = dock::Dock::new(app, config.clone());
     dock.listen(windows);
     let apps_watch = dock::watch_apps(&dock);
@@ -203,7 +209,7 @@ fn start(app: &gtk::Application) {
     // O menu nasce no primeiro uso, para a sessão começar mais leve.
     let menu: Rc<RefCell<Option<Rc<menu::Menu>>>> = Rc::default();
     let toggle_menu = {
-        let (menu, app, dock) = (menu.clone(), app.clone(), dock.clone());
+        let (menu, app, dock, config) = (menu.clone(), app.clone(), dock.clone(), config.clone());
         Rc::new(move || {
             let existing = menu.borrow().clone();
             let m = existing.unwrap_or_else(|| {
@@ -234,6 +240,20 @@ fn start(app: &gtk::Application) {
     let b = island.button.clone();
     island.popup.on_change(move |open| b.set_active(open));
 
+    let reload = {
+        let config = config.clone();
+        move || {
+            let before = config.get().look.clone();
+            config.reload();
+            let look = config.get().look.clone();
+            if (look.theme, look.accent) != (before.theme, before.accent) {
+                ui::recolor(&look);
+                portal.update(&look);
+            }
+            session::update(&config);
+        }
+    };
+
     let i = island.clone();
     let shot = move |area: bool| {
         let i = i.clone();
@@ -245,6 +265,7 @@ fn start(app: &gtk::Application) {
         ("notificacoes", Box::new(move || notices.popup.toggle())),
         ("captura", Box::new(shot(false))),
         ("captura-area", Box::new(shot(true))),
+        ("recarregar", Box::new(reload)),
     ] {
         let a = gio::SimpleAction::new(name, None);
         a.connect_activate(move |_, _| f());

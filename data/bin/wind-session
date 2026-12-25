@@ -3,27 +3,23 @@
 export XDG_CURRENT_DESKTOP="Wind:wlroots"
 export XDG_SESSION_DESKTOP=wind
 
-# Preferências do GTK: usa as da pessoa e, no que ela nunca mexeu, os padrões da Wind (tema escuro).
-# Nada é gravado por cima da configuração do GNOME.
-export DCONF_PROFILE=/usr/share/wind/dconf-profile
+# Aplicativos Flatpak aparecem no menu mesmo quando a tela de login não carrega o perfil do sistema.
+data="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+for d in /var/lib/flatpak/exports/share "${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share"; do
+    case ":$data:" in *":$d:"*) ;; *) [ -d "${d%/exports/share}" ] && data="$d:$data" ;; esac
+done
+export XDG_DATA_DIRS="$data"
 
-# O teclado segue o do sistema (por exemplo, br / abnt2).
-if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/default/keyboard ]; then
-    . /etc/default/keyboard
-    [ -n "$XKBLAYOUT" ] && export XKB_DEFAULT_LAYOUT="$XKBLAYOUT"
-    [ -n "$XKBVARIANT" ] && export XKB_DEFAULT_VARIANT="$XKBVARIANT"
-    [ -n "$XKBMODEL" ] && export XKB_DEFAULT_MODEL="$XKBMODEL"
-    [ -n "$XKBOPTIONS" ] && export XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
-fi
-
-config="${XDG_CONFIG_HOME:-$HOME/.config}/wind/labwc"
-if [ ! -f "$config/rc.xml" ]; then
+# Configuração do compositor, montada a partir das preferências da pessoa.
+if session=$(wind-shell preparar); then
+    config="$session/labwc"
+    # Preferências do GTK: usa as da pessoa, com o tema e a cor da Wind por cima. Nada é gravado nas do GNOME.
+    export DCONF_PROFILE="$session/dconf-profile"
+else
     config=/usr/share/wind/labwc
-    # A moldura das janelas acompanha o tema da interface.
-    grep -qs '^tema *= *escuro' "${XDG_CONFIG_HOME:-$HOME/.config}/wind/wind.conf" && config=/usr/share/wind/labwc-escuro
 fi
 
 if [ -z "$WIND_NESTED" ] && command -v dbus-update-activation-environment >/dev/null; then
-    dbus-update-activation-environment --systemd XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DCONF_PROFILE 2>/dev/null
+    dbus-update-activation-environment --systemd XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_DATA_DIRS DCONF_PROFILE 2>/dev/null
 fi
 exec labwc -C "$config"

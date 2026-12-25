@@ -1,0 +1,22 @@
+# Tema claro: moldura das janelas, menu da área de trabalho e troca de janelas.
+window.active.border.color: #d3d3da
+window.inactive.border.color: #dedee4
+window.active.indicator.toggled-keybind.color: #d3d3da
+window.active.title.bg.color: #f6f6f8
+window.inactive.title.bg.color: #ececef
+window.active.label.text.color: #17181b
+window.inactive.label.text.color: #7b7c86
+window.active.button.unpressed.image.color: #17181b
+window.inactive.button.unpressed.image.color: #7b7c86
+window.active.shadow.color: #00000048
+window.inactive.shadow.color: #00000030
+menu.border.color: #d3d3da
+menu.items.bg.color: #ffffff
+menu.items.text.color: #17181b
+menu.items.active.bg.color: #e4e4e9
+menu.items.active.text.color: #17181b
+menu.separator.color: #d3d3da
+osd.bg.color: #f6f6f8
+osd.border.color: #d3d3da
+osd.label.text.color: #17181b
+osd.window-switcher.style-thumbnail.item.active.bg.color: #00000014

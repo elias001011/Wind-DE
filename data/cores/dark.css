@@ -1,18 +1,15 @@
-/* Tema "dark": 100% preto. É o padrão. */
+/* Tema escuro com fundo preto absoluto. É o padrão. */
 :root {
   --w-bg: #000000;      /* fundo da dock, da ilha e dos painéis */
-  --w-list: #0f0f11;    /* lista de aplicativos */
+  --w-list: #0f0f11;    /* lista de aplicativos e blocos das configurações */
   --w-up: #1b1b1e;      /* busca, botões redondos e botões do painel */
   --w-hover: #29292d;
   --w-press: #37373c;
-  --w-track: #333338;   /* parte vazia das barras de som e brilho */
+  --w-track: #333338;   /* parte vazia das barras, chave desligada */
   --w-float: #0b0b0c;   /* menus do botão direito e dicas */
   --w-edge: rgba(255, 255, 255, 0.10);
+  --w-line: rgba(255, 255, 255, 0.08);  /* linha entre itens das configurações */
   --w-fg: #f1f1f4;
   --w-dim: #a3a4ad;
-  --w-on-bg: #e9e9ee;   /* botão ligado */
-  --w-on-fg: #101013;
-  --w-on-dim: #55565e;
-  --w-alert: #ff8a5c;
   --w-shadow: rgba(0, 0, 0, 0.34);
 }

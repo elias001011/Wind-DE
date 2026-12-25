@@ -1,5 +1,6 @@
 //! Peças de interface usadas em mais de um lugar.
 
+use crate::colors;
 use crate::icon::Icon;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -18,6 +19,7 @@ const AIR: i32 = 6;
 
 thread_local! {
     static SCALE: Cell<f64> = const { Cell::new(1.0) };
+    static STYLE: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
     static POPUPS: RefCell<Vec<Popup>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -87,8 +89,9 @@ pub fn style(display: &gdk::Display, look: &crate::config::Look) {
         set_scale(fit(s, look.scale));
     }
     let css = gtk::CssProvider::new();
-    css.load_from_string(&format!("{}{}", look.theme.colors(), scale_css(include_str!("../data/style.css"))));
     gtk::style_context_add_provider_for_display(display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    STYLE.replace(Some(css));
+    recolor(look);
     // Sem "hinting": em letra pequena ele apagava o pingo do i e o topo do f.
     if let Some(s) = gtk::Settings::default() {
         s.set_property("gtk-font-rendering", gtk::FontRendering::Manual);
@@ -96,6 +99,15 @@ pub fn style(display: &gdk::Display, look: &crate::config::Look) {
         s.set_gtk_xft_hinting(0);
         s.set_gtk_xft_hintstyle(Some("hintnone"));
     }
+}
+
+/// Troca as cores na hora, sem refazer nenhuma janela.
+pub fn recolor(look: &crate::config::Look) {
+    STYLE.with_borrow(|css| {
+        if let Some(css) = css {
+            css.load_from_string(&format!("{}{}", colors::css(look.theme, look.accent), scale_css(include_str!("../data/style.css"))));
+        }
+    });
 }
 
 /// Ajustes de ambiente da interface, antes de o GTK abrir.

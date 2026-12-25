@@ -1,5 +1,6 @@
 /* Formas e tamanhos da Wind, para uma tela de 1080 linhas. A interface aplica a escala ao carregar.
-   As cores ficam em data/cores/, um arquivo por tema. */
+   As cores ficam em data/cores/, um arquivo por tema. A cor de destaque (--w-accent), a do texto
+   sobre ela (--w-on-accent) e as da tela de bloqueio saem de src/colors.rs. */
 
 .wind-bar, .wind-popup { background: none; }
 .wind-bar, .wind-popup, .wind-menu {
@@ -13,8 +14,8 @@
   color: inherit;
   transition: background-color 90ms ease-out;
 }
-.wind-popup button:focus-visible, .wind-menu button:focus-visible {
-  outline: 2px solid var(--w-fg);
+.wind-bar button:focus-visible, .wind-popup button:focus-visible, .wind-menu button:focus-visible {
+  outline: 2px solid var(--w-accent);
   outline-offset: -2px;
 }
 .dim { color: var(--w-dim); font-size: 14.5px; font-weight: 400; }
@@ -35,7 +36,7 @@
 .wind-bar .start:hover { background-color: var(--w-hover); }
 .wind-bar .start:checked { background-color: var(--w-press); }
 .dot { min-width: 5px; min-height: 4px; border-radius: 9px; background-color: var(--w-dim); margin-bottom: -4px; transition: min-width 120ms ease-out; }
-.dot.active { min-width: 14px; background-color: var(--w-fg); }
+.dot.active { min-width: 14px; background-color: var(--w-accent); }
 
 .island { padding: 0 10px; }
 .wind-bar .island-part { min-width: 44px; min-height: 48px; border-radius: 99px; }
@@ -43,7 +44,7 @@
 .wind-bar .island-part:hover { background-color: var(--w-up); }
 .wind-bar .island-part:checked { background-color: var(--w-hover); }
 .island-time { font-size: 20px; font-weight: 600; font-feature-settings: "tnum"; }
-.news { min-width: 10px; min-height: 10px; border-radius: 99px; background-color: var(--w-alert); margin: 11px 8px 0 0; }
+.news { min-width: 10px; min-height: 10px; border-radius: 99px; background-color: var(--w-accent); margin: 11px 8px 0 0; }
 
 /* Painéis */
 .halo { padding: 12Px; }
@@ -60,7 +61,7 @@
 .search entry { all: unset; color: var(--w-fg); caret-color: var(--w-fg); font-size: 16px; min-height: 50px; }
 .search entry > text { outline: none; }
 .search entry > text > placeholder { color: var(--w-dim); opacity: 1; font-weight: 400; }
-entry selection, text selection { background-color: rgba(255, 255, 255, 0.28); }
+entry selection, text selection { background-color: alpha(var(--w-accent), 0.35); }
 
 .section { font-size: 16px; font-weight: 600; margin: 10px 0 0 10px; }
 .wind-popup button.fav { border-radius: 18px; padding: 8px 0 6px; }
@@ -78,8 +79,7 @@ entry selection, text selection { background-color: rgba(255, 255, 255, 0.28); }
 .wind-popup button.round-action { min-width: 44px; min-height: 44px; border-radius: 999px; background-color: var(--w-up); }
 .wind-popup button.round-action:hover { background-color: var(--w-hover); }
 .wind-popup button.round-action:active { background-color: var(--w-press); }
-.wind-popup button.round-action.armed { background-color: var(--w-alert); color: #000000; }
-.hint { font-size: 14px; font-weight: 500; line-height: 1.1; color: var(--w-alert); margin-left: 4px; }
+.hint { font-size: 14px; font-weight: 500; line-height: 1.1; margin-left: 4px; }
 
 .all-apps { border-radius: 20px; background-color: var(--w-list); padding: 8px 0 0; }
 .wind-popup .order { margin: 0 8px 2px; padding: 0 12px; min-height: 40px; border-radius: 12px; }
@@ -92,7 +92,7 @@ entry selection, text selection { background-color: rgba(255, 255, 255, 0.28); }
 .apps > row.activatable:hover { background-color: var(--w-up); }
 .apps > row.activatable:active { background-color: var(--w-hover); }
 .apps > row:selected { background-color: var(--w-hover); }
-.apps > row:focus-visible { outline: 2px solid var(--w-fg); outline-offset: -2px; }
+.apps > row:focus-visible { outline: 2px solid var(--w-accent); outline-offset: -2px; }
 .row { padding: 7px 10px; min-height: 30px; }
 .row.header { padding: 10px 12px 2px; min-height: 0; }
 .row.header .row-name { color: var(--w-dim); font-size: 14px; font-weight: 600; }
@@ -118,18 +118,18 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .slider-row:disabled { opacity: 0.4; }
 .slider-row scale { all: unset; min-height: 35px; }
 .slider-row scale > trough { all: unset; min-height: 9px; border-radius: 99px; background-color: var(--w-track); margin: 13px 0; }
-.slider-row scale > trough > highlight { all: unset; min-height: 9px; min-width: 9px; border-radius: 99px; background-color: var(--w-fg); }
-.slider-row scale > trough > slider { all: unset; min-width: 9px; min-height: 9px; border-radius: 99px; background-color: var(--w-fg); }
-.slider-row scale:focus-visible > trough { outline: 2px solid var(--w-fg); outline-offset: 3px; }
+.slider-row scale > trough > highlight { all: unset; min-height: 9px; min-width: 9px; border-radius: 99px; background-color: var(--w-accent); }
+.slider-row scale > trough > slider { all: unset; min-width: 9px; min-height: 9px; border-radius: 99px; background-color: var(--w-accent); }
+.slider-row scale:focus-visible > trough { outline: 2px solid var(--w-accent); outline-offset: 3px; }
 
 .tile { border-radius: 99px; min-height: 46px; background-color: var(--w-up); transition: background-color 120ms ease-out; }
-.tile.on { background-color: var(--w-on-bg); color: var(--w-on-fg); }
+.tile.on { background-color: var(--w-accent); color: var(--w-on-accent); }
 .wind-popup .tile-main { padding: 0 4px 0 14px; border-radius: 99px; }
 .wind-popup .tile-more { min-width: 34px; border-radius: 0 99px 99px 0; color: var(--w-dim); }
-.wind-popup .tile.on .tile-more { color: var(--w-on-dim); }
+.wind-popup .tile.on .tile-more { color: alpha(var(--w-on-accent), 0.7); }
 .wind-popup .tile-main:hover, .wind-popup .tile-more:hover { background-color: var(--w-hover); }
-.wind-popup .tile.on .tile-main:hover, .wind-popup .tile.on .tile-more:hover { background-color: rgba(0, 0, 0, 0.09); }
-.wind-popup .tile.on button:focus-visible { outline-color: var(--w-on-dim); }
+.wind-popup .tile.on .tile-main:hover, .wind-popup .tile.on .tile-more:hover { background-color: alpha(var(--w-on-accent), 0.10); }
+.wind-popup .tile.on button:focus-visible { outline-color: var(--w-on-accent); }
 .tile-title { font-size: 15px; }
 
 .page-title { font-size: 16px; font-weight: 600; }
@@ -146,8 +146,8 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 /* Botões de texto */
 .wind-popup .pill-button { min-height: 40px; padding: 0 16px; border-radius: 99px; background-color: var(--w-up); }
 .wind-popup .pill-button:hover { background-color: var(--w-hover); }
-.wind-popup .pill-button.strong { background-color: var(--w-on-bg); color: var(--w-on-fg); }
-.wind-popup .pill-button.strong:hover { background-color: #ffffff; }
+.wind-popup .pill-button.strong { background-color: var(--w-accent); color: var(--w-on-accent); }
+.wind-popup .pill-button.strong:hover { background-color: var(--w-accent-up); }
 .wind-popup .pill-button:disabled { opacity: 0.5; }
 .wind-popup .text-button { padding: 4px 10px; margin-right: -10px; border-radius: 9px; color: var(--w-dim); font-size: 15px; }
 .wind-popup .text-button:hover { background-color: var(--w-up); color: var(--w-fg); }
@@ -175,11 +175,11 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .empty { color: var(--w-dim); font-weight: 400; margin: 34px 0; }
 
 switch { all: unset; min-width: 42px; min-height: 24px; border-radius: 99px; background-color: var(--w-track); transition: background-color 120ms ease-out; }
-switch:checked { background-color: var(--w-on-bg); }
+switch:checked { background-color: var(--w-accent); }
 switch > slider { all: unset; min-width: 18px; min-height: 18px; margin: 3px; border-radius: 99px; background-color: #ffffff; }
-switch:checked > slider { background-color: var(--w-on-fg); }
+switch:checked > slider { background-color: var(--w-on-accent); }
 switch > image { opacity: 0; }
-switch:focus-visible { outline: 2px solid var(--w-fg); outline-offset: 2px; }
+switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; }
 
 /* Bandeja */
 .tray { border-radius: 25px; padding: 9px; }
@@ -196,8 +196,8 @@ switch:focus-visible { outline: 2px solid var(--w-fg); outline-offset: 2px; }
 .lock-field { min-width: 294px; min-height: 50px; padding: 0 6px 0 20px; border-radius: 99px; background-color: #000000; }
 .lock-field text { font-size: 16px; min-height: 50px; outline: none; caret-color: #ffffff; color: #ffffff; }
 .lock-field text > placeholder { color: #a3a4ad; opacity: 1; font-weight: 400; }
-.wind-lock .lock-go { min-width: 38px; min-height: 38px; border-radius: 99px; background-color: #e9e9ee; color: #101013; }
-.wind-lock .lock-go:hover { background-color: #ffffff; }
+.wind-lock .lock-go { min-width: 38px; min-height: 38px; border-radius: 99px; background-color: var(--w-lock-accent); color: var(--w-lock-on); }
+.wind-lock .lock-go:hover { background-color: var(--w-lock-up); }
 .wind-lock .lock-go:disabled { opacity: 0.5; }
 .lock-note { font-size: 15px; min-height: 22px; }
 
@@ -209,7 +209,7 @@ switch:focus-visible { outline: 2px solid var(--w-fg); outline-offset: 2px; }
 .ask-field text { font-size: 16px; min-height: 53px; outline: none; caret-color: var(--w-fg); }
 .ask-field text > placeholder { color: var(--w-dim); opacity: 1; font-weight: 400; }
 .wind-popup .ask .pill-button { min-height: 46px; }
-.ask-note { font-size: 14.5px; color: var(--w-alert); min-height: 20px; }
+.ask-note { font-size: 14.5px; min-height: 20px; }
 
 /* Menus do botão direito */
 .wind-menu > contents { background-color: var(--w-float); color: var(--w-fg); border: 1px solid var(--w-edge); border-radius: 16px; padding: 6px; box-shadow: none; }

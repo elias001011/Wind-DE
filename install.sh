@@ -7,12 +7,30 @@ bin="${WIND_BIN:-target/release/wind-shell}"
 install -Dm755 "$bin" "$d/usr/bin/wind-shell"
 install -Dm755 data/bin/wind-session data/bin/wind-janela -t "$d/usr/bin"
 install -Dm644 data/labwc/* -t "$d/usr/share/wind/labwc"
-# Mesma configuração, com a moldura em grafite por cima.
-install -Dm644 data/labwc-escuro/themerc-override -t "$d/usr/share/wind/labwc-escuro"
-for f in data/labwc/*; do ln -sf "../labwc/$(basename "$f")" "$d/usr/share/wind/labwc-escuro/"; done
+install -Dm644 data/molduras/* -t "$d/usr/share/wind/molduras"
 install -Dm644 data/wallpapers/* -t "$d/usr/share/wind/wallpapers"
-install -Dm644 data/dconf/dconf-profile -t "$d/usr/share/wind"
-dconf compile "$d/usr/share/wind/dconf-defaults" data/dconf/defaults.d
+
+# Preferências que os aplicativos GTK leem: os padrões da Wind e um arquivo pronto por tema e cor.
+mkdir -p "$d/usr/share/wind/dconf"
+dconf compile "$d/usr/share/wind/dconf/padroes" data/dconf/padroes
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+locked() { # arquivo chave=valor...
+    rm -rf "$t/k"; mkdir -p "$t/k/locks"
+    echo "[org/gnome/desktop/interface]" > "$t/k/wind"
+    out="$1"; shift
+    for kv in "$@"; do
+        echo "${kv%%=*}='${kv#*=}'" >> "$t/k/wind"
+        echo "/org/gnome/desktop/interface/${kv%%=*}" >> "$t/k/locks/wind"
+    done
+    dconf compile "$d/usr/share/wind/dconf/$out" "$t/k"
+}
+for c in slate red orange yellow green teal blue purple pink; do
+    locked "claro-$c" color-scheme=prefer-light "accent-color=$c"
+    locked "escuro-$c" color-scheme=prefer-dark "accent-color=$c"
+done
+for g in Yaru Yaru-dark Adwaita Adwaita-dark; do locked "gtk-$g" "gtk-theme=$g"; done
+
 install -Dm644 data/themes/Wind/labwc/themerc -t "$d/usr/share/themes/Wind/labwc"
 install -Dm644 data/session/wind.desktop -t "$d/usr/share/wayland-sessions"
 install -Dm644 data/session/wind-janela.desktop -t "$d/usr/share/applications"
@@ -20,3 +38,4 @@ install -Dm644 data/session/wind.svg -t "$d/usr/share/icons/hicolor/scalable/app
 install -Dm644 data/systemd/wind-session.target -t "$d/usr/lib/systemd/user"
 install -Dm644 data/pam/wind-bloqueio -t "$d/etc/pam.d"
 install -Dm644 data/portal/wind-portals.conf -t "$d/usr/share/xdg-desktop-portal"
+install -Dm644 data/portal/wind.portal -t "$d/usr/share/xdg-desktop-portal/portals"

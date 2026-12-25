@@ -1,28 +1,11 @@
 //! Preferências em ~/.config/wind/wind.conf. Sem o arquivo, valem os padrões.
 
+use crate::colors::{Accent, Theme};
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-
-/// Paletas prontas. O tema claro entra aqui quando existir.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Theme {
-    /// 100% preto.
-    Dark,
-    /// Grafite.
-    Escuro,
-}
-
-impl Theme {
-    pub fn colors(self) -> &'static str {
-        match self {
-            Theme::Dark => include_str!("../data/cores/dark.css"),
-            Theme::Escuro => include_str!("../data/cores/escuro.css"),
-        }
-    }
-}
 
 pub struct Data {
     pub look: Look,
@@ -31,9 +14,78 @@ pub struct Data {
     pub by_category: bool,
     pub side_panel: bool,
     pub web_search: String,
-    /// Minutos parado até a tela apagar. 0 nunca apaga.
-    pub blank_minutes: u32,
+    pub energy: Energy,
+    pub input: Input,
+    /// Procura atualizações uma vez por dia e avisa. Desligado, nada roda.
+    pub check_updates: bool,
     pub quiet: bool,
+}
+
+/// Um valor para quando está na tomada e outro para a bateria.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct ByPower {
+    pub plugged: u32,
+    pub battery: u32,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Energy {
+    /// Minutos parado até a tela apagar e até o computador suspender. 0 é nunca.
+    pub blank: ByPower,
+    pub suspend: ByPower,
+    pub lid: Lid,
+    pub button: PowerButton,
+}
+
+/// O que fazer ao fechar a tampa do notebook.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Lid {
+    Suspend,
+    Blank,
+    Lock,
+    Nothing,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum PowerButton {
+    Ask,
+    PowerOff,
+    Suspend,
+    Nothing,
+}
+
+impl Lid {
+    pub const ALL: [(Lid, &str, &str); 4] = [
+        (Lid::Suspend, "suspender", "Suspender"),
+        (Lid::Blank, "apagar", "Só apagar a tela"),
+        (Lid::Lock, "bloquear", "Bloquear"),
+        (Lid::Nothing, "nada", "Não fazer nada"),
+    ];
+}
+
+impl PowerButton {
+    pub const ALL: [(PowerButton, &str, &str); 4] = [
+        (PowerButton::Ask, "perguntar", "Perguntar"),
+        (PowerButton::PowerOff, "desligar", "Desligar"),
+        (PowerButton::Suspend, "suspender", "Suspender"),
+        (PowerButton::Nothing, "nada", "Não fazer nada"),
+    ];
+}
+
+/// Teclado, mouse e touchpad. `None` segue o sistema.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Input {
+    /// Nome do teclado no XKB: "br" ou "us(intl)".
+    pub layout: Option<String>,
+    /// De -1 (lento) a 1 (rápido).
+    pub mouse_speed: f64,
+    pub touchpad_speed: f64,
+    /// O ponteiro anda mais quando a mão anda depressa.
+    pub mouse_acceleration: bool,
+    pub left_handed: bool,
+    pub natural_mouse: bool,
+    pub natural_touchpad: bool,
+    pub tap: bool,
 }
 
 #[derive(Clone)]
@@ -71,7 +123,7 @@ fn default_apps() -> Vec<String> {
 
 /// Os da dock, alguns básicos e, se sobrar espaço, os outros aplicativos instalados.
 fn default_favorites(pinned: &[String]) -> Vec<String> {
-    const BASICS: [&str; 14] = [
+    const BASICS: [&str; 13] = [
         "steam",
         "com.valvesoftware.Steam",
         "discord",
@@ -83,7 +135,6 @@ fn default_favorites(pinned: &[String]) -> Vec<String> {
         "org.gnome.Calendar",
         "org.gnome.Papers",
         "org.gnome.Software",
-        "snap-store_snap-store",
         "org.gnome.SystemMonitor",
         "org.gnome.Resources",
     ];
@@ -102,8 +153,10 @@ fn default_favorites(pinned: &[String]) -> Vec<String> {
 }
 
 /// Só a aparência, para a tela de bloqueio e a janela de senha abrirem sem ler os aplicativos.
+#[derive(Clone, PartialEq)]
 pub struct Look {
     pub theme: Theme,
+    pub accent: Accent,
     /// Tamanho da interface. 1 é o padrão.
     pub scale: f64,
     pub wallpaper: PathBuf,
@@ -125,51 +178,94 @@ pub fn look(kf: Option<&glib::KeyFile>) -> Look {
         }
     };
     let text = |g: &str, k: &str| kf.string(g, k).ok().map(|s| s.to_string()).filter(|s| !s.is_empty());
+    // Até a 0.2.0 o tema tinha dois nomes: "dark" (preto) e "escuro" (grafite).
+    let name = text("aparencia", "tema");
+    let black = kf.boolean("aparencia", "preto_absoluto").unwrap_or(name.as_deref() != Some("escuro"));
     Look {
-        theme: if text("aparencia", "tema").as_deref() == Some("escuro") { Theme::Escuro } else { Theme::Dark },
+        theme: if name.as_deref() == Some("claro") { Theme::Light } else { Theme::Dark { black } },
+        accent: Accent::find(&text("aparencia", "destaque").unwrap_or_default()),
         scale: kf.double("aparencia", "escala").ok().filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0),
         wallpaper: text("fundo", "imagem").map(PathBuf::from).unwrap_or_else(|| data_file("wallpapers/montanhas.png")),
     }
 }
 
+fn parse() -> Data {
+    let kf = read();
+    let list = |g: &str, k: &str| -> Option<Vec<String>> { kf.string_list(g, k).ok().map(|l| l.iter().map(|s| s.to_string()).collect()) };
+    let text = |g: &str, k: &str| kf.string(g, k).ok().map(|s| s.to_string()).filter(|s| !s.is_empty());
+    let flag = |g: &str, k: &str, normal: bool| kf.boolean(g, k).unwrap_or(normal);
+    let minutes =
+        |g: &str, k: &str, normal: u32| kf.integer(g, k).ok().and_then(|m| u32::try_from(m).ok()).map_or(normal, |m| m.min(24 * 60));
+    let speed = |k: &str| kf.double("teclado e mouse", k).ok().filter(|v| v.is_finite()).unwrap_or(0.0).clamp(-1.0, 1.0);
+    let pinned = list("dock", "fixados").unwrap_or_else(default_apps);
+    let favorites = list("menu", "favoritos").unwrap_or_else(|| default_favorites(&pinned));
+    const INPUT: &str = "teclado e mouse";
+    Data {
+        look: look(Some(&kf)),
+        pinned,
+        favorites,
+        by_category: text("menu", "ordem").as_deref() == Some("categoria"),
+        side_panel: flag("menu", "painel_favoritos", true),
+        web_search: text("busca", "web").unwrap_or("https://www.google.com/search?q=%s".into()),
+        energy: Energy {
+            blank: ByPower {
+                plugged: minutes("tela", "apagar_minutos", 10),
+                // Quem já tinha escolhido um tempo só continua com ele nos dois casos.
+                battery: minutes("tela", "apagar_minutos_bateria", minutes("tela", "apagar_minutos", 5)),
+            },
+            suspend: ByPower {
+                plugged: minutes("energia", "suspender_minutos", 0),
+                battery: minutes("energia", "suspender_minutos_bateria", 0),
+            },
+            lid: pick(&Lid::ALL, text("energia", "tampa")),
+            button: pick(&PowerButton::ALL, text("energia", "botao_ligar")),
+        },
+        input: Input {
+            // Só letras, números e os sinais que os nomes de teclado usam: o valor vai para a configuração do compositor.
+            layout: text(INPUT, "teclado").filter(|l| l.chars().all(|c| c.is_ascii_alphanumeric() || "()_-,".contains(c))),
+            mouse_speed: speed("mouse_velocidade"),
+            touchpad_speed: speed("touchpad_velocidade"),
+            mouse_acceleration: flag(INPUT, "mouse_aceleracao", true),
+            left_handed: flag(INPUT, "canhoto", false),
+            natural_mouse: flag(INPUT, "mouse_rolagem_natural", false),
+            natural_touchpad: flag(INPUT, "touchpad_rolagem_natural", true),
+            tap: flag(INPUT, "touchpad_toque", true),
+        },
+        check_updates: flag("atualizacoes", "procurar", false),
+        quiet: flag("notificacoes", "nao_perturbe", false),
+    }
+}
+
+/// O valor escrito no arquivo, ou o primeiro da lista, que é o padrão.
+fn pick<T: Copy>(all: &[(T, &str, &str)], text: Option<String>) -> T {
+    all.iter().find(|(_, id, _)| Some(*id) == text.as_deref()).unwrap_or(&all[0]).0
+}
+
+/// Grava uma preferência. O arquivo é lido de novo antes, para não perder o que outro processo da Wind gravou.
+pub fn save(group: &str, key: &str, value: &str) {
+    let file = path();
+    let kf = read();
+    kf.set_string(group, key, value);
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(e) = kf.save_to_file(&file) {
+        eprintln!("wind-shell: não consegui salvar {}: {e}", file.display());
+    }
+}
+
 impl Config {
     pub fn load() -> Self {
-        let kf = read();
-        let list =
-            |g: &str, k: &str| -> Option<Vec<String>> { kf.string_list(g, k).ok().map(|l| l.iter().map(|s| s.to_string()).collect()) };
-        let text = |g: &str, k: &str| kf.string(g, k).ok().map(|s| s.to_string()).filter(|s| !s.is_empty());
-        let pinned = list("dock", "fixados").unwrap_or_else(default_apps);
-        let favorites = list("menu", "favoritos").unwrap_or_else(|| default_favorites(&pinned));
-        Config(Rc::new(RefCell::new(Data {
-            look: look(Some(&kf)),
-            pinned,
-            favorites,
-            by_category: text("menu", "ordem").as_deref() == Some("categoria"),
-            side_panel: kf.boolean("menu", "painel_favoritos").unwrap_or(true),
-            web_search: text("busca", "web").unwrap_or("https://www.google.com/search?q=%s".into()),
-            blank_minutes: kf.integer("tela", "apagar_minutos").ok().and_then(|m| u32::try_from(m).ok()).unwrap_or(10).min(24 * 60),
-            quiet: kf.boolean("notificacoes", "nao_perturbe").unwrap_or(false),
-        })))
+        Config(Rc::new(RefCell::new(parse())))
+    }
+
+    /// Lê o arquivo de novo, depois de uma mudança feita pelas configurações.
+    pub fn reload(&self) {
+        *self.0.borrow_mut() = parse();
     }
 
     pub fn get(&self) -> std::cell::Ref<'_, Data> {
         self.0.borrow()
-    }
-
-    fn save(&self, group: &str, key: &str, value: Value) {
-        let file = path();
-        let kf = glib::KeyFile::new();
-        let _ = kf.load_from_file(&file, glib::KeyFileFlags::KEEP_COMMENTS);
-        match value {
-            Value::List(l) => kf.set_value(group, key, &l.iter().map(|s| format!("{s};")).collect::<String>()),
-            Value::Text(t) => kf.set_string(group, key, t),
-        }
-        if let Some(dir) = file.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Err(e) = kf.save_to_file(&file) {
-            eprintln!("wind-shell: não consegui salvar {}: {e}", file.display());
-        }
     }
 
     pub fn toggle_pinned(&self, id: &str) {
@@ -178,7 +274,7 @@ impl Config {
             toggle(&mut d.pinned, id);
             d.pinned.clone()
         };
-        self.save("dock", "fixados", Value::List(list));
+        save("dock", "fixados", &join(&list));
     }
 
     pub fn toggle_favorite(&self, id: &str) {
@@ -187,23 +283,22 @@ impl Config {
             toggle(&mut d.favorites, id);
             d.favorites.clone()
         };
-        self.save("menu", "favoritos", Value::List(list));
+        save("menu", "favoritos", &join(&list));
     }
 
     pub fn set_quiet(&self, on: bool) {
         self.0.borrow_mut().quiet = on;
-        self.save("notificacoes", "nao_perturbe", Value::Text(if on { "true" } else { "false" }));
+        save("notificacoes", "nao_perturbe", if on { "true" } else { "false" });
     }
 
     pub fn set_by_category(&self, on: bool) {
         self.0.borrow_mut().by_category = on;
-        self.save("menu", "ordem", Value::Text(if on { "categoria" } else { "alfabetica" }));
+        save("menu", "ordem", if on { "categoria" } else { "alfabetica" });
     }
 }
 
-enum Value {
-    List(Vec<String>),
-    Text(&'static str),
+fn join(list: &[String]) -> String {
+    list.iter().map(|s| format!("{s};")).collect()
 }
 
 fn toggle(list: &mut Vec<String>, id: &str) {

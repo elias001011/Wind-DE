@@ -1,4 +1,4 @@
-# Tema escuro (grafite): só as cores que mudam em relação ao preto.
+# Tema escuro sem o preto absoluto (grafite): só as cores que mudam.
 window.active.border.color: #35363d
 window.inactive.border.color: #2a2b31
 window.active.title.bg.color: #1b1c20
