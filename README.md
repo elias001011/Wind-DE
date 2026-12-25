@@ -180,6 +180,10 @@ Se você editar o arquivo à mão, `wind-shell recarregar` aplica. Janelas e ata
 
 A Wind não muda as preferências do GNOME nem de outro ambiente: o tema, a cor e o teclado escolhidos aqui só valem na sessão da Wind.
 
+## Licenças
+
+A Wind ainda não tem uma licença escolhida. As bibliotecas que entram dentro do programa são todas de licença livre e permissiva (MIT, Apache 2.0 e parecidas); a lista e os textos estão em `licencas/terceiros.txt` e vão no pacote. Os ícones, a montanha de fundo e os temas de janela foram desenhados para a Wind. O labwc (GPL 2) e os outros programas são instalados pela distribuição, à parte.
+
 ## Idiomas
 
 Português e inglês, conforme o idioma do sistema. Quem usa outro idioma vê o inglês. Os textos em inglês ficam em `idiomas/en.po`, e um dos testes avisa quando falta algum.

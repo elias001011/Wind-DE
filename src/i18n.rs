@@ -144,4 +144,15 @@ mod tests {
         }
         assert!(missing.is_empty(), "sem tradução: {missing:#?}");
     }
+
+    /// Biblioteca nova precisa entrar na lista de licenças: `licencas/gerar.py` refaz.
+    #[test]
+    fn licences_are_up_to_date() {
+        let list = include_str!("../licencas/terceiros.txt");
+        let field = |t: &str, k: &str| Some(t.split_once(&format!("{k} = \""))?.1.split('"').next()?.to_string());
+        for p in include_str!("../Cargo.lock").split("[[package]]").filter(|p| p.contains("source = ")) {
+            let line = format!("\n{} {}: ", field(p, "name").unwrap(), field(p, "version").unwrap());
+            assert!(list.contains(&line), "falta em terceiros.txt: {line}");
+        }
+    }
 }

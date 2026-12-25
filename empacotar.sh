@@ -9,6 +9,11 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 DESTDIR="$root/pkg" ./install.sh
 install -Dm644 README.md -t "$root/pkg/usr/share/doc/wind"
+{
+    echo "Wind: ainda sem licença definida."
+    echo
+    cat licencas/terceiros.txt
+} > "$root/pkg/usr/share/doc/wind/copyright"
 
 # Descobre as bibliotecas e versões mínimas de verdade.
 mkdir -p "$root/debian" "$root/pkg/DEBIAN" dist
