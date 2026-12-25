@@ -1,6 +1,7 @@
 //! Wind: dock, menu iniciar, ilha do sistema, avisos, bandeja e papel de parede em um processo só.
 //! A tela de bloqueio e a janela de senha rodam à parte, e só enquanto estão na tela.
 
+mod accounts;
 mod apps;
 mod areas;
 mod ask;

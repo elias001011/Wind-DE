@@ -5,7 +5,7 @@ use crate::config::Config;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::weather_view::Sky;
-use crate::{apps, dialog, dock, files, power};
+use crate::{accounts, apps, dialog, dock, files, power};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -23,7 +23,16 @@ enum Row {
     Header(String),
     App(apps::App),
     File(files::Found),
+    Cloud(accounts::Found),
     Web(String),
+}
+
+/// O que a busca achou até agora. Cada parte chega no seu tempo.
+#[derive(Default)]
+struct Results {
+    apps: Vec<Row>,
+    files: Vec<files::Found>,
+    cloud: Vec<accounts::Found>,
 }
 
 pub struct Menu {
@@ -47,6 +56,7 @@ pub struct Menu {
     selection: gtk::SingleSelection,
     results_view: gtk::ListView,
     ticket: Arc<AtomicU64>,
+    found: RefCell<Results>,
 }
 
 impl Menu {
@@ -186,6 +196,7 @@ impl Menu {
             selection,
             results_view,
             ticket: Arc::default(),
+            found: RefCell::default(),
         });
         me.list_view.set_factory(Some(&me.factory(px(30))));
         me.results_view.set_factory(Some(&me.factory(px(34))));
@@ -466,12 +477,13 @@ impl Menu {
                     };
                     detail.set_label(&shown);
                     detail.set_visible(true);
-                    let icon = if f.is_dir {
-                        gio::ThemedIcon::new("folder").upcast()
-                    } else {
-                        gio::content_type_get_icon(&gio::content_type_guess(Some(&f.path), None::<&[u8]>).0)
-                    };
-                    image.set_from_gicon(&icon);
+                    image.set_from_gicon(&file_icon(&f.path, f.is_dir));
+                }
+                Row::Cloud(f) => {
+                    name.set_label(&f.name);
+                    detail.set_label(if f.folder.is_empty() { "Na nuvem" } else { &f.folder });
+                    detail.set_visible(true);
+                    image.set_from_gicon(&file_icon(f.name.as_ref(), f.is_dir));
                 }
                 Row::Web(q) => {
                     name.set_label(&format!("Pesquisar “{q}” na web"));
@@ -558,38 +570,61 @@ impl Menu {
             true => apps::search(&self.apps.borrow(), &query, 5).into_iter().cloned().map(Row::App).collect(),
             false => Vec::new(),
         };
-        self.show_results(&query, hits.clone(), Vec::new());
+        *self.found.borrow_mut() = Results { apps: hits, ..Default::default() };
+        self.show_results(&query);
         self.stack.set_visible_child_name("results");
-        if query.chars().count() < 2 || !prefs.find_files {
+        if query.chars().count() < 2 {
             return;
         }
-        let (me, ticket) = (self.clone(), self.ticket.clone());
-        glib::spawn_future_local(async move {
-            // Espera a pessoa terminar de digitar antes de ler o disco.
-            glib::timeout_future(std::time::Duration::from_millis(140)).await;
-            if ticket.load(Ordering::Relaxed) != mine {
-                return;
-            }
-            let (t, q) = (ticket.clone(), query.clone());
-            let found = gio::spawn_blocking(move || files::search(glib::home_dir(), q, 5, t, mine)).await.unwrap_or_default();
-            if ticket.load(Ordering::Relaxed) == mine && !found.is_empty() {
-                me.show_results(&query, hits, found);
-            }
-        });
+        if prefs.find_files {
+            let (me, ticket, query) = (self.clone(), self.ticket.clone(), query.clone());
+            glib::spawn_future_local(async move {
+                // Espera a pessoa terminar de digitar antes de ler o disco.
+                glib::timeout_future(std::time::Duration::from_millis(140)).await;
+                if ticket.load(Ordering::Relaxed) != mine {
+                    return;
+                }
+                let (t, q) = (ticket.clone(), query.clone());
+                let files = gio::spawn_blocking(move || files::search(glib::home_dir(), q, 5, t, mine)).await.unwrap_or_default();
+                if ticket.load(Ordering::Relaxed) == mine && !files.is_empty() {
+                    me.found.borrow_mut().files = files;
+                    me.show_results(&query);
+                }
+            });
+        }
+        if prefs.find_cloud && query.chars().count() > 2 && crate::system::has(accounts::PROGRAM) {
+            let (me, ticket) = (self.clone(), self.ticket.clone());
+            glib::spawn_future_local(async move {
+                // O servidor é da pessoa: uma pergunta por palavra, e não por letra.
+                glib::timeout_future(std::time::Duration::from_millis(450)).await;
+                if ticket.load(Ordering::Relaxed) != mine {
+                    return;
+                }
+                let cloud = accounts::search(&query, 5).await;
+                if ticket.load(Ordering::Relaxed) == mine && !cloud.is_empty() {
+                    me.found.borrow_mut().cloud = cloud;
+                    me.show_results(&query);
+                }
+            });
+        }
     }
 
-    fn show_results(&self, query: &str, apps: Vec<Row>, files: Vec<files::Found>) {
+    fn show_results(&self, query: &str) {
         let before = self.selection.selected();
+        let found = self.found.borrow();
         let mut rows = Vec::new();
-        let kept = apps.len();
-        if !apps.is_empty() {
-            rows.push(Row::Header("Aplicativos".into()));
-            rows.extend(apps);
+        let kept = found.apps.len();
+        for (title, list) in [
+            ("Aplicativos", found.apps.clone()),
+            ("Arquivos", found.files.iter().cloned().map(Row::File).collect()),
+            ("Nextcloud", found.cloud.iter().cloned().map(Row::Cloud).collect()),
+        ] {
+            if !list.is_empty() {
+                rows.push(Row::Header(title.into()));
+                rows.extend(list);
+            }
         }
-        if !files.is_empty() {
-            rows.push(Row::Header("Arquivos".into()));
-            rows.extend(files.iter().cloned().map(Row::File));
-        }
+        let late = !(found.files.is_empty() && found.cloud.is_empty());
         if self.config.get().menu.find_web {
             rows.push(Row::Header("Web".into()));
             rows.push(Row::Web(query.into()));
@@ -599,7 +634,7 @@ impl Menu {
         }
         replace(&self.results, rows);
         // Quando os arquivos chegam depois, não tira a seleção de um aplicativo já escolhido.
-        let keep = !files.is_empty() && before != gtk::INVALID_LIST_POSITION && before as usize <= kept;
+        let keep = late && before != gtk::INVALID_LIST_POSITION && before as usize <= kept;
         self.selection.set_selected(if keep { before.max(1) } else { 1 });
         self.results_view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
     }
@@ -624,6 +659,7 @@ impl Menu {
             Row::Header(_) => return,
             Row::App(a) => apps::launch(&a.info),
             Row::File(f) => apps::open_uri(&gio::File::for_path(&f.path).uri()),
+            Row::Cloud(f) => apps::open_uri(&f.uri),
             Row::Web(q) => {
                 let q = glib::Uri::escape_string(q, None, false);
                 apps::open_uri(&self.config.get().web_search.replace("%s", &q));
@@ -697,6 +733,13 @@ impl Menu {
         });
         pop.popup();
     }
+}
+
+fn file_icon(path: &std::path::Path, is_dir: bool) -> gio::Icon {
+    if is_dir {
+        return gio::ThemedIcon::new("folder").upcast();
+    }
+    gio::content_type_get_icon(&gio::content_type_guess(Some(path), None::<&[u8]>).0)
 }
 
 fn row_at(model: &gio::ListStore, pos: u32) -> Option<Row> {

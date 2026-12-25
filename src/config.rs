@@ -119,6 +119,8 @@ pub struct Menu {
     pub find_apps: bool,
     pub find_files: bool,
     pub find_web: bool,
+    /// Procurar nas contas do Nextcloud.
+    pub find_cloud: bool,
     pub button: Opens,
     pub super_key: Opens,
 }
@@ -386,6 +388,7 @@ fn parse() -> Data {
             find_apps: flag("busca", "aplicativos", true),
             find_files: flag("busca", "arquivos", true),
             find_web: flag("busca", "internet", true),
+            find_cloud: flag("busca", "nuvem", false),
             button: pick(&Opens::ALL, text("menu", "botao")),
             super_key: pick(&Opens::ALL, text("menu", "tecla_super")),
         },
