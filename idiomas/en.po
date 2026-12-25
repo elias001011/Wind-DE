@@ -2071,3 +2071,45 @@ msgstr "Super + (+), (-) and 0"
 
 msgid "CD ou DVD"
 msgstr "CD or DVD"
+
+msgid "Se algo der errado"
+msgstr "If something goes wrong"
+
+msgid "Salvar"
+msgstr "Save"
+
+msgid "Junta versões, preferências e avisos da Wind em um arquivo. Nada é enviado: ele fica com você."
+msgstr "Gathers versions, preferences and Wind's messages in a file. Nothing is sent: it stays with you."
+
+msgid "Relato de erro"
+msgstr "Problem report"
+
+msgid "Salvo em {}. Leia antes de mandar para alguém."
+msgstr "Saved to {}. Read it before you send it to anyone."
+
+msgid "Não consegui salvar o arquivo."
+msgstr "Couldn't save the file."
+
+msgid "Volta a aparência e o jeito de usar para como a Wind vem. Monitores, teclado e aplicativos fixados ficam."
+msgstr "Puts the look and the way it works back to how Wind comes. Monitors, keyboard and pinned apps stay."
+
+msgid "Restaurar padrões"
+msgstr "Restore defaults"
+
+msgid "Aplicativos, arquivos e contas não mudam. Dá para desfazer logo depois."
+msgstr "Apps, files and accounts don't change. You can undo it right after."
+
+msgid "Restaurar os padrões da Wind?"
+msgstr "Restore Wind's defaults?"
+
+msgid "Não consegui gravar as preferências."
+msgstr "Couldn't save the preferences."
+
+msgid "Desfazer"
+msgstr "Undo"
+
+msgid "Tudo voltou ao padrão."
+msgstr "Everything is back to the defaults."
+
+msgid "As suas preferências estão de volta."
+msgstr "Your preferences are back."

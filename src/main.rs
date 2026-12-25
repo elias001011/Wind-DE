@@ -43,6 +43,7 @@ mod polkit;
 mod portal;
 mod power;
 mod programs;
+mod report;
 mod secret;
 mod session;
 mod settings;

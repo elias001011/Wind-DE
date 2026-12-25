@@ -1,16 +1,18 @@
 //! Página Sobre: versões e peças do computador. É tudo lido na hora, só para mostrar.
 
-use super::{App, Card, head, page, row};
+use super::{App, Card, head, page, row, say};
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
+use crate::{apps, config, dialog, report};
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use std::path::Path;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 
-pub fn build(_: &Rc<App>) -> gtk::Widget {
+pub fn build(app: &Rc<App>) -> gtk::Widget {
     let root = page();
     let brand = gtk::Box::builder().spacing(px(18)).css_classes(["set-brand"]).build();
     let mark = gtk::Box::builder().css_classes(["set-mark"]).valign(gtk::Align::Center).build();
@@ -30,6 +32,7 @@ pub fn build(_: &Rc<App>) -> gtk::Widget {
 
     let parts = page();
     root.append(&parts);
+    let app = app.clone();
     glib::spawn_future_local(async move {
         let Ok(facts) = gio::spawn_blocking(facts).await else { return };
         let mut text = format!("Wind {}\n", env!("CARGO_PKG_VERSION"));
@@ -47,12 +50,83 @@ pub fn build(_: &Rc<App>) -> gtk::Widget {
             parts.append(&card.0);
         }
         copy.set_sensitive(true);
+        parts.append(&head(tr("Se algo der errado")));
+        let card = Card::new();
+        card.add(&help(text.clone()));
+        card.add(&defaults(&app));
+        parts.append(&card.0);
         copy.connect_clicked(move |b| {
             b.clipboard().set_text(&text);
             b.set_label(tr("Copiado"));
         });
     });
     root.upcast()
+}
+
+fn action(text: &str) -> gtk::Button {
+    gtk::Button::builder().label(text).css_classes(["pill-button"]).valign(gtk::Align::Center).build()
+}
+
+/// Junta o que ajuda a entender um problema em um arquivo, que a pessoa manda se quiser.
+fn help(facts: String) -> gtk::Box {
+    let save = action(tr("Salvar"));
+    let detail = tr("Junta versões, preferências e avisos da Wind em um arquivo. Nada é enviado: ele fica com você.");
+    let line = row(Some("text"), tr("Relato de erro"), detail, Some(save.upcast_ref()));
+    let l = line.downgrade();
+    let saved: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+    save.connect_clicked(move |b| {
+        if let Some(file) = &*saved.borrow() {
+            return apps::open_uri(&gio::File::for_path(file).uri());
+        }
+        b.set_sensitive(false);
+        let (b, l, facts, saved) = (b.clone(), l.clone(), facts.clone(), saved.clone());
+        glib::spawn_future_local(async move {
+            let done = gio::spawn_blocking(move || report::write(&facts)).await;
+            b.set_sensitive(true);
+            let Some(line) = l.upgrade() else { return };
+            match done {
+                Ok(Ok(file)) => {
+                    let short = file.to_string_lossy().replace(&*glib::home_dir().to_string_lossy(), "~");
+                    say(&line, &tf!("Salvo em {}. Leia antes de mandar para alguém.", short));
+                    b.set_label(tr("Abrir"));
+                    saved.replace(Some(file));
+                }
+                _ => say(&line, tr("Não consegui salvar o arquivo.")),
+            }
+        });
+    });
+    line
+}
+
+fn defaults(app: &Rc<App>) -> gtk::Box {
+    let button = action(tr("Restaurar"));
+    let detail = tr("Volta a aparência e o jeito de usar para como a Wind vem. Monitores, teclado e aplicativos fixados ficam.");
+    let line = row(Some("history"), tr("Restaurar padrões"), detail, Some(button.upcast_ref()));
+    let (l, a) = (line.downgrade(), app.clone());
+    let done = Rc::new(Cell::new(false));
+    button.connect_clicked(move |b| {
+        let (b, l, a, done) = (b.clone(), l.clone(), a.clone(), done.clone());
+        glib::spawn_future_local(async move {
+            let result = if done.get() {
+                config::undo_reset()
+            } else {
+                let lines = [tr("Aplicativos, arquivos e contas não mudam. Dá para desfazer logo depois.").to_string()];
+                if !dialog::ask("wind-padroes", "history", tr("Restaurar os padrões da Wind?"), &lines, &[], tr("Restaurar")).await {
+                    return;
+                }
+                config::reset()
+            };
+            let Some(line) = l.upgrade() else { return };
+            if result.is_err() {
+                return say(&line, tr("Não consegui gravar as preferências."));
+            }
+            done.set(!done.get());
+            a.refresh();
+            b.set_label(if done.get() { tr("Desfazer") } else { tr("Restaurar") });
+            say(&line, if done.get() { tr("Tudo voltou ao padrão.") } else { tr("As suas preferências estão de volta.") });
+        });
+    });
+    line
 }
 
 type Facts = Vec<(&'static str, Vec<(&'static str, String)>)>;

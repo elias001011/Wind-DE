@@ -252,7 +252,7 @@ pub struct Config(Rc<RefCell<Data>>);
 
 const SYSTEM_DIR: &str = "/usr/share/wind";
 
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     glib::user_config_dir().join("wind/wind.conf")
 }
 
@@ -487,6 +487,39 @@ pub fn save(group: &str, key: &str, value: &str) {
     if let Err(e) = kf.save_to_file(&file) {
         eprintln!("wind-shell: não consegui salvar {}: {e}", file.display());
     }
+}
+
+/// O que não é gosto, e por isso não volta ao padrão: monitores, teclado, aplicativos fixados e os que abrem junto.
+fn kept(group: &str, key: &str) -> bool {
+    group.starts_with("monitor")
+        || group == "inicio"
+        || (group == "teclado e mouse" && key == "teclado")
+        || ["fixados", "favoritos"].contains(&key)
+}
+
+fn backup() -> PathBuf {
+    path().with_extension("antes")
+}
+
+/// Volta as preferências ao padrão. As de agora ficam em uma cópia, para `undo_reset`.
+pub fn reset() -> std::io::Result<()> {
+    if path().exists() {
+        std::fs::copy(path(), backup())?;
+    }
+    let old = read();
+    let new = glib::KeyFile::new();
+    for group in old.groups().iter() {
+        for key in old.keys(group).iter().flat_map(|k| k.iter()) {
+            if let (true, Ok(value)) = (kept(group, key), old.value(group, key)) {
+                new.set_value(group, key, &value);
+            }
+        }
+    }
+    new.save_to_file(path()).map_err(std::io::Error::other)
+}
+
+pub fn undo_reset() -> std::io::Result<()> {
+    std::fs::rename(backup(), path())
 }
 
 impl Config {

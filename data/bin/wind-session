@@ -24,4 +24,8 @@ fi
 if [ -z "$WIND_NESTED" ] && command -v dbus-update-activation-environment >/dev/null; then
     dbus-update-activation-environment --systemd XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_DATA_DIRS DCONF_PROFILE QT_QPA_PLATFORMTHEME 2>/dev/null
 fi
+# O que a Wind e o labwc avisam vai para o diário do systemd, que já cuida do tamanho. É de lá que sai o relato de erro.
+if [ -z "$WIND_NESTED" ] && command -v systemd-cat >/dev/null && [ -S /run/systemd/journal/stdout ]; then
+    exec systemd-cat -t wind labwc -C "$config"
+fi
 exec labwc -C "$config"

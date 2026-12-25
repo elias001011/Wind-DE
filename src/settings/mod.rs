@@ -187,6 +187,19 @@ impl App {
         self.badge.set_visible(n > 0);
     }
 
+    /// As outras páginas são montadas de novo quando forem abertas, com os valores que estão valendo.
+    fn refresh(&self) {
+        self.reload();
+        let shown = self.stack.visible_child();
+        let mut next = self.stack.first_child();
+        while let Some(page) = next {
+            next = page.next_sibling();
+            if Some(&page) != shown.as_ref() {
+                self.stack.remove(&page);
+            }
+        }
+    }
+
     /// Grava uma preferência e aplica na hora.
     pub fn save(&self, group: &str, key: &str, value: &str) {
         config::save(group, key, value);

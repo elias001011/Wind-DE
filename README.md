@@ -57,6 +57,8 @@ A tela de bloqueio confere a mesma senha da sua conta. Se ela cair, volta sozinh
    Volte com **Ctrl + Alt + F1** ou **F2** (depende da tela de login).
 3. Em último caso, no mesmo terminal, `pkill -x labwc` encerra a sessão da Wind e volta para a tela de login. O que não estava salvo se perde.
 
+Depois, em Configurações, **Sobre**, "Relato de erro" junta em um arquivo de texto as versões, as preferências e os avisos da Wind e do labwc. Nada é enviado. O nome do usuário, o do computador, a cidade do clima e os monitores ficam de fora. Na mesma página, "Restaurar padrões" desfaz as mudanças de aparência e de uso, e dá para voltar atrás.
+
 Se a janela de senha de administrador não abrir, o comando com `sudo` em um terminal continua funcionando igual.
 
 As regras da senha ficam em `/etc/pam.d/wind-bloqueio`. Sem esse arquivo a Wind não bloqueia, para não prender ninguém.
@@ -164,6 +166,14 @@ suspender_minutos_bateria=0
 [atualizacoes]
 # procurar sozinho, uma vez por dia
 procurar=false
+
+[acessibilidade]
+lupa=false
+contraste=false
+sem_animacoes=false
+leitor=false
+teclado_na_tela=false
+mouse_pelo_teclado=false
 ```
 
 Se você editar o arquivo à mão, `wind-shell recarregar` aplica. Janelas e atalhos: copie `/usr/share/wind/labwc` para `~/.config/wind/labwc`, edite `rc.xml` e use o mesmo comando.
@@ -178,7 +188,7 @@ Português e inglês, conforme o idioma do sistema. Quem usa outro idioma vê o 
 
 Nada além da interface. Ela dorme até chegar um evento e acorda uma vez por minuto para o relógio. O som avisa quando muda, sem ninguém perguntar; o Bluetooth só é consultado com o painel aberto e só procura aparelhos na página dele, e a busca de arquivos lê o disco só enquanto você digita, sem índice. As notificações ficam na memória e somem ao sair da sessão. As senhas dos aplicativos ficam no chaveiro do sistema (gnome-keyring), que só abre se um aplicativo pedir. O desenho da interface é feito pelo processador, então ela não ocupa a placa de vídeo.
 
-O que vem desligado não existe para o sistema até você ligar: o histórico de cópias, a luz noturna, o clima, a busca na nuvem, os pontos de restauração e a procura por atualizações. O clima só pergunta à internet quando o menu abre e a resposta guardada passou de 30 minutos.
+O que vem desligado não existe para o sistema até você ligar: o histórico de cópias, a luz noturna, o clima, a busca na nuvem, os pontos de restauração, o teclado na tela, o leitor de tela e a procura por atualizações. O clima só pergunta à internet quando o menu abre e a resposta guardada passou de 30 minutos.
 
 ## O que é baixado só quando você usa
 
@@ -187,6 +197,8 @@ O que vem desligado não existe para o sistema até você ligar: o histórico de
 | Tela, Luz noturna | `wlsunset` |
 | Contas, Adicionar | `gnome-online-accounts-gtk` e `gvfs` |
 | Restauração | `timeshift` |
+| Acessibilidade, Teclado na tela | `wvkbd` |
+| Acessibilidade, Leitor de tela | `orca` e a voz `espeak-ng` |
 
 Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
@@ -235,6 +247,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/areas.rs`, `src/shots.rs`, `src/desk.rs` | Áreas de trabalho, miniaturas e ícones na área de trabalho |
 | `src/clips.rs`, `src/media.rs`, `src/drives.rs` | Super + V, música e pendrives |
 | `src/weather.rs`, `src/weather_view.rs`, `src/keyring.rs` | Clima e a chave no chaveiro |
+| `src/report.rs` | Relato de erro |
 | `src/support.rs`, `src/helper.rs`, `src/pointer.rs` | Teclado na tela, leitor de tela, luz noturna e mouse pelo teclado |
 | `src/accounts.rs`, `src/store.rs`, `src/system.rs` | Contas e Nextcloud, a loja do GNOME e o que é baixado sob demanda |
 | `src/programs.rs`, `src/space.rs` | Aplicativos instalados e espaço em disco |
