@@ -320,6 +320,8 @@ fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'sta
         .max_content_height(px(420))
         .build();
     let pop = gtk::Popover::builder().child(&scroll).has_arrow(false).css_classes(["wind-menu"]).build();
+    // Sem isto, o "crescer" das opções chega até a linha e empurra o valor dela.
+    pop.set_hexpand(false);
     let pick = Rc::new(pick);
     let mut current = None;
     for (i, (text, now)) in options.into_iter().enumerate() {

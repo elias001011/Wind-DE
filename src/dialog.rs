@@ -12,6 +12,8 @@ use std::rc::Rc;
 
 pub struct Dialog {
     pub window: gtk::Window,
+    /// Textos abaixo do título, na ordem em que vieram.
+    pub lines: Vec<gtk::Label>,
     pub note: gtk::Label,
     pub no: gtk::Button,
     pub yes: gtk::Button,
@@ -47,6 +49,7 @@ impl Dialog {
         let texts =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).valign(gtk::Align::Center).hexpand(true).build();
         texts.append(&ui::label(title, "ask-title"));
+        let mut labels = Vec::new();
         for text in lines {
             let l = ui::label(text, "dim");
             l.set_wrap(true);
@@ -55,6 +58,7 @@ impl Dialog {
             l.set_hexpand(true);
             l.set_lines(4);
             texts.append(&l);
+            labels.push(l);
         }
         head.append(&texts);
         panel.append(&head);
@@ -71,7 +75,7 @@ impl Dialog {
         buttons.append(&yes);
         panel.append(&buttons);
         window.set_child(Some(&panel));
-        Dialog { window, note, no, yes }
+        Dialog { window, lines: labels, note, no, yes }
     }
 
     /// Chama `f` no Esc, no Cancelar e se a janela for fechada por fora.

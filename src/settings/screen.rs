@@ -115,10 +115,9 @@ fn change(root: gtk::Box, app: Rc<App>, before: Monitor, wish: Wish) {
 
 async fn keep() -> bool {
     let (tx, rx) = async_channel::bounded(1);
-    let line = |n: u32| format!("Volta como estava em {n} segundos.");
-    let d = Dialog::new("wind-tela", "monitor", "Manter a tela assim?", &[], None, "Manter");
+    let line = |n: u32| format!("Volta como estava em {n} {}.", if n == 1 { "segundo" } else { "segundos" });
+    let d = Dialog::new("wind-tela", "monitor", "Manter a tela assim?", &[line(PATIENCE)], None, "Manter");
     d.no.set_label("Voltar");
-    d.note.set_label(&line(PATIENCE));
     let t = tx.clone();
     d.yes.connect_clicked(move |_| {
         let _ = t.try_send(true);
@@ -127,7 +126,7 @@ async fn keep() -> bool {
     d.on_cancel(move || {
         let _ = t.try_send(false);
     });
-    let (left, note) = (Cell::new(PATIENCE), d.note.downgrade());
+    let (left, note) = (Cell::new(PATIENCE), d.lines[0].downgrade());
     glib::timeout_add_seconds_local(1, move || {
         left.set(left.get() - 1);
         let Some(n) = note.upgrade().filter(|_| left.get() > 0) else {
