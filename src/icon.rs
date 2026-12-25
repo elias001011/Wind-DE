@@ -30,7 +30,7 @@ pub fn named(name: &str) -> Shape {
     match name {
         // Marca provisória: três rajadas de vento que se enrolam na ponta.
         "wind" => {
-            shape("M3.5 9 H12.6 A2.7 2.7 0 1 0 9.9 6.3 M3.5 13 H18 A2.9 2.9 0 1 0 15.1 10.1 M6.5 17 H13.4 A2.2 2.2 0 1 1 11.2 19.2", "")
+            shape("M2.5 8.6 H9.2 A2.7 2.7 0 1 0 6.99 4.35 M2.5 12.4 H18 A3.2 3.2 0 1 0 15.38 7.36 M5.5 16.2 H13.2 A2.7 2.7 0 1 1 10.99 20.45", "")
         }
         "search" => shape("M17 10.75 A6.25 6.25 0 1 1 4.5 10.75 A6.25 6.25 0 1 1 17 10.75 Z M15.3 15.3 L20 20", ""),
         "wifi" => shape(WIFI, WIFI_DOT),

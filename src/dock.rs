@@ -33,7 +33,7 @@ impl Dock {
         let window = ui::bar(app, "wind-dock", false);
         let pill = gtk::Box::builder().css_classes(["pill", "dock"]).height_request(ui::bar_height()).build();
         let start = gtk::ToggleButton::builder()
-            .child(&Icon::new("wind", px(25)))
+            .child(&Icon::new("wind", px(34)))
             .css_classes(["dock-item", "start"])
             .tooltip_text("Menu iniciar")
             .valign(gtk::Align::Center)

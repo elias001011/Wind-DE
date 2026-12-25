@@ -13,7 +13,7 @@ pub fn build(_: &Rc<App>) -> gtk::Widget {
     let root = page();
     let brand = gtk::Box::builder().spacing(px(18)).css_classes(["set-brand"]).build();
     let mark = gtk::Box::builder().css_classes(["set-mark"]).valign(gtk::Align::Center).build();
-    let wind = Icon::new("wind", px(34));
+    let wind = Icon::new("wind", px(42));
     wind.set_hexpand(true);
     mark.append(&wind);
     mark.set_hexpand(false);
