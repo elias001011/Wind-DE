@@ -2113,3 +2113,6 @@ msgstr "Everything is back to the defaults."
 
 msgid "As suas preferências estão de volta."
 msgstr "Your preferences are back."
+
+msgid "Saia e entre de novo para usar a Wind nova."
+msgstr "Log out and back in to use the new Wind."

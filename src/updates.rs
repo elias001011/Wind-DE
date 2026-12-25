@@ -39,6 +39,13 @@ pub struct Item {
     pub flatpak: bool,
 }
 
+impl Item {
+    /// A própria Wind: a sessão aberta continua com a versão antiga até sair.
+    pub fn is_wind(&self) -> bool {
+        self.name == "Wind" && !self.flatpak
+    }
+}
+
 /// O que a última verificação encontrou.
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Known {
@@ -328,7 +335,7 @@ fn group(all: &[Package], sizes: &HashMap<String, u64>, app: impl Fn(&str) -> Op
         }
     }
     for (name, list) in groups {
-        let kernel = name.starts_with("Kernel");
+        let kernel = name == tr("Kernel do Linux");
         // O kernel novo chega como outro pacote: o antigo não aparece no plano.
         let main = list.iter().find(|p| p.old.is_some()).unwrap_or(&list[0]);
         out.push(Item {
@@ -508,6 +515,8 @@ pub fn install_now() -> glib::ExitCode {
         tr("Nem tudo foi instalado. Veja em Configurações.")
     } else if k.items.iter().any(|i| i.restart) {
         tr("Reinicie quando puder para usar o kernel novo.")
+    } else if k.items.iter().any(Item::is_wind) {
+        tr("Saia e entre de novo para usar a Wind nova.")
     } else {
         tr("Tudo em dia.")
     };

@@ -256,6 +256,7 @@ impl Page {
                 }
             };
             let restart = me.known.borrow().items.iter().any(|i| i.restart);
+            let wind = me.known.borrow().items.iter().any(Item::is_wind);
             me.working(false);
             *me.known.borrow_mut() = updates::known();
             me.show();
@@ -264,6 +265,8 @@ impl Page {
             } else if restart {
                 me.note.set_label(tr("Reinicie para usar o kernel novo."));
                 me.offer_restart();
+            } else if wind {
+                me.note.set_label(tr("Saia e entre de novo para usar a Wind nova."));
             }
         });
     }

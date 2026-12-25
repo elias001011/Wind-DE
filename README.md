@@ -21,7 +21,7 @@ A interface roda em um processo só (`wind-shell`, em Rust + GTK4), por cima do 
 Feita para o Debian Testing. Também roda no Ubuntu 26.04, onde os testes são feitos hoje:
 
 ```sh
-sudo apt install ./wind_0.4.0_amd64.deb
+sudo apt install ./wind_0.5.0_amd64.deb
 ```
 
 O GNOME (ou o que você usa) continua igual. A Wind entra como uma opção a mais.
@@ -226,7 +226,7 @@ Para abrir o histórico guardado: `git clone wind.bundle wind`.
 
 ```sh
 sudo apt install build-essential cargo pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev libpam0g-dev libpolkit-agent-1-dev dconf-cli
-./empacotar.sh        # gera dist/wind_0.4.0_amd64.deb
+./empacotar.sh        # gera dist/wind_0.5.0_amd64.deb
 cargo test
 ```
 
