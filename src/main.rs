@@ -8,6 +8,7 @@ mod autostart;
 mod awake;
 mod bt;
 mod bus;
+mod clamp;
 mod clock;
 mod colors;
 mod config;
@@ -23,14 +24,17 @@ mod markup;
 mod menu;
 mod net;
 mod notices;
+mod outputs;
 mod pam;
 mod polkit;
 mod portal;
 mod power;
 mod secret;
 mod session;
+mod settings;
 mod tray;
 mod ui;
+mod updates;
 mod wl;
 
 use gtk::prelude::*;
@@ -83,6 +87,8 @@ Sem comando, inicia a interface. Com a interface aberta:
   recarregar     lê de novo o wind.conf e aplica o que mudou
 
 Funciona mesmo com a interface fechada:
+  configuracoes [página]
+                 abre as configurações: aparencia, tela, energia, teclado, inicio, atualizacoes, sobre
   bloquear       bloqueia a tela até a senha da conta ser digitada";
 
 fn main() -> glib::ExitCode {
@@ -90,6 +96,17 @@ fn main() -> glib::ExitCode {
     let command = match arg.as_deref() {
         None => None,
         Some(c) if COMMANDS.contains(&c) => Some(c),
+        Some("configuracoes") => return settings::run(std::env::args().nth(2)),
+        Some(updates::INSTALL) => return updates::install_now(),
+        Some(updates::CHECK) => {
+            return match updates::check() {
+                Ok(_) => glib::ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("wind-shell: atualizações: {e}");
+                    glib::ExitCode::FAILURE
+                }
+            };
+        }
         Some("preparar") => return session::prepare(),
         Some("bloquear") => return lock::supervise(),
         Some(lock::SCREEN) => return lock::screen(std::env::args().nth(2).is_some()),
@@ -127,9 +144,8 @@ fn main() -> glib::ExitCode {
 
 /// Entrega o comando para a interface que já está rodando, sem abrir o GTK de novo.
 fn send(command: &str) -> glib::ExitCode {
-    let path = format!("/{}", ID.replace('.', "/"));
     let call = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).and_then(|c| {
-        let args = (command, Vec::<glib::Variant>::new(), std::collections::HashMap::<String, glib::Variant>::new()).to_variant();
+        let (path, args) = order(command);
         c.call_sync(
             Some(ID),
             &path,
@@ -148,6 +164,28 @@ fn send(command: &str) -> glib::ExitCode {
             eprintln!("wind-shell: a interface não está aberta ({e})");
             glib::ExitCode::FAILURE
         }
+    }
+}
+
+fn order(command: &str) -> (String, glib::Variant) {
+    let args = (command, Vec::<glib::Variant>::new(), std::collections::HashMap::<String, glib::Variant>::new()).to_variant();
+    (format!("/{}", ID.replace('.', "/")), args)
+}
+
+/// O mesmo que `send`, para as configurações: não espera a resposta.
+pub fn tell(command: &'static str) {
+    glib::spawn_future_local(async move {
+        if let Some(c) = bus::session().await {
+            let (path, args) = order(command);
+            let _ = bus::call(&c, &bus::object(ID, path), "org.gtk.Actions", "Activate", Some(&args)).await;
+        }
+    });
+}
+
+/// Abre as configurações em uma página.
+pub fn settings_page(page: &str) {
+    if let Err(e) = std::process::Command::new(lock::own_program()).args(["configuracoes", page]).env_remove("GSK_RENDERER").spawn() {
+        eprintln!("wind-shell: não consegui abrir as configurações: {e}");
     }
 }
 
@@ -181,6 +219,13 @@ async fn listen_lock() {
                 eprintln!("wind-shell: não bloqueei: {e}");
             }
         }));
+    }
+}
+
+/// Resolução e escala escolhidas para os monitores ligados.
+fn restore_monitors() {
+    if std::env::var_os("WIND_NESTED").is_none() {
+        glib::spawn_future_local(async { gio::spawn_blocking(outputs::restore).await });
     }
 }
 
@@ -237,6 +282,7 @@ fn start(app: &gtk::Application) {
     let notices = notices::Notices::new(app, config.clone(), dock.clone(), &clock);
     let n = notices.clone();
     dock.on_windows(move || n.windows_changed());
+    let schedule = updates::Schedule::new(config.clone(), notices.clone(), dock.clone());
     let rules = energy::Rules::start(config.clone(), screen.clone(), notices.clone());
     let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app));
     glib::spawn_future_local(polkit::serve());
@@ -291,6 +337,7 @@ fn start(app: &gtk::Application) {
                 screen.send(wl::Command::Wallpaper(look.wallpaper));
             }
             rules.reload();
+            schedule.reload();
             session::update(&config);
         }
     };
@@ -343,7 +390,11 @@ fn start(app: &gtk::Application) {
         });
         w.present();
     }
-    display.monitors().connect_items_changed(move |m, _, _, _| {
+    restore_monitors();
+    display.monitors().connect_items_changed(move |m, _, _, added| {
+        if added > 0 {
+            restore_monitors();
+        }
         if m.n_items() > 0 {
             for w in &bars {
                 w.set_visible(false);

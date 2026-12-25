@@ -28,6 +28,12 @@ pub fn watch_battery(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::Wa
     bus::watch(c, display_device().bus, Some(&display_device().path), None, f)
 }
 
+/// Este computador tem uma tampa que o sistema enxerga?
+pub async fn has_lid(c: &gio::DBusConnection) -> bool {
+    let o = bus::object("org.freedesktop.UPower", "/org/freedesktop/UPower");
+    bus::props(c, &o, "org.freedesktop.UPower").await.is_some_and(|p| p.flag("LidIsPresent"))
+}
+
 /// Avisa quando o computador volta da suspensão, para acertar o relógio.
 pub fn watch_wake(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::Watch {
     c.subscribe_to_signal(
@@ -122,6 +128,10 @@ pub async fn profiles(c: &gio::DBusConnection) -> Option<Profiles> {
     let mut all: Vec<String> = p.get("Profiles")?.iter().filter_map(|d| d.get::<bus::Props>()).map(|d| d.text("Profile")).collect();
     all.reverse();
     Some(Profiles { active: p.text("ActiveProfile"), all })
+}
+
+pub fn watch_profiles(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::Watch {
+    bus::watch(c, PPD, Some(&ppd().path), None, f)
 }
 
 pub async fn set_profile(c: &gio::DBusConnection, id: &str) -> Result<(), glib::Error> {

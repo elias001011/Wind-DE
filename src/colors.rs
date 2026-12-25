@@ -105,6 +105,7 @@ pub fn css(theme: Theme, accent: Accent) -> String {
         ("accent", main),
         ("accent-up", lighter(main)),
         ("on-accent", text_on(main)),
+        ("neutral", ACCENTS[0].rgb(theme.is_dark())),
         ("lock-accent", lock),
         ("lock-up", lighter(lock)),
         ("lock-on", text_on(lock)),

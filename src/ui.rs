@@ -107,7 +107,12 @@ pub fn style(display: &gdk::Display, look: &crate::config::Look) {
 pub fn recolor(look: &crate::config::Look) {
     STYLE.with_borrow(|css| {
         if let Some(css) = css {
-            css.load_from_string(&format!("{}{}", colors::css(look.theme, look.accent), scale_css(include_str!("../data/style.css"))));
+            let shapes = scale_css(include_str!("../data/style.css"));
+            // Vale para as janelas prontas do GTK, como a de escolher um arquivo.
+            if let Some(s) = gtk::Settings::default() {
+                s.set_gtk_application_prefer_dark_theme(look.theme.is_dark());
+            }
+            css.load_from_string(&format!("{}{shapes}{}", colors::css(look.theme, look.accent), crate::settings::dots()));
         }
     });
 }

@@ -27,7 +27,8 @@ pub fn all(config: &Config) -> Vec<Program> {
     for (dir, system) in dirs {
         for f in std::fs::read_dir(dir.join("autostart")).into_iter().flatten().flatten() {
             let id = f.file_name().to_string_lossy().into_owned();
-            if id.ends_with(".desktop") {
+            // O serviço de acessibilidade já é aberto pelo sistema quando algum app precisa.
+            if id.ends_with(".desktop") && !id.starts_with("at-spi") {
                 // O da pessoa toma o lugar do que tem o mesmo nome no sistema.
                 found.insert(id, (f.path(), system));
             }

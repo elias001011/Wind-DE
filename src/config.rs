@@ -250,6 +250,11 @@ fn pick<T: Copy>(all: &[(T, &str, &str)], text: Option<String>) -> T {
     all.iter().find(|(_, id, _)| Some(*id) == text.as_deref()).unwrap_or(&all[0]).0
 }
 
+/// Lê uma preferência avulsa, como as de cada monitor.
+pub fn text(group: &str, key: &str) -> Option<String> {
+    read().string(group, key).ok().map(|s| s.to_string()).filter(|s| !s.is_empty())
+}
+
 /// Grava uma preferência. O arquivo é lido de novo antes, para não perder o que outro processo da Wind gravou.
 pub fn save(group: &str, key: &str, value: &str) {
     let file = path();

@@ -67,6 +67,33 @@ pub fn drawing(path: &Path) -> Option<gio::Icon> {
     svg.then(|| gio::FileIcon::new(&gio::File::for_path(path)).upcast())
 }
 
+/// Miniatura cortada para cobrir `w` por `h`. Demora com fotos grandes: chame fora da interface.
+pub fn thumbnail(path: &Path, w: i32, h: i32) -> Option<gdk::Texture> {
+    let t = gdk::Texture::from_filename(path).ok()?;
+    let (iw, ih) = (t.width(), t.height());
+    let mut data = vec![0u8; iw as usize * ih as usize * 4];
+    t.download(&mut data, iw as usize * 4);
+    drop(t);
+    let src = cairo::ImageSurface::create_for_data(data, cairo::Format::ARgb32, iw, ih, iw * 4).ok()?;
+    let k = f64::max(w as f64 / iw as f64, h as f64 / ih as f64);
+    draw(&src, w, h, k, ((w as f64 - iw as f64 * k) / 2.0, (h as f64 - ih as f64 * k) / 2.0))
+}
+
+fn draw(src: &cairo::ImageSurface, w: i32, h: i32, k: f64, at: (f64, f64)) -> Option<gdk::Texture> {
+    let mut dst = cairo::ImageSurface::create(cairo::Format::ARgb32, w, h).ok()?;
+    {
+        let cr = cairo::Context::new(&dst).ok()?;
+        cr.translate(at.0, at.1);
+        cr.scale(k, k);
+        cr.set_source_surface(src, 0.0, 0.0).ok()?;
+        cr.source().set_filter(cairo::Filter::Good);
+        cr.paint().ok()?;
+    }
+    let stride = dst.stride() as usize;
+    let bytes = glib::Bytes::from_owned(dst.data().ok()?.to_vec());
+    Some(gdk::MemoryTexture::new(w, h, gdk::MemoryFormat::B8g8r8a8Premultiplied, &bytes, stride).upcast())
+}
+
 /// Reduz imagens grandes para não ocupar memória à toa.
 fn shrink(t: gdk::Texture) -> gdk::Texture {
     let (w, h) = (t.width(), t.height());
@@ -82,17 +109,7 @@ fn small(t: &gdk::Texture, w: i32, h: i32) -> Option<gdk::Texture> {
     let src = cairo::ImageSurface::create_for_data(data, cairo::Format::ARgb32, w, h, w * 4).ok()?;
     let k = KEEP as f64 / w.max(h) as f64;
     let (nw, nh) = (((w as f64 * k) as i32).max(1), ((h as f64 * k) as i32).max(1));
-    let mut dst = cairo::ImageSurface::create(cairo::Format::ARgb32, nw, nh).ok()?;
-    {
-        let cr = cairo::Context::new(&dst).ok()?;
-        cr.scale(k, k);
-        cr.set_source_surface(&src, 0.0, 0.0).ok()?;
-        cr.source().set_filter(cairo::Filter::Good);
-        cr.paint().ok()?;
-    }
-    let stride = dst.stride() as usize;
-    let bytes = glib::Bytes::from_owned(dst.data().ok()?.to_vec());
-    Some(gdk::MemoryTexture::new(nw, nh, gdk::MemoryFormat::B8g8r8a8Premultiplied, &bytes, stride).upcast())
+    draw(&src, nw, nh, k, (0.0, 0.0))
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@
   <menu id="root-menu" label="Wind">
     <item label="Menu iniciar"><action name="Execute" command="wind-shell menu" /></item>
     <item label="Painel do sistema"><action name="Execute" command="wind-shell painel" /></item>
+    <item label="Configurações"><action name="Execute" command="wind-shell configuracoes" /></item>
     <item label="Capturar tela"><action name="Execute" command="wind-shell captura" /></item>
   </menu>
 </openbox_menu>
