@@ -113,7 +113,10 @@ entry selection, text selection { background-color: alpha(var(--w-accent), 0.35)
 .sky-focus.roomy .sky-city { font-size: 20px; }
 .sky-focus.roomy .sky-text { font-size: 16.5px; }
 .sky-hours { padding-top: 8px; border-top: 1px solid var(--w-line); }
-.wind-popup button.sky-pill { min-height: 44px; padding: 0 14px 0 11px; border-radius: 99px; }
+/* A pílula fica na linha dos botões de sessão, então tem as mesmas cores que eles. */
+.wind-popup button.sky-pill { min-height: 44px; padding: 0 14px 0 11px; border-radius: 99px; background-color: var(--w-up); }
+.wind-popup button.sky-pill:hover { background-color: var(--w-hover); }
+.wind-popup button.sky-pill:active { background-color: var(--w-press); }
 .sky-pill .sky-now { font-size: 22px; }
 .sky-pill .sky-city, .sky-pill .sky-text { font-size: 13px; font-weight: 500; line-height: 1.15; }
 .beside .clock-card { padding-right: 0; }
