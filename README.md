@@ -1,15 +1,17 @@
 # Wind
 
-Ambiente gráfico leve para Linux, feito para jogos e simplicidade. Esta é a **fase 3**: a interface completa e o aplicativo de configurações, com o atualizador do sistema.
+Ambiente gráfico leve para Linux, feito para jogos e simplicidade. Esta é a **fase 4**: a interface completa, personalizável, e o aplicativo de configurações com tudo do dia a dia em um lugar só.
 
-- **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro.
-- **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão.
-- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, rede, Bluetooth e energia.
+- **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
+- **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima fica ao lado do relógio, se você ligar, com previsão e alertas ao clicar.
+- **Áreas de trabalho** com miniatura das janelas e busca. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
+- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, rede, Bluetooth, energia e música.
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
 - **Bandeja**: aplicativos em segundo plano, como Steam e Discord. A setinha só aparece quando há algum.
 - **Tela de bloqueio** e **senha de administrador** no mesmo estilo.
-- **Configurações**: tema claro ou escuro, cor de destaque, plano de fundo, tela, energia, teclado e mouse, o que abre ao iniciar e atualizações. Fecha de verdade: não fica nada rodando.
+- **Configurações**: aparência, dock, menu, janelas, monitores e luz noturna, som, energia, teclado e mouse, acessibilidade, aplicativos, contas, armazenamento, restauração e atualizações. Fecha de verdade: não fica nada rodando.
 - **Atualizador único**: apt e Flatpak na mesma lista. Só procura quando você pede, ou uma vez por dia se você ligar a chave, e nunca instala sozinho.
+- **Aplicativos de fora** no mesmo visual: os do GNOME, os antigos em GTK 3 e os do KDE seguem o tema, a letra e a cor.
 - **Papel de parede** próprio: três montanhas na neve.
 
 A interface roda em um processo só (`wind-shell`, em Rust + GTK4), por cima do compositor **labwc** oficial. A tela de bloqueio e a janela de senha rodam à parte, e só enquanto estão na tela: assim uma falha na interface não libera o computador, e a senha nunca passa pelo processo que fica aberto o tempo todo.
@@ -19,7 +21,7 @@ A interface roda em um processo só (`wind-shell`, em Rust + GTK4), por cima do 
 Feita para o Debian Testing. Também roda no Ubuntu 26.04, onde os testes são feitos hoje:
 
 ```sh
-sudo apt install ./wind_0.3.0_amd64.deb
+sudo apt install ./wind_0.4.0_amd64.deb
 ```
 
 O GNOME (ou o que você usa) continua igual. A Wind entra como uma opção a mais.
@@ -66,6 +68,11 @@ As regras da senha ficam em `/etc/pam.d/wind-bloqueio`. Sem esse arquivo a Wind 
 | Super | Menu iniciar (digite para buscar) |
 | Super + A | Painel do sistema |
 | Super + N | Notificações |
+| Super + V | Histórico do copiar e colar (vem desligado; a chave fica em Teclado e mouse) |
+| Super + Tab | Áreas de trabalho e janelas |
+| Ctrl + Super + setas | Ir para a área ao lado |
+| Shift + Super + setas | Levar a janela para a área ao lado |
+| Ctrl + Shift + Esc | Monitor do sistema, se houver um instalado |
 | Super + I | Configurações |
 | Super + 1 a 9 | Abrir ou trazer o aplicativo daquele lugar da dock |
 | Super + T | Usar a dock pelo teclado |
@@ -76,6 +83,7 @@ As regras da senha ficam em `/etc/pam.d/wind-bloqueio`. Sem esse arquivo a Wind 
 | Super + F | Tela cheia |
 | Super + Q ou Alt + F4 | Fechar a janela |
 | Alt + Tab | Trocar de janela |
+| Super + (+), (-) e 0 | Lupa, com a chave em Acessibilidade |
 | Print | Capturar a tela inteira |
 | Shift + Print ou Super + Shift + S | Capturar uma área |
 
@@ -103,6 +111,14 @@ imagem=/caminho/da/imagem.png
 
 [dock]
 fixados=org.gnome.Ptyxis.desktop;firefox.desktop;org.gnome.Nautilus.desktop;
+# flutuante ou largura
+estilo=flutuante
+# embaixo, em-cima, esquerda ou direita
+posicao=embaixo
+tamanho=68
+# em porcentagem
+transparencia=0
+ocultar=false
 
 [menu]
 favoritos=org.gnome.Ptyxis.desktop;steam.desktop;
@@ -111,8 +127,27 @@ ordem=alfabetica
 # false esconde o lado dos favoritos e do relógio
 painel_favoritos=true
 
+relogio=true
+# menu, areas ou nada
+botao=menu
+tecla_super=menu
+
 [busca]
+aplicativos=true
+arquivos=true
+internet=true
+# pergunta às contas do Nextcloud
+nuvem=false
 web=https://www.google.com/search?q=%s
+
+[janelas]
+encaixar=true
+maximizar=true
+espaco=8
+
+[areas]
+usar=true
+quantidade=4
 
 [tela]
 # minutos parado até a tela apagar; 0 nunca apaga. Não vale com jogo ou vídeo em tela cheia.
@@ -137,6 +172,24 @@ A Wind não muda as preferências do GNOME nem de outro ambiente: o tema, a cor 
 
 Nada além da interface. Ela dorme até chegar um evento e acorda uma vez por minuto para o relógio. O som avisa quando muda, sem ninguém perguntar; o Bluetooth só é consultado com o painel aberto e só procura aparelhos na página dele, e a busca de arquivos lê o disco só enquanto você digita, sem índice. As notificações ficam na memória e somem ao sair da sessão. As senhas dos aplicativos ficam no chaveiro do sistema (gnome-keyring), que só abre se um aplicativo pedir. O desenho da interface é feito pelo processador, então ela não ocupa a placa de vídeo.
 
+O que vem desligado não existe para o sistema até você ligar: o histórico de cópias, a luz noturna, o clima, a busca na nuvem, os pontos de restauração e a procura por atualizações. O clima só pergunta à internet quando o menu abre e a resposta guardada passou de 30 minutos.
+
+## O que é baixado só quando você usa
+
+| Onde | O que baixa |
+|---|---|
+| Tela, Luz noturna | `wlsunset` |
+| Contas, Adicionar | `gnome-online-accounts-gtk` e `gvfs` |
+| Restauração | `timeshift` |
+
+Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
+
+**Loja.** A Wind não traz uma. Se você instalar a do GNOME (`gnome-software` e `gnome-software-plugin-flatpak`), aqui ela só procura e instala: as atualizações ficam na página Atualizações, e ela é encerrada pouco depois de fechar a janela, quando termina o que estava fazendo.
+
+**Clima.** Sem cadastro, os dados são do [Open-Meteo](https://open-meteo.com) (CC BY 4.0, grátis para uso não comercial). Com uma chave sua dá para usar o OpenWeather grátis ou o One Call 4.0, que traz os alertas. A chave fica no chaveiro do sistema.
+
+**Restauração.** O ponto fica no mesmo disco e guarda o sistema, não os seus arquivos. Não substitui um backup.
+
 ## Atualizações
 
 "Verificar" lê as listas do apt em uma cópia só sua, sem senha, e pergunta ao Flatpak. "Atualizar tudo" pede a senha de administrador se houver algo do apt e faz o mesmo que `apt upgrade`: nunca remove um pacote. Se uma atualização precisar remover algo, a tela diz quantos pacotes estão esperando. Arquivos de configuração que você mudou ficam como estão. Fechar a janela não interrompe a instalação.
@@ -151,7 +204,7 @@ Para abrir o histórico guardado: `git clone wind.bundle wind`.
 
 ```sh
 sudo apt install build-essential cargo pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev libpam0g-dev libpolkit-agent-1-dev dconf-cli
-./empacotar.sh        # gera dist/wind_0.3.0_amd64.deb
+./empacotar.sh        # gera dist/wind_0.4.0_amd64.deb
 cargo test
 ```
 
@@ -172,7 +225,12 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/settings/` | O aplicativo de configurações, uma página por arquivo |
 | `src/updates.rs`, `data/atualizar/` | Atualizador e o ajudante que instala como administrador |
 | `src/session.rs`, `src/portal.rs` | O que a sessão entrega ao compositor e aos aplicativos: tema, cor, teclado |
-| `src/energy.rs`, `src/outputs.rs`, `src/autostart.rs` | Energia, monitores e aplicativos ao iniciar |
+| `src/energy.rs`, `src/outputs.rs`, `src/night.rs`, `src/autostart.rs` | Energia, monitores, luz noturna e aplicativos ao iniciar |
+| `src/areas.rs`, `src/shots.rs`, `src/desk.rs` | Áreas de trabalho, miniaturas e ícones na área de trabalho |
+| `src/clips.rs`, `src/media.rs`, `src/drives.rs` | Super + V, música e pendrives |
+| `src/weather.rs`, `src/weather_view.rs`, `src/keyring.rs` | Clima e a chave no chaveiro |
+| `src/accounts.rs`, `src/store.rs`, `src/system.rs` | Contas e Nextcloud, a loja do GNOME e o que é baixado sob demanda |
+| `src/programs.rs`, `src/space.rs` | Aplicativos instalados e espaço em disco |
 | `src/files.rs`, `src/apps.rs` | Busca de arquivos e aplicativos |
 | `data/labwc/`, `data/themes/` | Configuração e moldura das janelas |
 | `testes/` | Sessão sem monitor com Wi-Fi, Bluetooth e bateria simulados, e os testes de bloqueio, avisos e tela parada |
@@ -180,12 +238,13 @@ Precisa do Rust 1.93 ou mais novo.
 ## O que ainda não faz
 
 - Aplicativos antigos que só conhecem a bandeja do X11 (sem StatusNotifier) não aparecem na setinha.
+- O Google Drive não aparece nos arquivos: a peça do GNOME que fazia isso saiu e a nova ainda não foi lançada.
 - Wi-Fi de empresa (com usuário e senha) ainda precisa ser configurado por fora.
 
 ## Fases
 
 1. Interface: dock, menu, ilha e papel de parede.
 2. Uso diário: notificações, bandeja, bloqueio, senha de administrador e as listas de som, Wi-Fi e Bluetooth completas.
-3. **Configurações** (esta): aplicativo, atualizador, tema claro, cor de destaque, energia e uso só com o teclado.
-4. Personalização e o que falta do dia a dia: dock, menu, janelas, áreas de trabalho, som, contas, armazenamento, restauração e clima.
+3. Configurações: aplicativo, atualizador, tema claro, cor de destaque, energia e uso só com o teclado.
+4. **Personalização e dia a dia** (esta): dock, menu, janelas, áreas de trabalho, som, contas, armazenamento, restauração e clima.
 5. Versão 1.0: polimento, inglês e acessibilidade.
