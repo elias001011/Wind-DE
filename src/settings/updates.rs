@@ -4,7 +4,7 @@ use super::{App, Card, head, page, row, switch};
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
-use crate::updates::{self, Item, Known, Progress};
+use crate::updates::{self, Group, Item, Known, Progress};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -19,8 +19,8 @@ struct Page {
     check: gtk::Button,
     install: gtk::Button,
     lists: gtk::Box,
-    /// Mostra todas as peças do sistema, e não só o total.
-    open: Cell<bool>,
+    /// Grupos que mostram todas as peças do sistema, e não só o total.
+    open: RefCell<Vec<Group>>,
     known: RefCell<Known>,
     busy: Cell<bool>,
 }
@@ -79,18 +79,18 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         check,
         install,
         lists,
-        open: Cell::new(false),
+        open: RefCell::default(),
         known: RefCell::new(updates::known()),
         busy: Cell::new(false),
     });
     let m = me.clone();
     me.check.connect_clicked(move |_| m.look());
     let m = me.clone();
-    me.install.connect_clicked(move |_| m.start());
+    me.install.connect_clicked(move |_| m.start(None));
     me.show();
     // A janela foi fechada e aberta de novo no meio de uma instalação.
     if updates::installing() {
-        me.follow();
+        me.follow(None);
     }
     // A busca automática pode ter achado algo com esta página aberta.
     let m = Rc::downgrade(&me);
@@ -135,60 +135,102 @@ impl Page {
 
     fn list(self: &Rc<Self>, k: &Known) {
         ui::clear(&self.lists);
-        if k.count() > 0 {
-            let card = Card::new();
-            card.0.add_css_class("set-gap");
-            let (parts, known): (Vec<&Item>, Vec<&Item>) = k.items.iter().partition(|i| i.part);
-            for i in known {
-                card.add(&item(i));
-            }
-            if parts.len() == 1 || self.open.get() {
-                for i in &parts {
-                    card.add(&item(i));
-                }
-            } else if !parts.is_empty() {
-                let sum = Item {
-                    name: if card.0.first_child().is_some() {
-                        tf!("Mais {} do sistema", parts.len())
-                    } else {
-                        tf!("{} do sistema", parts.len())
-                    },
-                    detail: tr("Toque para ver").into(),
-                    bytes: parts.iter().map(|i| i.bytes).sum(),
-                    icon: "package".into(),
-                    ..Default::default()
-                };
-                let b = gtk::Button::builder().child(&item(&sum)).css_classes(["set-choice"]).build();
-                let me = Rc::downgrade(self);
-                b.connect_clicked(move |b| {
+        let groups = if k.stale { Vec::new() } else { k.groups() };
+        for g in &groups {
+            let part = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-part"]).build();
+            let title = gtk::Box::builder().build();
+            let name = head(g.title());
+            name.set_hexpand(true);
+            title.append(&name);
+            // Com um grupo só, "Atualizar tudo" já é ele.
+            let along = k.along.get(g).copied();
+            if groups.len() > 1 && (along.is_some() || k.items.iter().all(|i| i.group != *g || i.flatpak)) {
+                let b = gtk::Button::builder().label(tr("Atualizar só este")).css_classes(["set-link"]).valign(gtk::Align::End).build();
+                b.update_property(&[gtk::accessible::Property::Label(&tf!("Atualizar só {}", g.title()))]);
+                b.set_sensitive(!self.busy.get());
+                let (me, g) = (Rc::downgrade(self), *g);
+                b.connect_clicked(move |_| {
                     if let Some(me) = me.upgrade() {
-                        me.open.set(true);
-                        // O botão some: sem isto o foco iria para a próxima chave e a página rolaria.
-                        if let Some(w) = b.root().and_downcast::<gtk::Window>() {
-                            gtk::prelude::GtkWindowExt::set_focus(&w, gtk::Widget::NONE);
-                        }
-                        let k = me.known.borrow().clone();
-                        me.list(&k);
+                        me.start(Some(g));
                     }
                 });
-                card.add(&b);
+                title.append(&b);
             }
-            self.lists.append(&card.0);
+            part.append(&title);
+            if self.lists.first_child().is_none() {
+                part.set_margin_top(px(22));
+            }
+            part.append(&self.group(k, *g).0);
+            if let Some(n) = along.filter(|n| *n > 0 && groups.len() > 1) {
+                let text = if n == 1 {
+                    tr("Sozinho, traz junto 1 pacote de que precisa.").into()
+                } else {
+                    tf!("Sozinho, traz junto {} pacotes de que precisa.", n)
+                };
+                part.append(&ui::note(&text));
+            } else if groups.len() > 1 && along.is_none() && k.items.iter().any(|i| i.group == *g && !i.flatpak) {
+                part.append(&ui::note(tr("Não vai sozinho: precisa do resto da lista.")));
+            }
+            self.lists.append(&part);
         }
         if k.held > 0 && !k.stale {
+            if k.wind_held {
+                self.lists
+                    .append(&ui::note(tr("Há uma Wind nova, mas ela espera o sistema: para entrar agora, removeria outros pacotes.")));
+            }
             let text = if k.held == 1 { tr("1 pacote espera").into() } else { tf!("{} pacotes esperam", k.held) };
-            let n =
-                ui::label(&tf!("{}: para atualizar, o sistema teria que remover outros. A Wind não faz isso sozinha.", text), "set-note");
-            n.set_wrap(true);
-            n.set_ellipsize(gtk::pango::EllipsizeMode::None);
-            self.lists.append(&n);
+            self.lists
+                .append(&ui::note(&tf!("{}: para atualizar, o sistema teria que remover outros. A Wind não faz isso sozinha.", text)));
         }
+    }
+
+    /// O bloco de um grupo: os programas conhecidos e, no fim, as peças do sistema.
+    fn group(self: &Rc<Self>, k: &Known, g: Group) -> Card {
+        let card = Card::new();
+        let (parts, known): (Vec<&Item>, Vec<&Item>) = k.items.iter().filter(|i| i.group == g).partition(|i| i.part);
+        for i in known {
+            card.add(&item(i));
+        }
+        if parts.len() == 1 || self.open.borrow().contains(&g) {
+            for i in &parts {
+                card.add(&item(i));
+            }
+        } else if !parts.is_empty() {
+            let sum = Item {
+                name: if card.0.first_child().is_some() {
+                    tf!("Mais {} do sistema", parts.len())
+                } else {
+                    tf!("{} do sistema", parts.len())
+                },
+                detail: tr("Toque para ver").into(),
+                bytes: parts.iter().map(|i| i.bytes).sum(),
+                icon: "package".into(),
+                ..Default::default()
+            };
+            let b = gtk::Button::builder().child(&item(&sum)).css_classes(["set-choice"]).build();
+            let me = Rc::downgrade(self);
+            b.connect_clicked(move |b| {
+                if let Some(me) = me.upgrade() {
+                    me.open.borrow_mut().push(g);
+                    // O botão some: sem isto o foco iria para a próxima chave e a página rolaria.
+                    if let Some(w) = b.root().and_downcast::<gtk::Window>() {
+                        gtk::prelude::GtkWindowExt::set_focus(&w, gtk::Widget::NONE);
+                    }
+                    let k = me.known.borrow().clone();
+                    me.list(&k);
+                }
+            });
+            card.add(&b);
+        }
+        card
     }
 
     fn working(&self, on: bool) {
         self.busy.set(on);
         self.check.set_sensitive(!on);
         self.install.set_sensitive(!on);
+        // Os botões de cada grupo ficam na lista.
+        self.lists.set_sensitive(!on);
     }
 
     fn look(self: &Rc<Self>) {
@@ -202,7 +244,7 @@ impl Page {
         glib::spawn_future_local(async move {
             let r = gio::spawn_blocking(updates::check).await.unwrap_or_else(|_| Err(tr("A busca falhou.").into()));
             me.working(false);
-            me.open.set(false);
+            me.open.borrow_mut().clear();
             match r {
                 Ok(k) => {
                     *me.known.borrow_mut() = k;
@@ -217,18 +259,18 @@ impl Page {
         });
     }
 
-    fn start(self: &Rc<Self>) {
+    fn start(self: &Rc<Self>, only: Option<Group>) {
         if self.busy.get() {
             return;
         }
-        if let Err(e) = updates::install() {
+        if let Err(e) = updates::install(only) {
             return self.note.set_label(&tf!("Não consegui começar: {}", e));
         }
-        self.follow();
+        self.follow(only);
     }
 
     /// Acompanha a instalação, que roda em outro processo, até ela terminar.
-    fn follow(self: &Rc<Self>) {
+    fn follow(self: &Rc<Self>, only: Option<Group>) {
         self.working(true);
         self.check.set_visible(false);
         self.install.set_visible(false);
@@ -255,8 +297,9 @@ impl Page {
                     break tr("A atualização parou no meio. Tente de novo.").into();
                 }
             };
-            let restart = me.known.borrow().items.iter().any(|i| i.restart);
-            let wind = me.known.borrow().items.iter().any(Item::is_wind);
+            let done = |i: &&Item| only.is_none_or(|g| i.group == g);
+            let restart = me.known.borrow().items.iter().filter(done).any(|i| i.restart);
+            let wind = me.known.borrow().items.iter().filter(done).any(Item::is_wind);
             me.working(false);
             *me.known.borrow_mut() = updates::known();
             me.show();

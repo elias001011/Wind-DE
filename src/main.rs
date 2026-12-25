@@ -136,7 +136,7 @@ fn main() -> glib::ExitCode {
         None => None,
         Some(c) if COMMANDS.contains(&c) => Some(c),
         Some("configuracoes") => return settings::run(std::env::args().nth(2)),
-        Some(updates::INSTALL) => return updates::install_now(),
+        Some(updates::INSTALL) => return updates::install_now(std::env::args().nth(2).and_then(|g| updates::Group::from_key(&g))),
         Some(updates::CHECK) => {
             return match updates::check() {
                 Ok(_) => glib::ExitCode::SUCCESS,

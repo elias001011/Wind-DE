@@ -2128,3 +2128,27 @@ msgstr "Compact"
 
 msgid "Às {}"
 msgstr "At {}"
+
+msgid "Atualizar só este"
+msgstr "Update only this"
+
+msgid "Atualizar só {}"
+msgstr "Update only {}"
+
+msgid "Sozinho, traz junto 1 pacote de que precisa."
+msgstr "On its own, it brings along 1 package it needs."
+
+msgid "Sozinho, traz junto {} pacotes de que precisa."
+msgstr "On its own, it brings along {} packages it needs."
+
+msgid "Não vai sozinho: precisa do resto da lista."
+msgstr "Can't be updated on its own: it needs the rest of the list."
+
+msgid "Há uma Wind nova, mas ela espera o sistema: para entrar agora, removeria outros pacotes."
+msgstr "There's a new Wind, but it's waiting for the system: installing it now would remove other packages."
+
+msgid "O resto continua na lista."
+msgstr "The rest stays on the list."
+
+msgid "Esta parte não vai sozinha: precisaria remover outros pacotes. Nada mudou."
+msgstr "This part can't be updated on its own: it would have to remove other packages. Nothing changed."

@@ -1,12 +1,18 @@
 #!/bin/sh
 # Instala as atualizações do apt. Roda como administrador, chamado pelo polkit depois da senha.
-# Não aceita argumentos e não depende de quem chamou: se a janela fechar, termina o que começou.
+# Não depende de quem chamou: se a janela fechar, termina o que começou.
+# Só aceita uma palavra, desta lista: tudo (o padrão), wind, windos, sistema ou aplicativos.
 [ "$(id -u)" = 0 ] || { echo "Este programa é chamado pelas configurações da Wind." >&2; exit 1; }
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
 export APT_LISTCHANGES_FRONTEND=none NEEDRESTART_MODE=l
 unset APT_CONFIG
 umask 022
 trap '' HUP PIPE
+grupo="${1:-tudo}"
+case "$grupo" in
+tudo | wind | windos | sistema | aplicativos) ;;
+*) echo "Grupo desconhecido." >&2; exit 2 ;;
+esac
 mkdir -p /run/wind
 exec </dev/null >/var/log/wind-atualizacao.log 2>&1 3>/run/wind/atualizacao
 
@@ -51,5 +57,37 @@ tentar dpkg --configure -a || exit 1
 # Uma fonte fora do ar não impede as outras.
 tentar apt update
 echo "etapa:instalar" >&3
-# "upgrade" nunca remove pacotes. Arquivos de configuração que a pessoa mudou ficam como estão.
-apt -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --with-new-pkgs upgrade
+# Arquivos de configuração que a pessoa mudou ficam como estão.
+manter="-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+# "upgrade" nunca remove pacotes.
+[ "$grupo" = tudo ] && exec apt-get -q -y -o APT::Status-Fd=3 -o DPkg::Lock::Timeout=120 $manter --with-new-pkgs upgrade
+
+# Um grupo só: os pacotes dele que têm versão nova, pelo rótulo que cada repositório assina.
+# É a mesma divisão de Group::of, em src/updates.rs.
+bases="debian $(sed -n 's/^ID=//p; s/^ID_LIKE=//p' /etc/os-release | tr -d '"' | tr '\n' ' ')"
+nomes=$(apt-get -s --with-new-pkgs upgrade | awk -v quero="$grupo" -v bases="$bases" '
+    $1 != "Inst" || $3 !~ /^\[/ { next }
+    {
+        resto = substr($0, index($0, "] (") + 3)
+        sub(/^[^ )]+/, "", resto)
+        origem = tolower(resto)
+        if (!sub(/:.*/, "", origem) || origem ~ /[][)]/) origem = ""
+        gsub(/^ +| +$/, "", origem)
+        g = "aplicativos"
+        if (origem == "wind") g = "wind"
+        else if (origem == "windos") g = "windos"
+        else if ($2 == "wind") g = "wind"
+        else {
+            n = split(bases, b, " ")
+            for (i = 1; i <= n; i++) if (index(origem, b[i]) == 1) g = "sistema"
+        }
+        if (g == quero && $2 ~ /^[a-z0-9][a-z0-9.+:-]*$/) print $2
+    }')
+[ -n "$nomes" ] || exit 0
+# Traz junto só o que esses pacotes precisam. Se fosse preciso remover algum outro, não faz nada.
+sozinhos=$(apt-mark showauto $nomes)
+apt $manter --no-remove --only-upgrade install $nomes
+r=$?
+# O apt passa a achar que a pessoa pediu cada um deles: volta a marca de quem veio como dependência.
+[ -z "$sozinhos" ] || apt-mark auto $sozinhos >/dev/null
+exit $r

@@ -21,13 +21,77 @@ use std::time::Duration;
 /// Processos à parte: procurar e instalar.
 pub const CHECK: &str = "--procurar-atualizacoes";
 pub const INSTALL: &str = "--instalar-atualizacoes";
+/// O administrador só recebe uma palavra desta lista: "tudo" ou a chave de um grupo.
 const HELPER: &str = "/usr/lib/wind/wind-atualizar";
 /// Escrito pelo ajudante, que roda como administrador.
 const HELPER_PROGRESS: &str = "/run/wind/atualizacao";
 const HELPER_LOG: &str = "/var/log/wind-atualizacao.log";
 
+/// De quem é cada atualização. Dá para atualizar um grupo só. A ordem é a da página.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
+pub enum Group {
+    /// O ambiente gráfico, que vem das releases dele.
+    Wind,
+    /// O sistema WindOS. Só existe em quem o usa.
+    WindOs,
+    /// A distribuição por baixo.
+    #[default]
+    System,
+    /// Flatpaks e o que vem de outras fontes do apt.
+    Apps,
+}
+
+impl Group {
+    pub const ALL: [Group; 4] = [Group::Wind, Group::WindOs, Group::System, Group::Apps];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Group::Wind => "wind",
+            Group::WindOs => "windos",
+            Group::System => "sistema",
+            Group::Apps => "aplicativos",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Group::ALL.into_iter().find(|g| g.key() == key)
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Group::Wind => "Wind DE",
+            Group::WindOs => "WindOS",
+            Group::System if distro().contains(&"ubuntu".to_string()) => "Ubuntu",
+            Group::System => "Debian",
+            Group::Apps => tr("Aplicativos"),
+        }
+    }
+
+    /// Pelo rótulo (Label) que cada repositório assina; as distribuições sempre têm um. O mesmo teste está em `data/atualizar/wind-atualizar`.
+    fn of(package: &str, origin: &str, distro: &[String]) -> Self {
+        let origin = origin.to_lowercase();
+        match origin.as_str() {
+            "wind" => Group::Wind,
+            "windos" => Group::WindOs,
+            _ if package == "wind" => Group::Wind,
+            o if distro.iter().any(|d| o.starts_with(d)) => Group::System,
+            _ => Group::Apps,
+        }
+    }
+}
+
+/// A distribuição e as que ela usa de base: "debian", "ubuntu".
+fn distro() -> Vec<String> {
+    let text = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let values = text.lines().filter_map(|l| l.strip_prefix("ID=").or(l.strip_prefix("ID_LIKE=")));
+    let mut all: Vec<String> = values.flat_map(|v| v.trim_matches('"').split_whitespace()).map(str::to_lowercase).collect();
+    all.push("debian".into());
+    all
+}
+
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Item {
+    pub group: Group,
     pub name: String,
     /// Versões: "26.3.1 → 26.3.2".
     pub detail: String,
@@ -42,7 +106,7 @@ pub struct Item {
 impl Item {
     /// A própria Wind: a sessão aberta continua com a versão antiga até sair.
     pub fn is_wind(&self) -> bool {
-        self.name == "Wind" && !self.flatpak
+        self.group == Group::Wind
     }
 }
 
@@ -54,6 +118,10 @@ pub struct Known {
     pub items: Vec<Item>,
     /// Esperam porque o apt teria que remover outros pacotes.
     pub held: u32,
+    /// A Wind nova é um dos que esperam.
+    pub wind_held: bool,
+    /// Pacotes de outros grupos que vêm junto quando se atualiza só este. Fora daqui, o grupo não vai sozinho.
+    pub along: BTreeMap<Group, u32>,
     pub warning: String,
     /// Algum programa foi instalado ou removido depois da verificação.
     pub stale: bool,
@@ -66,6 +134,11 @@ impl Known {
 
     pub fn bytes(&self) -> u64 {
         self.items.iter().map(|i| i.bytes).sum()
+    }
+
+    /// Os grupos que têm algo para atualizar.
+    pub fn groups(&self) -> Vec<Group> {
+        Group::ALL.into_iter().filter(|g| self.items.iter().any(|i| i.group == *g)).collect()
     }
 }
 
@@ -91,6 +164,7 @@ pub fn known() -> Known {
         .iter()
         .filter(|g| g.as_str() != "geral")
         .map(|g| Item {
+            group: Group::from_key(&text(g, "grupo")).unwrap_or_default(),
             name: text(g, "nome"),
             detail: text(g, "detalhe"),
             bytes: kf.uint64(g, "bytes").unwrap_or(0),
@@ -104,6 +178,11 @@ pub fn known() -> Known {
         at: kf.int64("geral", "quando").ok(),
         items,
         held: kf.integer("geral", "esperam").unwrap_or(0).max(0) as u32,
+        wind_held: flag("geral", "wind_espera"),
+        along: Group::ALL
+            .into_iter()
+            .filter_map(|g| Some((g, kf.integer("geral", &format!("junto_{}", g.key())).ok()?.max(0) as u32)))
+            .collect(),
         warning: text("geral", "aviso"),
         stale: kf.int64("geral", "dpkg").is_ok_and(|t| t != dpkg_time()),
     }
@@ -114,9 +193,14 @@ fn store(k: &Known) {
     kf.set_int64("geral", "quando", k.at.unwrap_or(0));
     kf.set_int64("geral", "dpkg", dpkg_time());
     kf.set_integer("geral", "esperam", k.held as i32);
+    kf.set_boolean("geral", "wind_espera", k.wind_held);
+    for (g, n) in &k.along {
+        kf.set_integer("geral", &format!("junto_{}", g.key()), *n as i32);
+    }
     kf.set_string("geral", "aviso", &k.warning);
     for (n, i) in k.items.iter().enumerate() {
         let g = format!("{n:04}");
+        kf.set_string(&g, "grupo", i.group.key());
         kf.set_string(&g, "nome", &i.name);
         kf.set_string(&g, "detalhe", &i.detail);
         kf.set_uint64(&g, "bytes", i.bytes);
@@ -157,10 +241,9 @@ pub fn check() -> Result<Known, String> {
     });
     let mut worked = apt.is_none() && flatpak.is_none();
     match apt {
-        Some(Ok((items, held, warning))) => {
+        Some(Ok((plan, warning))) => {
             worked = true;
-            k.items.extend(items);
-            k.held = held;
+            plan.put(&mut k);
             problems.extend(warning);
         }
         Some(Err(e)) => problems.push(e),
@@ -178,10 +261,14 @@ pub fn check() -> Result<Known, String> {
     if !worked {
         return Err(k.warning);
     }
-    k.items.sort_by_key(|i| (i.part, !i.restart, crate::apps::fold(&i.name)));
+    sort(&mut k.items);
     k.at = Some(now());
     store(&k);
     Ok(k)
+}
+
+fn sort(items: &mut [Item]) {
+    items.sort_by_key(|i| (i.group, i.part, !i.restart, crate::apps::fold(&i.name)));
 }
 
 /// Prepara uma configuração do apt que lê as fontes do sistema, mas guarda as listas no cache da pessoa.
@@ -213,12 +300,57 @@ fn private_apt() -> std::io::Result<PathBuf> {
     Ok(main)
 }
 
-type Apt = (Vec<Item>, u32, Option<String>);
+/// O que o apt faria agora.
+#[derive(Default)]
+struct Plan {
+    items: Vec<Item>,
+    held: u32,
+    wind_held: bool,
+    along: BTreeMap<Group, u32>,
+}
 
-fn check_apt() -> Result<Apt, String> {
+impl Plan {
+    fn put(self, k: &mut Known) {
+        k.items.extend(self.items);
+        (k.held, k.wind_held, k.along) = (self.held, self.wind_held, self.along);
+    }
+}
+
+fn apt(conf: &Path, args: &[&str]) -> Result<Output, String> {
+    output(Command::new("apt-get").args(args).env("APT_CONFIG", conf)).ok_or(tr("O apt não abriu.").to_string())
+}
+
+/// Calcula com as listas que já estão no cache, sem usar a rede.
+fn plan(conf: &Path) -> Result<Plan, String> {
+    let run = apt(conf, &["-s", "--with-new-pkgs", "upgrade"])?;
+    if !run.status.success() {
+        return Err(tf!("O apt encontrou um problema: {}", first_error(&String::from_utf8_lossy(&run.stderr))));
+    }
+    let text = String::from_utf8_lossy(&run.stdout).into_owned();
+    let uris = apt(conf, &["--print-uris", "-y", "--with-new-pkgs", "upgrade"])?;
+    let sizes = sizes(&String::from_utf8_lossy(&uris.stdout));
+    let distro = distro();
+    let of = |p: &Package| Group::of(&p.name, &p.origin, &distro);
+    let packages: Vec<Package> = text.lines().filter_map(package).collect();
+    let mut along = BTreeMap::new();
+    for g in Group::ALL {
+        // O mesmo pedido que o ajudante faz para um grupo só.
+        let names: Vec<&str> = packages.iter().filter(|p| p.old.is_some() && of(p) == g).map(|p| p.name.as_str()).collect();
+        if names.is_empty() || names.len() == packages.len() {
+            continue;
+        }
+        let alone = apt(conf, &[&["-s", "--no-remove", "--only-upgrade", "install"], names.as_slice()].concat())?;
+        if alone.status.success() {
+            let text = String::from_utf8_lossy(&alone.stdout).into_owned();
+            along.insert(g, text.lines().filter_map(package).filter(|p| of(p) != g).count() as u32);
+        }
+    }
+    Ok(Plan { items: group(&packages, &sizes, app_name, of), held: held(&text), wind_held: waits(&text, "wind"), along })
+}
+
+fn check_apt() -> Result<(Plan, Option<String>), String> {
     let conf = private_apt().map_err(|e| tf!("Não consegui preparar o apt: {}", e))?;
-    let apt = |args: &[&str]| output(Command::new("apt-get").args(args).env("APT_CONFIG", &conf)).ok_or(tr("O apt não abriu.").to_string());
-    let up = apt(&["update", "-q", "--error-on=any"])?;
+    let up = apt(&conf, &["update", "-q", "--error-on=any"])?;
     let mut warning = None;
     if !up.status.success() {
         let text = String::from_utf8_lossy(&up.stderr).into_owned();
@@ -234,15 +366,7 @@ fn check_apt() -> Result<Apt, String> {
         warning =
             Some(if hosts.is_empty() { tr("Uma das fontes do apt falhou.").into() } else { tf!("Sem resposta de {}.", hosts.join(", ")) });
     }
-    let plan = apt(&["-s", "--with-new-pkgs", "upgrade"])?;
-    if !plan.status.success() {
-        return Err(tf!("O apt encontrou um problema: {}", first_error(&String::from_utf8_lossy(&plan.stderr))));
-    }
-    let plan = String::from_utf8_lossy(&plan.stdout).into_owned();
-    let uris = apt(&["--print-uris", "-y", "--with-new-pkgs", "upgrade"])?;
-    let sizes = sizes(&String::from_utf8_lossy(&uris.stdout));
-    let packages: Vec<Package> = plan.lines().filter_map(package).collect();
-    Ok((group(&packages, &sizes, app_name), held(&plan), warning))
+    Ok((plan(&conf)?, warning))
 }
 
 fn failed_hosts(text: &str) -> Vec<String> {
@@ -266,6 +390,8 @@ struct Package {
     name: String,
     old: Option<String>,
     new: String,
+    /// Rótulo do repositório de onde ele vem: "Debian", "Wind". Vazio se não houver.
+    origin: String,
 }
 
 /// "Inst libc6 [2.41-1] (2.41-2 Debian:testing [amd64])".
@@ -276,8 +402,18 @@ fn package(line: &str) -> Option<Package> {
         Some(r) => r.split_once("] ").map(|(o, r)| (Some(o.to_string()), r))?,
         None => (None, rest),
     };
-    let new = rest.strip_prefix('(')?.split([' ', ')']).next()?;
-    Some(Package { name: name.into(), old, new: new.into() })
+    let rest = rest.strip_prefix('(')?;
+    let new = rest.split([' ', ')']).next()?;
+    // O nome pode ter espaços: "Google LLC:1.0/stable".
+    let origin = rest[new.len()..].split(':').next().filter(|o| !o.contains(['[', ')'])).unwrap_or_default().trim();
+    Some(Package { name: name.into(), old, new: new.into(), origin: origin.into() })
+}
+
+/// O pacote está na lista dos que o apt deixou para trás?
+fn waits(plan: &str, name: &str) -> bool {
+    let mut lines = plan.lines().skip_while(|l| !l.contains("kept back"));
+    lines.next();
+    lines.take_while(|l| l.starts_with(' ')).any(|l| l.split_whitespace().any(|w| w == name))
 }
 
 /// "3 upgraded, 0 newly installed, 0 to remove and 2 not upgraded."
@@ -311,21 +447,24 @@ fn versions(old: Option<&str>, new: &str) -> String {
 }
 
 /// Junta os pacotes que são partes da mesma coisa e dá nome aos que a pessoa conhece.
-fn group(all: &[Package], sizes: &HashMap<String, u64>, app: impl Fn(&str) -> Option<String>) -> Vec<Item> {
+fn group(all: &[Package], sizes: &HashMap<String, u64>, app: impl Fn(&str) -> Option<String>, of: impl Fn(&Package) -> Group) -> Vec<Item> {
     const KERNEL: [&str; 6] = ["linux-image", "linux-headers", "linux-modules", "linux-base", "linux-kbuild", "linux-generic"];
     const MESA: [&str; 7] = ["mesa-", "libgl1-mesa", "libglx-mesa", "libegl-mesa", "libgbm", "libglapi-mesa", "libxatracker"];
-    let mut groups: BTreeMap<&str, Vec<&Package>> = BTreeMap::new();
+    let mut groups: BTreeMap<(Group, &str), Vec<&Package>> = BTreeMap::new();
     let mut out = Vec::new();
     for p in all {
-        let is = |list: &[&str]| list.iter().any(|k| p.name.starts_with(k));
+        let own = of(p);
+        let is = |list: &[&str]| own != Group::Apps && list.iter().any(|k| p.name.starts_with(k));
         if is(&KERNEL) {
-            groups.entry(tr("Kernel do Linux")).or_default().push(p);
+            groups.entry((own, tr("Kernel do Linux"))).or_default().push(p);
         } else if is(&MESA) {
-            groups.entry(tr("Mesa (placa de vídeo)")).or_default().push(p);
+            groups.entry((own, tr("Mesa (placa de vídeo)"))).or_default().push(p);
         } else {
             let name = if p.name == "wind" { Some("Wind".into()) } else { app(&p.name) };
             out.push(Item {
-                part: name.is_none(),
+                group: own,
+                // As peças do WindOS são poucas e têm nome próprio.
+                part: name.is_none() && own != Group::WindOs,
                 icon: if name.is_some() { "app" } else { "package" }.into(),
                 name: name.unwrap_or_else(|| p.name.clone()),
                 detail: versions(p.old.as_deref(), &p.new),
@@ -334,11 +473,12 @@ fn group(all: &[Package], sizes: &HashMap<String, u64>, app: impl Fn(&str) -> Op
             });
         }
     }
-    for (name, list) in groups {
+    for ((own, name), list) in groups {
         let kernel = name == tr("Kernel do Linux");
         // O kernel novo chega como outro pacote: o antigo não aparece no plano.
         let main = list.iter().find(|p| p.old.is_some()).unwrap_or(&list[0]);
         out.push(Item {
+            group: own,
             name: name.into(),
             detail: versions(main.old.as_deref(), &main.new) + if kernel { tr(", pede para reiniciar") } else { "" },
             bytes: list.iter().filter_map(|p| sizes.get(&p.name)).sum(),
@@ -401,6 +541,7 @@ fn flatpaks(new: &str, old: &str) -> Vec<Item> {
             };
             let name = if name.is_empty() { id } else { name };
             Some(Item {
+                group: Group::Apps,
                 name: name.into(),
                 detail,
                 bytes,
@@ -464,12 +605,12 @@ pub fn progress() -> Option<Progress> {
     Some(Progress { percent, text, end: l.next().and_then(|e| e.strip_prefix("fim=")).map(String::from) })
 }
 
-/// Começa a instalação num processo solto da janela.
-pub fn install() -> std::io::Result<()> {
+/// Começa a instalação num processo solto da janela: de um grupo ou, sem ele, de tudo.
+pub fn install(only: Option<Group>) -> std::io::Result<()> {
     use std::os::unix::process::CommandExt;
     let _ = std::fs::remove_file(progress_file());
     let mut c = Command::new(lock::own_program());
-    c.arg(INSTALL).stdin(Stdio::null());
+    c.arg(INSTALL).args(only.map(Group::key)).stdin(Stdio::null());
     unsafe {
         c.pre_exec(|| {
             libc::setsid();
@@ -480,16 +621,18 @@ pub fn install() -> std::io::Result<()> {
 }
 
 /// O processo que instala. Só ele escreve o andamento.
-pub fn install_now() -> glib::ExitCode {
+pub fn install_now(only: Option<Group>) -> glib::ExitCode {
     let Some(_one) = only_one() else { return glib::ExitCode::SUCCESS };
-    let k = known();
+    let mut k = known();
+    // O que fica para depois.
+    let later: Vec<Item> = k.items.extract_if(.., |i| only.is_some_and(|g| i.group != g)).collect();
     let (apt, flatpak) = (k.items.iter().any(|i| !i.flatpak), k.items.iter().any(|i| i.flatpak));
     // O apt fica com a maior parte da barra quando os dois têm o que fazer.
     let share = if apt && flatpak { 80.0 } else { 100.0 };
     let mut trouble = Vec::new();
     if apt {
         say(&Progress { text: tr("Esperando a senha de administrador").into(), ..Default::default() });
-        match install_apt(share) {
+        match install_apt(only, share) {
             Ok(()) => {}
             Err(e) if e.is_empty() => {
                 // A pessoa cancelou a senha: não faz mais nada.
@@ -507,8 +650,22 @@ pub fn install_now() -> glib::ExitCode {
             _ => trouble.push(tr("O Flatpak não conseguiu atualizar tudo.").into()),
         }
     }
-    let rest =
-        Known { at: Some(now()), held: k.held, items: if trouble.is_empty() { Vec::new() } else { k.items.clone() }, ..Default::default() };
+    let mut rest = Known { at: Some(now()), ..Default::default() };
+    if !trouble.is_empty() {
+        rest.items = k.items.clone();
+        rest.items.extend(later);
+        (rest.held, rest.wind_held, rest.along) = (k.held, k.wind_held, k.along.clone());
+    } else if only.is_some() {
+        // O grupo pode ter trazido pacotes de outros: calcula de novo o que falta, sem usar a rede.
+        rest.items.extend(later.into_iter().filter(|i| i.flatpak));
+        match private_apt().map_err(|e| e.to_string()).and_then(|c| plan(&c)) {
+            Ok(p) => p.put(&mut rest),
+            Err(e) => eprintln!("wind-shell: atualizações: {e}"),
+        }
+        sort(&mut rest.items);
+    } else {
+        (rest.held, rest.wind_held) = (k.held, k.wind_held);
+    }
     store(&rest);
     say(&Progress { percent: 100.0, text: tr("Pronto").into(), end: Some(trouble.join(" ")) });
     let body = if !trouble.is_empty() {
@@ -518,17 +675,20 @@ pub fn install_now() -> glib::ExitCode {
     } else if k.items.iter().any(Item::is_wind) {
         tr("Saia e entre de novo para usar a Wind nova.")
     } else {
-        tr("Tudo em dia.")
+        match rest.count() {
+            0 => tr("Tudo em dia."),
+            _ => tr("O resto continua na lista."),
+        }
     };
     notify(tr("Atualizações instaladas"), body);
     if trouble.is_empty() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE }
 }
 
 /// Erro vazio quer dizer que a pessoa cancelou.
-fn install_apt(share: f64) -> Result<(), String> {
+fn install_apt(only: Option<Group>, share: f64) -> Result<(), String> {
     let begin = std::time::SystemTime::now();
     let mut child = Command::new("pkexec")
-        .arg(HELPER)
+        .args([HELPER, only.map_or("tudo", Group::key)])
         .stdin(Stdio::null())
         .spawn()
         .map_err(|_| tr("Falta o programa pkexec para pedir a senha.").to_string())?;
@@ -555,6 +715,12 @@ fn install_apt(share: f64) -> Result<(), String> {
                 }
                 e if e.to_lowercase().contains("lock") => {
                     tr("Outro programa está instalando pacotes. Tente de novo quando ele terminar.").into()
+                }
+                // O ajudante usa "--no-remove" ao atualizar um grupo só.
+                e if only.is_some()
+                    && ["remove is disabled", "unable to correct", "unmet dep"].iter().any(|t| e.to_lowercase().contains(t)) =>
+                {
+                    tr("Esta parte não vai sozinha: precisaria remover outros pacotes. Nada mudou.").into()
                 }
                 e => tf!("O apt parou: {}.", e),
             })
@@ -684,7 +850,7 @@ mod tests {
     #[test]
     fn le_o_plano_do_apt() {
         let p = package("Inst libc6 [2.41-1] (2.41-2 Debian:testing [amd64]) []").unwrap();
-        assert_eq!(p, Package { name: "libc6".into(), old: Some("2.41-1".into()), new: "2.41-2".into() });
+        assert_eq!(p, Package { name: "libc6".into(), old: Some("2.41-1".into()), new: "2.41-2".into(), origin: "Debian".into() });
         assert_eq!(package("Inst linux-image-7.3.9 (7.3.9-1 Debian:testing [amd64])").unwrap().old, None);
         assert_eq!(package("Conf libc6 (2.41-2 Debian:testing [amd64])"), None);
         assert_eq!(held("x\n3 upgraded, 0 newly installed, 0 to remove and 12 not upgraded.\nInst a"), 12);
@@ -707,7 +873,8 @@ mod tests {
 
     #[test]
     fn junta_kernel_e_mesa() {
-        let p = |n: &str, o: Option<&str>, v: &str| Package { name: n.into(), old: o.map(Into::into), new: v.into() };
+        let p =
+            |n: &str, o: Option<&str>, v: &str| Package { name: n.into(), old: o.map(Into::into), new: v.into(), origin: "Debian".into() };
         let all = [
             p("linux-image-7.3.9-amd64", None, "7.3.9-1"),
             p("linux-image-amd64", Some("7.3.8-1"), "7.3.9-1"),
@@ -717,7 +884,7 @@ mod tests {
             p("libc6", Some("2.41-1"), "2.41-2"),
         ];
         let sizes = HashMap::from([("linux-image-7.3.9-amd64".into(), 96), ("libgbm1".into(), 1), ("mesa-vulkan-drivers".into(), 2)]);
-        let g = group(&all, &sizes, |n| (n == "steam-launcher").then(|| "Steam".into()));
+        let g = group(&all, &sizes, |n| (n == "steam-launcher").then(|| "Steam".into()), |_| Group::System);
         let find = |n: &str| g.iter().find(|i| i.name == n).unwrap();
         assert_eq!(g.len(), 4);
         assert_eq!(find("Kernel do Linux").detail, "7.3.8 → 7.3.9, pede para reiniciar");
@@ -725,6 +892,28 @@ mod tests {
         assert_eq!(find("Mesa (placa de vídeo)").bytes, 3);
         assert_eq!(find("Steam").detail, "1.0.0.84 → 1.0.0.85");
         assert!(find("libc6").part && !find("Steam").part);
+    }
+
+    #[test]
+    fn cada_pacote_no_seu_grupo() {
+        let distro = ["debian".to_string()];
+        let of = |l: &str| package(l).map(|p| Group::of(&p.name, &p.origin, &distro)).unwrap();
+        assert_eq!(of("Inst wind [0.5.0] (0.6.0 Wind:stable [amd64])"), Group::Wind);
+        assert_eq!(of("Inst wind [0.5.0] (0.6.0 [amd64])"), Group::Wind);
+        assert_eq!(of("Inst windos-jogos [1] (2 WindOS:stable [all])"), Group::WindOs);
+        assert_eq!(of("Inst libc6 [2.41-1] (2.41-2 Debian:testing, Debian:unstable [amd64]) []"), Group::System);
+        assert_eq!(of("Inst firefox [1] (2 Debian Backports:stable-backports [amd64])"), Group::System);
+        assert_eq!(of("Inst chrome [1] (2 Google LLC:1.0/stable [amd64])"), Group::Apps);
+        assert_eq!(of("Inst brave-origin [1] (2 Brave Software:stable [amd64])"), Group::Apps);
+        assert_eq!(of("Inst avulso [1] (2 stable [amd64])"), Group::Apps);
+        assert_eq!(Group::ALL.map(|g| Group::from_key(g.key())), Group::ALL.map(Some));
+        assert_eq!(Group::from_key("tudo; rm"), None);
+    }
+
+    #[test]
+    fn a_wind_que_espera() {
+        let plan = "Reading...\nThe following packages have been kept back:\n  libfoo1 wind\n  zlib1g\nThe following packages will be upgraded:\n  windos\n";
+        assert!(waits(plan, "wind") && waits(plan, "zlib1g") && !waits(plan, "windos") && !waits("", "wind"));
     }
 
     #[test]
