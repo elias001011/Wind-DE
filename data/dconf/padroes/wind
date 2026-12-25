@@ -4,3 +4,9 @@ font-name='Inter 11'
 
 [org/gnome/desktop/wm/preferences]
 button-layout='appmenu:minimize,maximize,close'
+
+# A loja do GNOME, para quem a instalar, só procura e instala: quem atualiza é a página Atualizações.
+[org/gnome/software]
+allow-updates=false
+download-updates=false
+download-updates-notify=false

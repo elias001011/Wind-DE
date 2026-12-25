@@ -114,6 +114,17 @@ pub fn search<'a>(apps: &'a [App], query: &str, limit: usize) -> Vec<&'a App> {
     hits.into_iter().take(limit).map(|(_, a)| a).collect()
 }
 
+/// O monitor do sistema instalado, para o atalho Ctrl + Shift + Esc.
+pub fn monitor() -> Option<gio::AppInfo> {
+    let known = ["net.nokyan.Resources", "io.missioncenter.MissionCenter", "org.gnome.SystemMonitor", "org.kde.plasma-systemmonitor"];
+    known.iter().find_map(|id| find(&format!("{id}.desktop"))).or_else(|| {
+        gio::AppInfo::all().into_iter().find(|a| {
+            let of = desktop(a).and_then(|d| d.categories()).unwrap_or_default();
+            a.should_show() && of.split(';').any(|c| c == "Monitor") && of.split(';').any(|c| c == "System")
+        })
+    })
+}
+
 /// Descobre o aplicativo dono de uma janela a partir do app_id dela.
 pub fn for_window(app_id: &str) -> Option<gio::AppInfo> {
     if app_id.is_empty() {

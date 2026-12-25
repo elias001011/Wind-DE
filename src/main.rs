@@ -44,6 +44,7 @@ mod session;
 mod settings;
 mod shots;
 mod space;
+mod store;
 mod system;
 mod tray;
 mod ui;
@@ -59,10 +60,11 @@ use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 26] = [
+const COMMANDS: [&str; 27] = [
     "menu",
     "areas",
     "copiar",
+    "monitor",
     "super",
     "painel",
     "notificacoes",
@@ -438,7 +440,7 @@ fn start(app: &gtk::Application) {
         let i = i.clone();
         move || i.step_light(step)
     };
-    let (d, i, c) = (dock.clone(), island.clone(), config.clone());
+    let (d, i, c, tell) = (dock.clone(), island.clone(), config.clone(), notices.clone());
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("areas", Box::new(move || toggle_areas())),
@@ -452,6 +454,15 @@ fn start(app: &gtk::Application) {
         ),
         ("painel", Box::new(move || toggle_panel())),
         ("notificacoes", Box::new(move || notices.popup.toggle())),
+        (
+            "monitor",
+            Box::new(move || match apps::monitor() {
+                Some(a) => apps::launch(&a),
+                None => {
+                    tell.say("info", "Nenhum monitor do sistema", "Instale um pela loja, como o Recursos, e este atalho abre ele.", None)
+                }
+            }),
+        ),
         ("captura", Box::new(shot(false))),
         ("captura-area", Box::new(shot(true))),
         ("recarregar", Box::new(reload)),

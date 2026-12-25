@@ -3,7 +3,7 @@
 use crate::areas::Places;
 use crate::config::{Config, Side};
 use crate::ui::{self, px};
-use crate::{apps, wl};
+use crate::{apps, store, wl};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -106,7 +106,12 @@ impl Dock {
                     }
                     wl::Event::Closed(id) => {
                         me.places.forget(id);
-                        structure |= me.windows.borrow_mut().remove(&id).is_some();
+                        let gone = me.windows.borrow_mut().remove(&id);
+                        structure |= gone.is_some();
+                        if gone.is_some_and(|(_, w)| w.app_id == store::APP_ID) && !me.has_window(store::APP_ID) {
+                            let weak = Rc::downgrade(&me);
+                            store::closed(move || weak.upgrade().is_none_or(|me| me.has_window(store::APP_ID)));
+                        }
                     }
                 }
                 if structure {
@@ -117,6 +122,10 @@ impl Dock {
                 me.settle();
             }
         });
+    }
+
+    fn has_window(&self, app_id: &str) -> bool {
+        self.windows.borrow().values().any(|(_, w)| w.app_id == app_id)
     }
 
     /// Depois que as mudanças acabam de chegar, avisa quem acompanha as janelas.
