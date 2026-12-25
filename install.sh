@@ -65,3 +65,9 @@ install -Dm644 data/portal/wind-portals.conf -t "$d/usr/share/xdg-desktop-portal
 install -Dm644 data/portal/wind.portal -t "$d/usr/share/xdg-desktop-portal/portals"
 install -Dm755 data/atualizar/wind-atualizar data/atualizar/wind-sistema -t "$d/usr/lib/wind"
 install -Dm644 data/atualizar/io.github.elias001011.wind.policy -t "$d/usr/share/polkit-1/actions"
+
+# De onde vêm as versões novas. Só existe depois de criada a chave que assina os pacotes (publicar/LEIA-ME.md).
+if [ -s publicar/wind.asc ]; then
+    install -Dm644 publicar/wind.asc -t "$d/usr/share/keyrings"
+    install -Dm644 publicar/wind.sources -t "$d/etc/apt/sources.list.d"
+fi
