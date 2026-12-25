@@ -9,7 +9,7 @@ const DAYS: [&str; 7] = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quint
 const MONTHS: [&str; 12] =
     ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
-fn now() -> glib::DateTime {
+pub fn now() -> glib::DateTime {
     glib::DateTime::now_local().expect("relógio do sistema")
 }
 

@@ -421,7 +421,7 @@ fn start(app: &gtk::Application) {
         move || {
             let (before, bar) = (config.get().look.clone(), config.get().bar);
             let main_before = config.get().main_monitor.clone();
-            let menu_before = (config.get().menu.clone(), config.get().by_category);
+            let menu_before = (config.get().menu.clone(), config.get().by_category, config.get().favorites.clone());
             config.reload();
             let look = config.get().look.clone();
             let new_bar = config.get().bar;
@@ -447,7 +447,7 @@ fn start(app: &gtk::Application) {
                 bars.arrange(new_bar);
             }
             // O menu é montado de novo, com o que mudou, na próxima vez que abrir.
-            let menu_now = (config.get().menu.clone(), config.get().by_category);
+            let menu_now = (config.get().menu.clone(), config.get().by_category, config.get().favorites.clone());
             if menu_now != menu_before
                 && let Some(m) = menu.take()
             {

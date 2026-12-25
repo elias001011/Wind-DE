@@ -13,10 +13,21 @@ pub struct Shape {
     pub fill: String,
     /// Linhas apagadas, para mostrar o que falta (sinal do Wi-Fi).
     pub faint: String,
+    /// Partes com cor própria, de trás para a frente. Com elas, o resto não é usado.
+    pub paint: Vec<Paint>,
+}
+
+/// Uma parte colorida: a cor no tema escuro, no claro, e o caminho.
+#[derive(Clone)]
+pub struct Paint {
+    dark: u32,
+    light: u32,
+    path: String,
+    line: bool,
 }
 
 fn shape(stroke: &str, fill: &str) -> Shape {
-    Shape { stroke: stroke.into(), fill: fill.into(), faint: String::new() }
+    Shape { stroke: stroke.into(), fill: fill.into(), ..Default::default() }
 }
 
 const SPEAKER: &str = "M4 9.5 H7.2 L11.5 6 V18 L7.2 14.5 H4 Z";
@@ -127,6 +138,11 @@ pub fn named(name: &str) -> Shape {
             "M9.9 5.6 A9 9 0 0 1 12 5.4 C17 5.4 20 9.6 20.8 12 A11 11 0 0 1 18.6 15.2 M14.3 14.5 A3.2 3.2 0 0 1 9.6 9.8 M6.6 7.2 A12 12 0 0 0 3.2 12 C4 14.4 7 18.6 12 18.6 A9 9 0 0 0 16.6 17.3 M4.5 4.5 L19.5 19.5",
             "",
         ),
+        "star" => shape("M12 3.8 L14.5 9.1 L20.3 9.8 L16 13.8 L17.1 19.6 L12 16.7 L6.9 19.6 L8 13.8 L3.7 9.8 L9.5 9.1 Z", ""),
+        "thermometer" => shape(
+            "M14.5 14.2 V6 A2.5 2.5 0 0 0 9.5 6 V14.2 A4 4 0 1 0 14.5 14.2 Z M12 9.5 V16.6",
+            "M13.6 17.2 A1.6 1.6 0 1 1 10.4 17.2 A1.6 1.6 0 1 1 13.6 17.2 Z",
+        ),
         "cloud" => shape("M7.2 18.5 H17 A3.7 3.7 0 0 0 17.6 11.15 A5.6 5.6 0 0 0 6.9 10.4 A4.1 4.1 0 0 0 7.2 18.5 Z", ""),
         "cloud-sun" => shape(
             "M9.4 19.5 H17.4 A3.2 3.2 0 0 0 17.9 13.15 A4.8 4.8 0 0 0 8.8 12.6 A3.5 3.5 0 0 0 9.4 19.5 Z M5.2 11.4 A4 4 0 1 1 11.6 6.9 M8.6 1.8 V3 M3.2 4 L4 4.8 M1.4 9.3 H2.6 M14 4 L13.2 4.8",
@@ -231,6 +247,49 @@ pub fn named(name: &str) -> Shape {
     }
 }
 
+/// Desenho em cores do tempo, para o clima. Os nomes são os de `weather::sky`.
+pub fn sky(name: &str) -> Shape {
+    const SUN: (u32, u32) = (0xffc53d, 0xf5a800);
+    const MOON: (u32, u32) = (0xf3dc9c, 0xd9a82e);
+    const CLOUD: (u32, u32) = (0xe6e9f0, 0xaeb8c8);
+    const SHADE: (u32, u32) = (0x9aa3b5, 0x8792a6);
+    const WATER: (u32, u32) = (0x5cb0ff, 0x2a86dd);
+    const ICE: (u32, u32) = (0xa9dcff, 0x5eaee6);
+    // A nuvem inteira, a menor (na frente do sol) e a mais alta (com algo caindo dela).
+    const FRONT: &str = "M9.6 20 H18.2 A3.3 3.3 0 0 0 18.7 13.45 A5 5 0 0 0 9.1 12.85 A3.6 3.6 0 0 0 9.6 20 Z";
+    const LEFT: &str = "M6.6 20 H15.6 A3.4 3.4 0 0 0 16.1 13.25 A5.1 5.1 0 0 0 6.2 12.65 A3.7 3.7 0 0 0 6.6 20 Z";
+    const HIGH: &str = "M7.2 14.8 H17 A3.5 3.5 0 0 0 17.6 7.85 A5.6 5.6 0 0 0 6.9 7.1 A3.9 3.9 0 0 0 7.2 14.8 Z";
+    let part = |(dark, light), path: &str, line| Paint { dark, light, path: path.into(), line };
+    let fill = |c, path| part(c, path, false);
+    let line = |c, path| part(c, path, true);
+    let paint = match name {
+        "sun" => vec![
+            fill(SUN, "M16.8 12 A4.8 4.8 0 1 1 7.2 12 A4.8 4.8 0 1 1 16.8 12 Z"),
+            line(
+                SUN,
+                "M12 2.6 V3.9 M12 20.1 V21.4 M2.6 12 H3.9 M20.1 12 H21.4 M5.35 5.35 L6.27 6.27 M17.73 17.73 L18.65 18.65 M5.35 18.65 L6.27 17.73 M17.73 6.27 L18.65 5.35",
+            ),
+        ],
+        "moon" => vec![fill(MOON, "M20 14.2 A8.3 8.3 0 1 1 9.8 4 A6.6 6.6 0 0 0 20 14.2 Z")],
+        "cloud-sun" => vec![fill(SUN, "M14.4 9.2 A5.2 5.2 0 1 1 4 9.2 A5.2 5.2 0 1 1 14.4 9.2 Z"), fill(CLOUD, FRONT)],
+        "cloud-moon" => vec![fill(MOON, "M14.6 10.6 A5.9 5.9 0 1 1 8.2 3.2 A4.8 4.8 0 0 0 14.6 10.6 Z"), fill(CLOUD, FRONT)],
+        "rain" => vec![fill(CLOUD, HIGH), line(WATER, "M8.5 17.8 L7.5 20.6 M12.4 17.8 L11.4 20.6 M16.3 17.8 L15.3 20.6")],
+        "storm" => vec![fill(SHADE, HIGH), fill(SUN, "M13.2 11.4 L8.9 17 H11.7 L10.4 21.8 L15.4 15.4 H12.5 L14.6 11.4 Z")],
+        "snow" => vec![
+            fill(CLOUD, HIGH),
+            fill(ICE, "M8.6 17 a1.35 1.35 0 1 0 0.01 0 Z M12.2 19.2 a1.35 1.35 0 1 0 0.01 0 Z M15.8 17 a1.35 1.35 0 1 0 0.01 0 Z"),
+        ],
+        "fog" => vec![
+            fill(CLOUD, "M7.4 13 A3.6 3.6 0 0 1 6.9 6.6 A5.4 5.4 0 0 1 17.3 7.4 A3.2 3.2 0 0 1 17.8 13 Z"),
+            line(SHADE, "M4 16.4 H20 M7 19.8 H17"),
+        ],
+        _ => {
+            vec![fill(SHADE, "M12.2 13 H19.4 A2.9 2.9 0 0 0 19.8 7.25 A4.4 4.4 0 0 0 11.4 6.7 A3.2 3.2 0 0 0 12.2 13 Z"), fill(CLOUD, LEFT)]
+        }
+    };
+    Shape { paint, ..Default::default() }
+}
+
 /// Bateria com o miolo proporcional à carga.
 pub fn battery(percent: f64, charging: bool) -> Shape {
     let w = 13.0 * (percent / 100.0).clamp(0.04, 1.0);
@@ -250,6 +309,7 @@ mod imp {
         pub stroke: RefCell<Option<gsk::Path>>,
         pub fill: RefCell<Option<gsk::Path>>,
         pub faint: RefCell<Option<gsk::Path>>,
+        pub paint: RefCell<Vec<(super::Paint, gsk::Path)>>,
         pub size: Cell<i32>,
         pub width: Cell<f32>,
     }
@@ -283,6 +343,18 @@ mod imp {
             let st = gsk::Stroke::new(self.width.get());
             st.set_line_cap(gsk::LineCap::Round);
             st.set_line_join(gsk::LineJoin::Round);
+            // A cor do texto diz se o fundo é claro.
+            let light = color.red() + color.green() + color.blue() < 1.5;
+            for (c, path) in &*self.paint.borrow() {
+                let rgb = if light { c.light } else { c.dark };
+                let part = |shift: u32| (rgb >> shift & 0xff) as f32 / 255.0;
+                let ink = gtk::gdk::RGBA::new(part(16), part(8), part(0), color.alpha());
+                if c.line {
+                    s.append_stroke(path, &st, &ink);
+                } else {
+                    s.append_fill(path, gsk::FillRule::Winding, &ink);
+                }
+            }
             if let Some(p) = &*self.faint.borrow() {
                 s.append_stroke(p, &st, &color.with_alpha(color.alpha() * 0.28));
             }
@@ -327,6 +399,7 @@ impl Icon {
         *self.imp().stroke.borrow_mut() = parse(&shape.stroke);
         *self.imp().fill.borrow_mut() = parse(&shape.fill);
         *self.imp().faint.borrow_mut() = parse(&shape.faint);
+        *self.imp().paint.borrow_mut() = shape.paint.iter().filter_map(|p| Some((p.clone(), parse(&p.path)?))).collect();
         self.queue_draw();
     }
 }

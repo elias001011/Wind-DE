@@ -1,12 +1,12 @@
-//! Clima no menu iniciar: o resumo ao lado do relógio e a tela de detalhes, dentro do próprio menu.
+//! Clima no menu iniciar: o resumo (quadro ou pílula) e a tela de detalhes, dentro do próprio menu.
 
 use crate::apps;
 use crate::clock;
 use crate::config::Config;
 use crate::i18n::tr;
-use crate::icon::Icon;
+use crate::icon::{self, Icon};
 use crate::ui::{self, px};
-use crate::weather::{self, Place, Report, Source, degrees, sky};
+use crate::weather::{self, Hour, Place, Report, Source, Style, degrees, sky};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -14,18 +14,40 @@ use std::rc::Rc;
 
 const NAMES: [&str; 7] = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 
+/// Quantas das próximas horas cabem no quadro grande.
+const NEXT: usize = 6;
+
+/// Jeitos de mostrar o resumo. Quem escolhe é o menu, conforme o que mais está nele.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Shape {
+    /// Quadro ao lado do relógio.
+    Card,
+    /// Quadro no lugar do relógio, na largura toda.
+    Focus,
+    /// Pílula na linha dos botões de sessão.
+    Pill,
+    /// Só o ícone e a temperatura, no menu estreito.
+    Tiny,
+}
+
 pub struct Sky {
-    /// Resumo ao lado do relógio. O clique abre os detalhes.
+    /// Resumo no menu. O clique abre os detalhes.
     pub root: gtk::Button,
     /// Tela de detalhes.
     pub page: gtk::Box,
     pub back: gtk::Button,
     config: Config,
+    shape: Cell<Shape>,
     icon: Icon,
     now: gtk::Label,
-    alarm: Icon,
+    city: gtk::Label,
     text: gtk::Label,
     range: gtk::Label,
+    alarm: gtk::Box,
+    alarm_text: gtk::Label,
+    hours: gtk::Box,
+    /// Há lugar para as próximas horas?
+    roomy: Cell<bool>,
     title: gtk::Label,
     body: gtk::Box,
     credit: gtk::Button,
@@ -38,29 +60,24 @@ pub struct Sky {
 
 impl Sky {
     pub fn new(config: Config) -> Rc<Self> {
-        let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        let top = gtk::Box::builder().spacing(px(8)).halign(gtk::Align::End).build();
-        let alarm = Icon::new("alert", px(24));
-        alarm.add_css_class("alarm");
-        alarm.set_visible(false);
-        let icon = Icon::new("cloud", px(34));
+        let icon = Icon::new("", px(30));
         let now = ui::label("", "sky-now");
-        top.append(&alarm);
-        top.append(&icon);
-        top.append(&now);
+        now.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        let city = ui::label("", "sky-city");
         let text = ui::label("", "sky-text");
         let range = ui::label("", "sky-text");
-        for l in [&text, &range] {
-            l.set_xalign(1.0);
-            l.set_max_width_chars(20);
+        range.add_css_class("dim");
+        let alarm = gtk::Box::builder().spacing(px(6)).css_classes(["alarm"]).build();
+        let alarm_text = ui::label("", "sky-alarm");
+        alarm.append(&Icon::new("alert", px(17)));
+        alarm.append(&alarm_text);
+        // Nome comprido termina em reticências, sem alargar o quadro.
+        for l in [&city, &text, &range, &alarm_text] {
+            l.set_max_width_chars(1);
+            l.set_hexpand(true);
         }
-        col.append(&top);
-        col.append(&text);
-        col.append(&range);
-        let root = gtk::Button::builder().child(&col).css_classes(["sky"]).build();
-        root.set_focus_on_click(false);
-        root.set_valign(gtk::Align::Center);
-        root.set_visible(false);
+        let hours = gtk::Box::builder().homogeneous(true).css_classes(["sky-hours"]).visible(false).build();
+        let root = gtk::Button::builder().css_classes(["sky"]).focus_on_click(false).visible(false).build();
 
         let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["weather"]).build();
         let head = gtk::Box::builder().spacing(px(8)).css_classes(["weather-head"]).build();
@@ -72,6 +89,8 @@ impl Sky {
         page.append(&head);
         let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).build();
         page.append(&gtk::ScrolledWindow::builder().child(&body).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+        // Folga para a barra de rolagem não passar por cima dos cartões.
+        body.set_margin_end(px(12));
         let credit = gtk::Button::builder().css_classes(["weather-credit"]).halign(gtk::Align::End).focus_on_click(false).build();
         page.append(&credit);
 
@@ -80,11 +99,16 @@ impl Sky {
             page,
             back,
             config,
+            shape: Cell::new(Shape::Card),
             icon,
             now,
-            alarm,
+            city,
             text,
             range,
+            alarm,
+            alarm_text,
+            hours,
+            roomy: Cell::new(true),
             title,
             body,
             credit,
@@ -104,7 +128,7 @@ impl Sky {
 
     fn choice(&self) -> Option<(Source, Place)> {
         let m = self.config.get().menu.clone();
-        Some((m.source, m.place.filter(|_| m.weather)?))
+        Some((m.source, m.place.filter(|_| m.sky != Style::Off)?))
     }
 
     /// O menu abriu: mostra o que já se sabe e, se estiver velho, busca de novo. Com o menu fechado nada roda.
@@ -155,46 +179,203 @@ impl Sky {
         });
     }
 
-    /// Resumo ao lado do relógio.
+    /// Monta o resumo no jeito pedido. As peças são as mesmas, só mudam de lugar.
+    pub fn arrange(&self, shape: Shape) {
+        self.shape.set(shape);
+        let prefs = self.config.get().menu.clone();
+        let (icon, gap, class) = match shape {
+            Shape::Card => (46, 12, "sky-card"),
+            Shape::Focus => (84, 14, "sky-focus"),
+            Shape::Pill | Shape::Tiny => (28, 8, "sky-pill"),
+        };
+        self.icon.resize(px(icon));
+        let parts: [&gtk::Widget; 7] = [
+            self.icon.upcast_ref(),
+            self.now.upcast_ref(),
+            self.city.upcast_ref(),
+            self.text.upcast_ref(),
+            self.range.upcast_ref(),
+            self.alarm.upcast_ref(),
+            self.hours.upcast_ref(),
+        ];
+        for p in parts {
+            if let Some(old) = p.parent().and_downcast::<gtk::Box>() {
+                old.remove(p);
+            }
+        }
+        let [icon, now, city, text, range, alarm, hours] = parts;
+        let stack = |gap: i32, all: &[&gtk::Widget]| {
+            let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(gap)).valign(gtk::Align::Center).build();
+            all.iter().for_each(|w| col.append(*w));
+            col
+        };
+        let line = gtk::Box::builder().spacing(px(gap)).valign(gtk::Align::Center).build();
+        line.append(icon);
+        line.append(now);
+        let inside = match shape {
+            Shape::Card => stack(3, &[city, line.upcast_ref(), text, range, alarm]),
+            Shape::Focus => {
+                let side = stack(3, &[text, range]);
+                side.set_hexpand(true);
+                line.append(&side);
+                // A cidade e o alerta ficam em cima, porque podem ser compridos.
+                let head = gtk::Box::builder().spacing(px(16)).build();
+                head.append(city);
+                head.append(alarm);
+                let top = stack(2, &[head.upcast_ref(), line.upcast_ref()]);
+                stack(10, &[top.upcast_ref(), hours])
+            }
+            Shape::Pill if prefs.sky_city || prefs.sky_range => {
+                let side = stack(0, &[city, range]);
+                side.set_hexpand(true);
+                line.append(&side);
+                line
+            }
+            Shape::Pill | Shape::Tiny => {
+                line.set_halign(gtk::Align::Center);
+                line
+            }
+        };
+        self.city.set_visible(prefs.sky_city);
+        // Sozinho em cima do quadro grande, o alerta vai para o canto direito.
+        let corner = shape == Shape::Focus && prefs.sky_city;
+        self.alarm_text.set_hexpand(!corner);
+        self.alarm_text.set_max_width_chars(if corner { 24 } else { 1 });
+        self.root.set_child(Some(&inside));
+        self.root.set_css_classes(&["sky", class]);
+        self.root.set_valign(if shape == Shape::Focus { gtk::Align::Fill } else { gtk::Align::Center });
+        self.root.set_halign(if shape == Shape::Tiny { gtk::Align::End } else { gtk::Align::Fill });
+        self.root.set_hexpand(shape != Shape::Card);
+        self.root.set_size_request(if shape == Shape::Card { px(184) } else { -1 }, -1);
+        self.refill();
+    }
+
+    /// Há espaço de sobra? Com muitos favoritos, o quadro grande encolhe e fica sem as horas.
+    pub fn set_roomy(&self, yes: bool) {
+        // Com o texto bem grande, as horas também não cabem.
+        let yes = yes && self.config.get().look.text <= 110;
+        self.roomy.set(yes);
+        if self.shape.get() == Shape::Focus {
+            self.icon.resize(px(if yes { 84 } else { 56 }));
+        }
+        if yes {
+            self.root.add_css_class("roomy")
+        } else {
+            self.root.remove_css_class("roomy")
+        }
+        self.hours.set_visible(yes && self.hours.first_child().is_some());
+    }
+
+    /// Um recado precisa do lugar da pílula?
+    pub fn make_way(&self, yes: bool) {
+        if matches!(self.shape.get(), Shape::Pill | Shape::Tiny) {
+            self.root.set_visible(!yes && self.choice().is_some());
+        }
+    }
+
+    /// O menu mudou de arranjo com o resumo já preenchido.
+    fn refill(&self) {
+        let kept = self.report.take();
+        if let (Some((_, place)), Some(r)) = (self.choice(), kept) {
+            self.set(&place, r);
+        }
+    }
+
+    /// Preenche o resumo.
     fn set(&self, place: &Place, r: Report) {
         let t = weather::now();
-        self.credit.set_label(self.choice().map_or(Source::OpenMeteo, |c| c.0).credit().0);
-        self.link.set(self.choice().map_or(Source::OpenMeteo, |c| c.0).credit().1);
+        let (shape, prefs) = (self.shape.get(), self.config.get().menu.clone());
+        let pill = matches!(shape, Shape::Pill | Shape::Tiny);
+        let (credit, link) = self.choice().map_or(Source::OpenMeteo, |c| c.0).credit();
+        self.credit.set_label(credit);
+        self.link.set(link);
         self.title.set_label(&place.name);
-        let alarm = r.alarm(t);
-        self.alarm.set_visible(alarm);
+        self.city.set_label(place.city());
         let mut spoken = place.city().to_string();
+        let mut range = String::new();
+        // Sem internet fica o último valor, com a hora dele.
+        let mut old = false;
         match &r.now {
             None => {
-                self.icon.set("cloud");
+                self.icon.set_shape(&icon::sky("cloud"));
                 self.now.set_label("");
-                self.text.set_label(place.city());
-                self.range.set_label(if r.problem.is_empty() { tr("Buscando…") } else { tr("Ver o motivo") });
+                let state = if r.problem.is_empty() { tr("Buscando…") } else { tr("Ver o motivo") };
+                self.text.set_label(state);
+                if shape == Shape::Pill {
+                    range = state.into();
+                    old = true;
+                }
             }
             Some(n) => {
                 let (icon, name) = sky(n.code, n.day);
-                self.icon.set(icon);
+                self.icon.set_shape(&icon::sky(icon));
                 self.now.set_label(&degrees(n.temp));
-                self.text.set_label(&format!("{}, {}", place.city(), name.to_lowercase()));
-                // Sem internet fica o último valor, com a hora dele.
-                let old = glib::DateTime::from_unix_local(n.at).ok().filter(|_| r.wants_now(t) || !r.problem.is_empty());
-                self.range.set_label(&match (alarm, old, r.today(t)) {
-                    (true, ..) => tr("Alerta do tempo").into(),
-                    (_, Some(at), _) => tf!("Visto {}", clock::ago(&at)),
-                    (_, _, Some((low, high))) => tf!("{} a {}", degrees(low), degrees(high)),
+                self.text.set_label(name);
+                let at = glib::DateTime::from_unix_local(n.at).ok().filter(|_| r.wants_now(t) || !r.problem.is_empty());
+                old = at.is_some();
+                range = match (at, r.today(t)) {
+                    // Na pílula cabe só a hora.
+                    (Some(at), _) if shape == Shape::Pill => match clock::ago(&at) {
+                        ago if ago.contains(':') => tf!("Às {}", ago),
+                        ago => ago,
+                    },
+                    (Some(at), _) => tf!("Visto {}", clock::ago(&at)),
+                    (_, Some((low, high))) if shape == Shape::Pill => format!("{} / {}", degrees(low), degrees(high)),
+                    (_, Some((low, high))) => format!("↑ {}   ↓ {}", degrees(high), degrees(low)),
                     _ => tf!("Sensação {}", degrees(n.feels)),
-                });
+                };
                 spoken = format!("{spoken}: {}, {name}", degrees(n.temp));
+                if old {
+                    spoken = format!(
+                        "{spoken}. {}",
+                        tf!("Visto {}", clock::ago(&glib::DateTime::from_unix_local(n.at).unwrap_or_else(|_| clock::now())))
+                    );
+                } else if let Some((low, high)) = r.today(t) {
+                    spoken = format!("{spoken}, {}", tf!("{} a {}", degrees(low), degrees(high)));
+                }
             }
         }
+        self.now.set_visible(r.now.is_some());
+        let alarm = r.alarm(t);
         if alarm {
-            self.range.add_css_class("alarm");
+            let event = r.alerts(t).first().map(|a| a.event.clone()).filter(|e| !e.is_empty());
+            let event = event.unwrap_or_else(|| tr("Alerta do tempo").into());
+            self.alarm_text.set_label(&event);
             spoken = tf!("Alerta do tempo. {}", spoken);
+            self.root.add_css_class("alarmed");
+            // Na pílula não cabe o nome do alerta.
+            if pill {
+                self.icon.set("alert");
+                self.icon.add_css_class("alarm");
+            }
         } else {
-            self.range.remove_css_class("alarm");
+            self.root.remove_css_class("alarmed");
+            self.icon.remove_css_class("alarm");
         }
+        self.alarm.set_visible(alarm);
+        self.range.set_label(&range);
+        self.range.set_visible(!range.is_empty() && (prefs.sky_range || old) && !(alarm && shape == Shape::Card));
+        self.root.set_tooltip_text(pill.then_some(spoken.as_str()));
         self.root.update_property(&[gtk::accessible::Property::Label(&tf!("{}. Ver detalhes", spoken))]);
+        if shape == Shape::Focus {
+            self.fill_next(&r, t);
+        }
         *self.report.borrow_mut() = Some(r);
+    }
+
+    /// As próximas horas no quadro grande: só as que já estão guardadas, nenhum pedido sai por causa delas.
+    fn fill_next(&self, r: &Report, t: i64) {
+        ui::clear(&self.hours);
+        // De duas em duas horas; na fonte que já vem de três em três, todas.
+        let hours = r.hours_from(t);
+        let step = if hours.get(1).is_some_and(|b| b.at - hours[0].at > 3600) { 1 } else { 2 };
+        let next: Vec<_> = hours.into_iter().step_by(step).take(NEXT).collect();
+        if r.now.is_some() && next.len() == NEXT {
+            for h in next {
+                self.hours.append(&hour(r, h, 28));
+            }
+        }
+        self.hours.set_visible(self.roomy.get() && self.hours.first_child().is_some());
     }
 
     /// Tela de detalhes, com o que se sabe agora.
@@ -229,7 +410,7 @@ impl Sky {
         let top = section();
         top.set_orientation(gtk::Orientation::Horizontal);
         top.set_spacing(px(18));
-        top.append(&Icon::new(icon, px(64)));
+        top.append(&drawn(icon, 64));
         top.append(&ui::label(&degrees(n.temp), "weather-now"));
         let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         texts.append(&ui::label(name, "weather-sky"));
@@ -261,20 +442,9 @@ impl Sky {
             card.append(&head);
             let line = gtk::Box::builder().spacing(px(4)).build();
             for h in hours {
-                let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(6)).css_classes(["weather-hour"]).build();
-                let (icon, name) = sky(h.code, h.day);
-                let i = Icon::new(icon, px(24));
-                i.set_halign(gtk::Align::Center);
-                i.set_tooltip_text(Some(name));
-                for w in [
-                    centered(&format!("{:02}h", r.local(h.at).1), "weather-dim").upcast_ref::<gtk::Widget>(),
-                    i.upcast_ref(),
-                    centered(&degrees(h.temp), "weather-text").upcast_ref(),
-                    centered(&percent(h.rain), "weather-rain").upcast_ref(),
-                    centered(&format!("{:.0}", h.wind), "weather-dim").upcast_ref(),
-                ] {
-                    col.append(w);
-                }
+                let col = hour(r, h, 26);
+                col.append(&centered(&percent(h.rain), "weather-rain"));
+                col.append(&centered(&format!("{:.0}", h.wind), "weather-dim"));
                 line.append(&col);
             }
             let scroll = gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).focusable(true).build();
@@ -295,7 +465,7 @@ impl Sky {
                 sky_l.set_hexpand(true);
                 let cells: [gtk::Widget; 6] = [
                     ui::label(name, "weather-text").upcast(),
-                    Icon::new(icon, px(22)).upcast(),
+                    drawn(icon, 24).upcast(),
                     sky_l.upcast(),
                     ui::label(&percent(d.rain), "weather-rain").upcast(),
                     ui::label(&speed(d.wind), "weather-dim").upcast(),
@@ -314,6 +484,25 @@ impl Sky {
             self.body.append(&ui::label(tr("Buscando a previsão…"), "weather-dim"));
         }
     }
+}
+
+/// Ícone do tempo, em cores.
+fn drawn(name: &str, size: i32) -> Icon {
+    let i = Icon::new("", px(size));
+    i.set_shape(&icon::sky(name));
+    i
+}
+
+/// Coluna de uma hora: a hora, o tempo e a temperatura.
+fn hour(r: &Report, h: &Hour, size: i32) -> gtk::Box {
+    let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).css_classes(["weather-hour"]).build();
+    let (icon, name) = sky(h.code, h.day);
+    let i = drawn(icon, size);
+    i.set_tooltip_text(Some(name));
+    col.append(&centered(&format!("{:02}h", r.local(h.at).1), "weather-dim"));
+    col.append(&i);
+    col.append(&centered(&degrees(h.temp), "weather-text"));
+    col
 }
 
 fn section() -> gtk::Box {

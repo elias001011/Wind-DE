@@ -5,7 +5,8 @@ use crate::config::Config;
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
-use crate::weather_view::Sky;
+use crate::weather::Style;
+use crate::weather_view::{Shape, Sky};
 use crate::{accounts, apps, bus, dialog, dock, files, power};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -16,8 +17,43 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const WIDTH: i32 = 760;
 const LIST_WIDTH: i32 = 258;
-/// Largura do menu só com a lista.
+/// Largura do menu sem os favoritos: só com a lista, e com o relógio ou o clima embaixo dela.
 const NARROW: i32 = 430;
+const MIDDLE: i32 = 480;
+
+/// O arranjo do menu. Sai do que está ligado, sem nenhuma combinação proibida.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Plan {
+    /// Favoritos à esquerda e a lista ao lado. Sem eles, a lista toma o lugar.
+    favorites: bool,
+    clock: bool,
+    sky: Option<Shape>,
+    width: i32,
+}
+
+impl Plan {
+    fn new(favorites: bool, clock: bool, sky: Style) -> Self {
+        let below = clock || sky == Style::Card;
+        let width = match (favorites, below) {
+            (true, _) => WIDTH,
+            (_, true) => MIDDLE,
+            _ => NARROW,
+        };
+        let sky = match sky {
+            Style::Off => None,
+            Style::Card if clock => Some(Shape::Card),
+            Style::Card => Some(Shape::Focus),
+            Style::Pill if width == NARROW => Some(Shape::Tiny),
+            Style::Pill => Some(Shape::Pill),
+        };
+        Plan { favorites, clock, sky, width }
+    }
+
+    /// Há algo entre os favoritos (ou a lista) e os botões?
+    fn below(&self) -> bool {
+        self.clock || self.sky == Some(Shape::Focus)
+    }
+}
 
 #[derive(Clone)]
 enum Row {
@@ -44,10 +80,21 @@ pub struct Menu {
     stale: Cell<bool>,
     entry: gtk::Entry,
     stack: gtk::Stack,
+    home: gtk::Box,
+    /// Coluna dos favoritos, do relógio e dos botões de sessão.
+    side: gtk::Box,
+    all: gtk::Box,
+    fav_card: gtk::Box,
     favorites: gtk::Grid,
-    favorites_empty: gtk::Label,
     fav_scroll: gtk::ScrolledWindow,
+    /// O relógio e o quadro do clima, lado a lado.
+    below: gtk::Box,
     clock_card: gtk::Box,
+    session: gtk::Box,
+    date: gtk::Label,
+    /// O quadro do clima está ao lado do relógio?
+    beside: Rc<Cell<bool>>,
+    plan: Cell<Option<Plan>>,
     sky: Rc<Sky>,
     order_text: gtk::Label,
     hint: gtk::Label,
@@ -60,13 +107,16 @@ pub struct Menu {
     found: RefCell<Results>,
 }
 
+/// A data por extenso. Ao lado do quadro do clima, as mais compridas ficam sem o "-feira".
+fn date_for(narrow: bool) -> String {
+    let full = clock::date();
+    if narrow && full.chars().count() > 28 { clock::short_date() } else { full }
+}
+
 impl Menu {
     pub fn new(app: &gtk::Application, config: Config, dock: Rc<dock::Dock>, clock: &Clock) -> Rc<Self> {
         let popup = Popup::new(app, "wind-menu", ui::Spot::Middle);
         popup.panel.add_css_class("start-menu");
-        let prefs = config.get().menu.clone();
-        let width = if prefs.side_panel { WIDTH } else { NARROW };
-        popup.panel.set_size_request(px(width), ui::menu_height(ui::screen().map_or(1080, |s| s.1)));
         popup.panel.set_spacing(px(16));
 
         // Busca.
@@ -85,8 +135,6 @@ impl Menu {
         let fav_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(10)).build();
         fav_card.append(&ui::label(tr("Favoritos"), "section"));
         let favorites = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(4)).valign(gtk::Align::Start).build();
-        let favorites_empty = ui::label(tr("Clique com o botão direito em um aplicativo para trazê-lo para cá."), "dim");
-        favorites_empty.set_wrap(true);
         // Quatro linhas à vista; com mais favoritos, a área rola.
         let fav_scroll = gtk::ScrolledWindow::builder()
             .child(&favorites)
@@ -95,7 +143,6 @@ impl Menu {
             .hscrollbar_policy(gtk::PolicyType::External)
             .build();
         fav_card.append(&fav_scroll);
-        fav_card.append(&favorites_empty);
         side.append(&fav_card);
 
         let clock_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["clock-card"]).build();
@@ -103,20 +150,17 @@ impl Menu {
         let date = ui::label("", "big-date");
         clock_card.append(&time);
         clock_card.append(&date);
-        time.set_visible(prefs.clock);
-        date.set_visible(prefs.clock);
-        // Relógio de um lado, clima do outro.
-        let line = gtk::Box::builder().build();
-        let sky = Sky::new(config.clone());
         clock_card.set_hexpand(true);
         clock_card.set_valign(gtk::Align::Center);
-        line.append(&clock_card);
-        line.append(&sky.root);
-        let clock_card = line;
-        side.append(&clock_card);
+        let below = gtk::Box::builder().spacing(px(8)).build();
+        below.append(&clock_card);
+        let sky = Sky::new(config.clone());
+        side.append(&below);
+        let beside = Rc::new(Cell::new(false));
+        let (narrow, own) = (beside.clone(), date.clone());
         clock.on_tick(move || {
             time.set_label(&clock::time());
-            date.set_label(&clock::date());
+            date.set_label(&date_for(narrow.get()));
         });
 
         let session = gtk::Box::builder().spacing(px(8)).css_classes(["session"]).margin_top(px(16)).build();
@@ -125,20 +169,12 @@ impl Menu {
         hint.set_wrap(true);
         hint.set_lines(2);
         hint.set_max_width_chars(16);
-        if prefs.side_panel {
-            side.append(&session);
-            home.append(&side);
-        }
+        side.append(&session);
+        home.append(&side);
 
         // Lado 2: todos os aplicativos.
         let all =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["all-apps"]).overflow(gtk::Overflow::Hidden).build();
-        if prefs.side_panel {
-            all.set_width_request(px(LIST_WIDTH));
-            all.set_hexpand(false);
-        } else {
-            all.set_hexpand(true);
-        }
         let order_text = ui::label("", "order-text");
         order_text.set_hexpand(true);
         let order_line = gtk::Box::builder().build();
@@ -158,16 +194,6 @@ impl Menu {
             .css_classes(["apps"])
             .build();
         all.append(&gtk::ScrolledWindow::builder().child(&list_view).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
-        if prefs.side_panel {
-            home.append(&all);
-        } else {
-            // Só a lista: os botões de sessão descem para baixo dela.
-            let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
-            all.set_vexpand(true);
-            col.append(&all);
-            col.append(&session);
-            home.append(&col);
-        }
         stack.add_named(&home, Some("home"));
 
         // Resultados da busca.
@@ -188,10 +214,18 @@ impl Menu {
             stale: Cell::new(true),
             entry,
             stack,
+            home,
+            side,
+            all,
+            fav_card,
             favorites,
-            favorites_empty,
             fav_scroll,
+            below,
             clock_card,
+            session: session.clone(),
+            date: own,
+            beside,
+            plan: Cell::default(),
             sky,
             order_text,
             hint,
@@ -315,6 +349,8 @@ impl Menu {
             b.connect_clicked(move |_| {
                 let Some(me) = me.upgrade() else { return };
                 me.stack.set_visible_child_name(if inside { "weather" } else { "home" });
+                // Os detalhes não cabem no menu estreito.
+                me.set_width(me.plan.get().map_or(WIDTH, |p| if inside { WIDTH } else { p.width }));
                 if inside {
                     me.sky.show_page();
                     me.sky.back.grab_focus();
@@ -333,7 +369,7 @@ impl Menu {
         let me = Rc::downgrade(self);
         self.popup.on_change(move |open| {
             let Some(me) = me.upgrade() else { return };
-            me.hint.set_label("");
+            me.say("");
             if open {
                 if me.stale.replace(false) {
                     *me.apps.borrow_mut() = apps::all();
@@ -342,6 +378,7 @@ impl Menu {
                 }
                 me.entry.set_text("");
                 me.stack.set_visible_child_name("home");
+                me.set_width(me.plan.get().map_or(WIDTH, |p| p.width));
                 me.list_view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
                 me.entry.grab_focus();
                 me.sky.show();
@@ -350,6 +387,13 @@ impl Menu {
                 me.ticket.fetch_add(1, Ordering::Relaxed);
             }
         });
+    }
+
+    /// Recado ao lado dos botões de sessão. A pílula do clima dá o lugar a ele.
+    fn say(&self, text: &str) {
+        self.hint.set_label(text);
+        self.hint.set_visible(!text.is_empty());
+        self.sky.make_way(!text.is_empty());
     }
 
     // Listas.
@@ -371,28 +415,80 @@ impl Menu {
         replace(&self.list, rows);
     }
 
+    fn set_width(&self, width: i32) {
+        self.popup.panel.set_size_request(px(width), ui::menu_height(ui::screen().map_or(1080, |s| s.1)));
+    }
+
+    /// Põe cada parte no lugar, conforme o que está ligado e se há favoritos.
+    fn arrange(&self, any: bool) -> Plan {
+        let prefs = self.config.get().menu.clone();
+        // Sem cidade escolhida não há clima para mostrar.
+        let sky = if prefs.place.is_some() { prefs.sky } else { Style::Off };
+        let plan = Plan::new(any, prefs.clock, sky);
+        if self.plan.replace(Some(plan)) == Some(plan) {
+            return plan;
+        }
+        self.set_width(plan.width);
+        for w in [self.all.upcast_ref::<gtk::Widget>(), self.sky.root.upcast_ref()] {
+            if let Some(old) = w.parent().and_downcast::<gtk::Box>() {
+                old.remove(w);
+            }
+        }
+        if plan.favorites {
+            self.home.append(&self.all);
+        } else {
+            self.side.insert_child_after(&self.all, Some(&self.fav_card));
+        }
+        self.fav_card.set_visible(plan.favorites);
+        self.all.set_hexpand(!plan.favorites);
+        self.all.set_vexpand(true);
+        self.all.set_width_request(if plan.favorites { px(LIST_WIDTH) } else { -1 });
+        self.clock_card.set_visible(plan.clock);
+        self.below.set_visible(plan.below());
+        self.beside.set(plan.sky == Some(Shape::Card));
+        self.date.set_label(&date_for(self.beside.get()));
+        if self.beside.get() {
+            self.below.add_css_class("beside");
+        } else {
+            self.below.remove_css_class("beside");
+        }
+        self.below.set_margin_top(if plan.favorites { 0 } else { px(16) });
+        if let Some(shape) = plan.sky {
+            self.sky.arrange(shape);
+            if matches!(shape, Shape::Pill | Shape::Tiny) { &self.session } else { &self.below }.append(&self.sky.root);
+        }
+        plan
+    }
+
     fn fill_favorites(self: &Rc<Self>) {
         while let Some(c) = self.favorites.first_child() {
             self.favorites.remove(&c);
         }
         let ids = self.config.get().favorites.clone();
         let apps = self.apps.borrow();
-        let found: Vec<_> = ids.iter().filter_map(|id| apps.iter().find(|a| &a.id == id)).cloned().collect();
-        self.favorites.set_visible(!found.is_empty());
-        self.favorites_empty.set_visible(found.is_empty());
+        let show = self.config.get().menu.show_favorites;
+        let found: Vec<_> = ids.iter().filter(|_| show).filter_map(|id| apps.iter().find(|a| &a.id == id)).cloned().collect();
+        let plan = self.arrange(!found.is_empty());
+        let focus = plan.sky == Some(Shape::Focus);
+        // Sem relógio e sem o quadro do clima, os favoritos ficam com a coluna toda.
+        let alone = !plan.below();
         // Com poucos favoritos eles crescem um pouco e o relógio ocupa o meio, para não sobrar um vazio.
-        let few = found.len() <= 8;
-        let clock = self.config.get().menu.clock;
+        let few = found.len() <= if alone { 16 } else { 8 };
         let icon = px(if few { 64 } else { 54 });
         self.favorites.set_row_spacing(px(if few { 10 } else { 4 }) as u32);
-        self.fav_scroll.set_vexpand(!few);
-        self.fav_scroll.set_propagate_natural_height(few);
-        self.clock_card.set_vexpand(few || !clock);
-        self.clock_card.set_valign(if few { gtk::Align::Center } else { gtk::Align::End });
+        self.fav_scroll.set_vexpand(!few || alone);
+        self.fav_scroll.set_propagate_natural_height(few || focus);
+        self.below.set_vexpand(plan.favorites && (few || focus));
+        self.below.set_valign(match (focus, few) {
+            (true, _) => gtk::Align::Fill,
+            (_, true) => gtk::Align::Center,
+            _ => gtk::Align::End,
+        });
+        self.sky.set_roomy(few);
         if few {
-            self.clock_card.add_css_class("few")
+            self.below.add_css_class("few")
         } else {
-            self.clock_card.remove_css_class("few")
+            self.below.remove_css_class("few")
         }
         // Colunas iguais mesmo com poucos favoritos.
         for i in 0..4 {
@@ -523,6 +619,10 @@ impl Menu {
                 (if fav { tr("Tirar dos favoritos") } else { tr("Adicionar aos favoritos") }, true),
                 (if pin { tr("Tirar da dock") } else { tr("Fixar na dock") }, false),
             ] {
+                // Com os favoritos escondidos, mexer neles não mostraria nada.
+                if favorite && !me.config.get().menu.show_favorites {
+                    continue;
+                }
                 let b = gtk::Button::builder().child(&ui::label(text, "menu-text")).css_classes(["menu-row"]).build();
                 let (me, id, p) = (Rc::downgrade(&me), a.id.clone(), pop.downgrade());
                 b.connect_clicked(move |_| {
@@ -575,6 +675,8 @@ impl Menu {
     fn search(self: &Rc<Self>, text: &str) {
         let mine = self.ticket.fetch_add(1, Ordering::Relaxed) + 1;
         let query = text.trim().to_string();
+        // Quem começa a digitar nos detalhes do clima volta à largura normal.
+        self.set_width(self.plan.get().map_or(WIDTH, |p| p.width));
         if query.is_empty() {
             self.stack.set_visible_child_name("home");
             return;
@@ -699,7 +801,7 @@ impl Menu {
                     Ok(()) => me.popup.close(),
                     Err(e) => {
                         eprintln!("wind-shell: {text}: {e}");
-                        me.hint.set_label(tr("O sistema não aceitou o pedido"));
+                        me.say(tr("O sistema não aceitou o pedido"));
                     }
                 }
             });
@@ -765,4 +867,30 @@ fn row_at(model: &gio::ListStore, pos: u32) -> Option<Row> {
 fn replace(store: &gio::ListStore, rows: Vec<Row>) {
     let rows: Vec<glib::BoxedAnyObject> = rows.into_iter().map(glib::BoxedAnyObject::new).collect();
     store.splice(0, store.n_items(), &rows);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_combination_has_one_arrangement() {
+        let styles = [Style::Off, Style::Card, Style::Pill];
+        for (favorites, clock) in [(true, true), (true, false), (false, true), (false, false)] {
+            for sky in styles {
+                let p = Plan::new(favorites, clock, sky);
+                // O que está ligado aparece, e nada aparece sem estar ligado.
+                assert_eq!((p.favorites, p.clock, p.sky.is_some()), (favorites, clock, sky != Style::Off));
+                // O quadro só toma o lugar do relógio quando não há relógio.
+                assert_eq!(p.sky == Some(Shape::Focus), sky == Style::Card && !clock);
+                assert_eq!(p.sky == Some(Shape::Card), sky == Style::Card && clock);
+                assert_eq!(p.below(), clock || sky == Style::Card);
+                assert_eq!(p.width == WIDTH, favorites);
+                // A pílula inteira precisa de espaço ao lado dos botões.
+                assert_eq!(p.sky == Some(Shape::Tiny), sky == Style::Pill && p.width == NARROW);
+            }
+        }
+        // O antigo "só a lista".
+        assert_eq!(Plan::new(false, false, Style::Off), Plan { favorites: false, clock: false, sky: None, width: NARROW });
+    }
 }

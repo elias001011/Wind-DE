@@ -1,10 +1,10 @@
 //! Página Menu iniciar: o que aparece, onde a busca procura, o clima e o que abre o menu.
 
-use super::{App, Card, choice, head, page, pick, row, switch_with, toggle};
+use super::{App, Card, choice, head, page, pick, row, toggle};
 use crate::config::{self, Opens};
 use crate::i18n::tr;
 use crate::ui::{self, px};
-use crate::weather::{self, Place, Source};
+use crate::weather::{self, Source, Style};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -19,17 +19,16 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     let two = |names: [&'static str; 2], now: Rc<std::cell::Cell<bool>>| {
         move || names.iter().enumerate().map(|(i, n)| (n.to_string(), now.get() == (i == 1))).collect()
     };
-    let clock = toggle(app, "clock", tr("Relógio e data"), "", m.clock, "menu", "relogio");
-    clock.set_sensitive(m.side_panel);
-
-    let names = [tr("Favoritos e lista"), tr("Só a lista")];
-    let now = Rc::new(std::cell::Cell::new(!m.side_panel));
-    let (a, n, c) = (app.clone(), now.clone(), clock.clone());
-    card.add(&choice(Some("grid"), tr("Formato"), names[now.get() as usize], two(names, now), move |i| {
-        n.set(i == 1);
-        c.set_sensitive(i == 0);
-        a.save("menu", "painel_favoritos", if i == 0 { "true" } else { "false" });
-    }));
+    card.add(&toggle(
+        app,
+        "star",
+        tr("Favoritos"),
+        tr("Sem eles, a lista de aplicativos ocupa o lugar."),
+        m.show_favorites,
+        "menu",
+        "mostrar_favoritos",
+    ));
+    card.add(&toggle(app, "clock", tr("Relógio e data"), "", m.clock, "menu", "relogio"));
     let names = [tr("A a Z"), tr("Categorias")];
     let now = Rc::new(std::cell::Cell::new(by_category));
     let (a, n) = (app.clone(), now.clone());
@@ -37,8 +36,11 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         n.set(i == 1);
         a.save("menu", "ordem", if i == 1 { "categoria" } else { "alfabetica" });
     }));
-    card.add(&clock);
     root.append(&card.0);
+
+    root.append(&head(tr("Clima")));
+    root.append(&sky(app, &m));
+    root.append(&ui::note(tr("Só busca quando você abre o menu, e guarda a resposta por meia hora. A Wind não descobre onde você está.")));
 
     root.append(&head(tr("A pesquisa procura em")));
     let card = Card::new();
@@ -52,21 +54,12 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     card.add(&pick(app, "wind", tr("Botão da Wind"), &Opens::ALL, m.button, "menu", "botao"));
     card.add(&pick(app, "super", tr("Tecla Super"), &Opens::ALL, m.super_key, "menu", "tecla_super"));
     root.append(&card.0);
-
-    root.append(&head(tr("Clima")));
-    root.append(&sky(app, m.weather, m.place, m.source));
-    let note = ui::label(
-        tr("Só busca quando você abre o menu, e guarda a resposta por meia hora. A Wind não descobre onde você está."),
-        "set-note",
-    );
-    note.set_wrap(true);
-    note.set_ellipsize(gtk::pango::EllipsizeMode::None);
-    root.append(&note);
     root.upcast()
 }
 
-/// Chave do clima e a cidade, que a pessoa digita.
-fn sky(app: &Rc<App>, on: bool, place: Option<Place>, source: Source) -> gtk::Box {
+/// O estilo do clima, a cidade, que a pessoa digita, e o que ele mostra.
+fn sky(app: &Rc<App>, m: &config::Menu) -> gtk::Box {
+    let (on, place, source) = (m.sky != Style::Off, m.place.clone(), m.source);
     let card = Card::new();
     let entry =
         gtk::Entry::builder().placeholder_text(tr("Digite e aperte Enter")).css_classes(["set-entry"]).width_request(px(250)).build();
@@ -93,12 +86,27 @@ fn sky(app: &Rc<App>, on: bool, place: Option<Place>, source: Source) -> gtk::Bo
     });
     from.set_visible(on);
 
-    let (a, c, e, r) = (app.clone(), city.clone(), entry.clone(), results.clone());
-    let (f, k) = (from.clone(), key.clone());
-    card.add(&switch_with(Some("cloud-sun"), tr("Mostrar ao lado do relógio"), "", on, move |on| {
-        a.save("clima", "mostrar", if on { "true" } else { "false" });
+    let shown = [
+        toggle(app, "pin", tr("Mostrar a cidade"), "", m.sky_city, "clima", "mostrar_cidade"),
+        toggle(app, "thermometer", tr("Mostrar a máxima e a mínima"), "", m.sky_range, "clima", "mostrar_maxima_minima"),
+    ];
+    for s in &shown {
+        s.set_visible(on);
+    }
+
+    let (a, e, r) = (app.clone(), entry.clone(), results.clone());
+    let (c, f, k, all) = (city.clone(), from.clone(), key.clone(), shown.clone());
+    let style = Rc::new(Cell::new(m.sky));
+    let name = Style::ALL.iter().find(|s| s.0 == m.sky).map_or("", |s| tr(s.2));
+    let s = style.clone();
+    let options = move || Style::ALL.iter().map(|o| (tr(o.2).to_string(), o.0 == s.get())).collect();
+    card.add(&choice(Some("cloud-sun"), tr("Mostrar no menu"), name, options, move |i| {
+        style.set(Style::ALL[i].0);
+        let on = style.get() != Style::Off;
+        a.save("clima", "estilo", Style::ALL[i].1);
         c.set_visible(on);
         f.set_visible(on);
+        all.iter().for_each(|s| s.set_visible(on));
         k.set_visible(on && current.get().needs_key());
         r.set_visible(false);
         if on && e.text().is_empty() {
@@ -107,6 +115,9 @@ fn sky(app: &Rc<App>, on: bool, place: Option<Place>, source: Source) -> gtk::Bo
     }));
     card.add(&city);
     card.0.append(&results);
+    for s in &shown {
+        card.add(s);
+    }
     card.add(&from);
     card.add(&key);
 

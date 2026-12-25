@@ -2,7 +2,7 @@
 
 use crate::colors::{Accent, Theme};
 use crate::i18n::tr;
-use crate::weather::{Place, Source};
+use crate::weather::{Place, Source, Style};
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 use std::cell::RefCell;
@@ -117,12 +117,15 @@ impl Opens {
 /// O que o menu iniciar mostra e onde a busca procura.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Menu {
-    /// Favoritos e relógio ao lado da lista.
-    pub side_panel: bool,
+    /// Mostrar os favoritos. Escondidos, eles continuam guardados.
+    pub show_favorites: bool,
     pub clock: bool,
-    pub weather: bool,
+    pub sky: Style,
     pub place: Option<Place>,
     pub source: Source,
+    /// O que o resumo do clima mostra além da temperatura.
+    pub sky_city: bool,
+    pub sky_range: bool,
     pub find_apps: bool,
     pub find_files: bool,
     pub find_web: bool,
@@ -373,6 +376,11 @@ pub fn look(kf: Option<&glib::KeyFile>) -> Look {
 
 fn parse() -> Data {
     let kf = read();
+    if upgrade(&kf)
+        && let Err(e) = kf.save_to_file(path())
+    {
+        eprintln!("wind-shell: não consegui atualizar as preferências: {e}");
+    }
     let list = |g: &str, k: &str| -> Option<Vec<String>> { kf.string_list(g, k).ok().map(|l| l.iter().map(|s| s.to_string()).collect()) };
     let text = |g: &str, k: &str| kf.string(g, k).ok().map(|s| s.to_string()).filter(|s| !s.is_empty());
     let flag = |g: &str, k: &str, normal: bool| kf.boolean(g, k).unwrap_or(normal);
@@ -391,13 +399,15 @@ fn parse() -> Data {
         favorites,
         by_category: text("menu", "ordem").as_deref() == Some("categoria"),
         menu: Menu {
-            side_panel: flag("menu", "painel_favoritos", true),
+            show_favorites: flag("menu", "mostrar_favoritos", true),
             clock: flag("menu", "relogio", true),
-            weather: flag("clima", "mostrar", false),
+            sky: pick(&Style::ALL, text("clima", "estilo")),
             place: text("clima", "cidade").and_then(|name| {
                 Some(Place { name, lat: kf.double("clima", "latitude").ok()?, lon: kf.double("clima", "longitude").ok()? })
             }),
             source: pick(&Source::ALL, text("clima", "fonte")),
+            sky_city: flag("clima", "mostrar_cidade", true),
+            sky_range: flag("clima", "mostrar_maxima_minima", true),
             find_apps: flag("busca", "aplicativos", true),
             find_files: flag("busca", "arquivos", true),
             find_web: flag("busca", "internet", true),
@@ -489,6 +499,22 @@ pub fn save(group: &str, key: &str, value: &str) {
     }
 }
 
+/// Troca as chaves de versões antigas pelas de agora, sem mudar o que a pessoa vê. Diz se mexeu em algo.
+fn upgrade(kf: &glib::KeyFile) -> bool {
+    // Até a 0.5, "só a lista" escondia também o relógio e o clima.
+    let only_list = kf.boolean("menu", "painel_favoritos") == Ok(false);
+    if only_list {
+        kf.set_string("menu", "mostrar_favoritos", "false");
+        kf.set_string("menu", "relogio", "false");
+    }
+    if kf.boolean("clima", "mostrar") == Ok(true) && !only_list && !kf.has_key("clima", "estilo").unwrap_or(false) {
+        kf.set_string("clima", "estilo", "quadro");
+    }
+    // As duas saem, uma sem depender da outra.
+    let gone = [kf.remove_key("menu", "painel_favoritos").is_ok(), kf.remove_key("clima", "mostrar").is_ok()];
+    gone.contains(&true)
+}
+
 /// O que não é gosto, e por isso não volta ao padrão: monitores, teclado, aplicativos fixados e os que abrem junto.
 fn kept(group: &str, key: &str) -> bool {
     group.starts_with("monitor")
@@ -575,5 +601,30 @@ fn toggle(list: &mut Vec<String>, id: &str) {
             list.remove(i);
         }
         None => list.push(id.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_menu_keys_keep_the_same_look() {
+        let after = |text: &str| {
+            let kf = glib::KeyFile::new();
+            kf.load_from_data(text, glib::KeyFileFlags::NONE).unwrap();
+            let changed = upgrade(&kf);
+            // Na segunda vez não há mais nada a trocar.
+            assert!(!upgrade(&kf));
+            let get = |g: &str, k: &str| kf.string(g, k).map(|s| s.to_string()).unwrap_or_default();
+            let gone = !kf.has_key("menu", "painel_favoritos").unwrap_or(false) && !kf.has_key("clima", "mostrar").unwrap_or(false);
+            assert!(gone);
+            (changed, get("menu", "mostrar_favoritos"), get("menu", "relogio"), get("clima", "estilo"))
+        };
+        let is = |c, f: &str, r: &str, e: &str| (c, f.to_string(), r.to_string(), e.to_string());
+        assert_eq!(after("[menu]\nrelogio=true\n"), is(false, "", "true", ""));
+        assert_eq!(after("[menu]\npainel_favoritos=false\nrelogio=true\n[clima]\nmostrar=true\n"), is(true, "false", "false", ""));
+        assert_eq!(after("[menu]\npainel_favoritos=true\nrelogio=false\n[clima]\nmostrar=true\n"), is(true, "", "false", "quadro"));
+        assert_eq!(after("[clima]\nmostrar=false\nestilo=compacto\n"), is(true, "", "", "compacto"));
     }
 }

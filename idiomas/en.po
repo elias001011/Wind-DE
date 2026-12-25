@@ -533,9 +533,6 @@ msgstr "Pause"
 msgid "Favoritos"
 msgstr "Favorites"
 
-msgid "Clique com o botão direito em um aplicativo para trazê-lo para cá."
-msgstr "Right-click an app to bring it here."
-
 msgid "Mudar a ordem"
 msgstr "Change the order"
 
@@ -1043,15 +1040,6 @@ msgstr "What to show"
 msgid "Relógio e data"
 msgstr "Clock and date"
 
-msgid "Favoritos e lista"
-msgstr "Favorites and list"
-
-msgid "Só a lista"
-msgstr "Only the list"
-
-msgid "Formato"
-msgstr "Layout"
-
 msgid "Ordem dos aplicativos"
 msgstr "App order"
 
@@ -1081,9 +1069,6 @@ msgstr "City"
 
 msgid "Fonte dos dados"
 msgstr "Data source"
-
-msgid "Mostrar ao lado do relógio"
-msgstr "Show next to the clock"
 
 msgid "Procurando…"
 msgstr "Searching…"
@@ -2122,3 +2107,24 @@ msgstr "Keyboard light"
 
 msgid "Tampa"
 msgstr "Lid"
+
+msgid "Sem eles, a lista de aplicativos ocupa o lugar."
+msgstr "Without them, the app list takes their place."
+
+msgid "Mostrar no menu"
+msgstr "Show in the menu"
+
+msgid "Mostrar a cidade"
+msgstr "Show the city"
+
+msgid "Mostrar a máxima e a mínima"
+msgstr "Show the high and low"
+
+msgid "Quadro"
+msgstr "Card"
+
+msgid "Compacto"
+msgstr "Compact"
+
+msgid "Às {}"
+msgstr "At {}"

@@ -3,7 +3,7 @@
 Ambiente gráfico leve para Linux, feito para jogos e simplicidade. Esta é a **fase 4**: a interface completa, personalizável, e o aplicativo de configurações com tudo do dia a dia em um lugar só.
 
 - **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
-- **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima fica ao lado do relógio, se você ligar, com previsão e alertas ao clicar.
+- **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima, se você ligar, fica em um quadro ao lado do relógio ou em uma pílula junto dos botões, com previsão e alertas ao clicar.
 - **Áreas de trabalho** com miniatura das janelas e busca. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
 - **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, Bluetooth, energia e música.
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
@@ -128,9 +128,8 @@ ocultar=false
 favoritos=org.gnome.Ptyxis.desktop;steam.desktop;
 # alfabetica ou categoria
 ordem=alfabetica
-# false esconde o lado dos favoritos e do relógio
-painel_favoritos=true
-
+# false só esconde: a lista de favoritos continua guardada
+mostrar_favoritos=true
 relogio=true
 # menu, areas ou nada
 botao=menu
@@ -148,6 +147,12 @@ web=https://www.google.com/search?q=%s
 encaixar=true
 maximizar=true
 espaco=8
+
+[clima]
+# nao, quadro ou compacto
+estilo=nao
+mostrar_cidade=true
+mostrar_maxima_minima=true
 
 [areas]
 usar=true

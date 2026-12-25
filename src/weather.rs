@@ -23,6 +23,22 @@ const MORE_FRESH: i64 = 60 * 60;
 const HOURS: usize = 24;
 const DAYS: usize = 7;
 
+/// Como o clima aparece no menu iniciar.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Style {
+    /// Não aparece, e nada é pedido à internet.
+    Off,
+    /// Quadro ao lado do relógio, ou no lugar dele.
+    Card,
+    /// Pílula na linha dos botões de sessão.
+    Pill,
+}
+
+impl Style {
+    pub const ALL: [(Style, &str, &str); 3] =
+        [(Style::Off, "nao", "Desligado"), (Style::Card, "quadro", "Quadro"), (Style::Pill, "compacto", "Compacto")];
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 pub enum Source {
     #[default]
@@ -140,7 +156,7 @@ pub fn sky(code: i64, day: bool) -> (&'static str, &'static str) {
         0 if day => ("sun", tr("Céu limpo")),
         0 => ("moon", tr("Céu limpo")),
         1 | 2 if day => ("cloud-sun", tr("Poucas nuvens")),
-        1 | 2 => ("cloud", tr("Poucas nuvens")),
+        1 | 2 => ("cloud-moon", tr("Poucas nuvens")),
         3 => ("cloud", tr("Nublado")),
         45 | 48 => ("fog", tr("Neblina")),
         51..=57 => ("rain", tr("Garoa")),
