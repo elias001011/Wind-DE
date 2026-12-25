@@ -88,6 +88,12 @@ dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSess
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSessionByPID", "u", "o", f"ret = dbus.ObjectPath('{session}')")
 dbus.SystemBus().get_object("org.freedesktop.login1", session).AddMethod("org.freedesktop.login1.Session", "SetLockedHint", "b", "", "print('bloqueio', args[0])", dbus_interface=MOCK)
 login.AddObject("/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", dbus.Dictionary({}, signature="sv"), [("SetBrightness", "ssu", "", "")])
+
+# UDisks2: "pendrive.py poe" e "pendrive.py tira" mexem nele de fora.
+UD = "org.freedesktop.UDisks2"
+ud, _ = S.spawn_server(UD, "/org/freedesktop/UDisks2", UD + ".Manager", system_bus=True, stdout=sys.stderr), None
+procs.append(ud)
+S.wait_for_bus_object(UD, "/org/freedesktop/UDisks2", system_bus=True)
 print("pronto", flush=True)
 try:
     while True:

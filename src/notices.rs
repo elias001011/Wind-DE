@@ -64,7 +64,7 @@ struct Notice {
     stay: Option<Duration>,
     at: glib::DateTime,
     /// Avisos da própria Wind.
-    own: Option<Rc<dyn Fn()>>,
+    own: Option<Rc<dyn Fn(&str)>>,
     /// Aparece mesmo sobre um jogo e com o "não perturbe" (bateria acabando).
     must_see: bool,
 }
@@ -288,32 +288,50 @@ impl Notices {
     // Avisos da própria Wind.
 
     pub fn say(self: &Rc<Self>, icon: &'static str, title: &str, body: &str, click: Option<Rc<dyn Fn()>>) {
-        self.own(icon, title, body, click, false);
+        self.own(icon, title, body, &[], Rc::new(move |_| click.iter().for_each(|f| f())), false);
+    }
+
+    /// Aviso com botões. O clique fora deles vale pelo primeiro.
+    pub fn ask(self: &Rc<Self>, icon: &'static str, title: &str, body: &str, actions: &[(&str, &str)], f: impl Fn(&str) + 'static) -> u32 {
+        self.own(icon, title, body, actions, Rc::new(f), false)
+    }
+
+    /// Tira um aviso que perdeu o sentido.
+    pub fn withdraw(self: &Rc<Self>, id: u32) {
+        self.close(id, CLOSED);
     }
 
     /// Aviso que não pode esperar o jogo acabar.
     pub fn warn(self: &Rc<Self>, icon: &'static str, title: &str, body: &str) {
-        self.own(icon, title, body, None, true);
+        self.own(icon, title, body, &[], Rc::new(|_| {}), true);
     }
 
-    fn own(self: &Rc<Self>, icon: &'static str, title: &str, body: &str, click: Option<Rc<dyn Fn()>>, must_see: bool) {
-        let Ok(at) = glib::DateTime::now_local() else { return };
+    fn own(
+        self: &Rc<Self>,
+        icon: &'static str,
+        title: &str,
+        body: &str,
+        actions: &[(&str, &str)],
+        click: Rc<dyn Fn(&str)>,
+        must_see: bool,
+    ) -> u32 {
+        let Ok(at) = glib::DateTime::now_local() else { return 0 };
         let n = Notice {
             id: 0,
             app: None,
             title: title.into(),
             body: markup::escape(body),
             picture: Picture::Own(icon),
-            actions: Vec::new(),
+            actions: actions.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect(),
             urgent: false,
             transient: false,
             resident: false,
-            stay: stay(-1, 1),
+            stay: stay(if actions.is_empty() { -1 } else { 0 }, 1),
             at,
-            own: Some(click.unwrap_or_else(|| Rc::new(|| {}))),
+            own: Some(click),
             must_see,
         };
-        self.add(n, 0);
+        self.add(n, 0)
     }
 
     // Lista.
@@ -397,7 +415,7 @@ impl Notices {
     fn open(self: &Rc<Self>, n: &Rc<Notice>, action: Option<&str>) {
         self.popup.close();
         if let Some(f) = &n.own {
-            f();
+            f(action.or(n.actions.first().map(|(k, _)| k.as_str())).unwrap_or_default());
         } else if let Some(key) = action.or_else(|| n.actions.iter().any(|(k, _)| k == "default").then_some("default")) {
             // Licença para o aplicativo trazer a janela dele para a frente.
             let token = gdk::Display::default().and_then(|d| d.app_launch_context().startup_notify_id(None::<&gio::AppInfo>, &[]));

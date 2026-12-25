@@ -439,7 +439,8 @@ impl Clips {
                 let bytes = glib::Bytes::from(png);
                 let weak = p.downgrade();
                 glib::spawn_future_local(async move {
-                    let t = gio::spawn_blocking(move || gdk::Texture::from_bytes(&bytes).ok().map(|t| crate::images::fit_row(t, high))).await;
+                    let t =
+                        gio::spawn_blocking(move || gdk::Texture::from_bytes(&bytes).ok().map(|t| crate::images::fit_row(t, high))).await;
                     if let (Ok(Some(t)), Some(p)) = (t, weak.upgrade()) {
                         p.set_paintable(Some(&t));
                     }

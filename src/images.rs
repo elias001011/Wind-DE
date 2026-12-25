@@ -140,7 +140,7 @@ fn shrink(t: gdk::Texture) -> gdk::Texture {
     small(&t, w, h, KEEP).unwrap_or(t)
 }
 
-fn small(t: &gdk::Texture, w: i32, h: i32, most: i32) -> Option<gdk::Texture> {
+pub fn small(t: &gdk::Texture, w: i32, h: i32, most: i32) -> Option<gdk::Texture> {
     let mut data = vec![0u8; w as usize * h as usize * 4];
     t.download(&mut data, w as usize * 4);
     let src = cairo::ImageSurface::create_for_data(data, cairo::Format::ARgb32, w, h, w * 4).ok()?;

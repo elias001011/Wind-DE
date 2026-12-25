@@ -159,6 +159,13 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .wind-popup .tile.on button:focus-visible { outline-color: var(--w-on-accent); }
 .tile-title { font-size: 15px; }
 
+.media { border-radius: 18px; padding: 9px; background-color: var(--w-up); }
+.media.drive { padding: 3px 9px 3px 3px; }
+.wind-popup .drive .choice:hover { background-color: var(--w-hover); }
+.media-art { border-radius: 11px; background-color: var(--w-hover); }
+.wind-popup .media .round:hover { background-color: var(--w-hover); }
+.wind-popup .round:disabled { opacity: 0.35; }
+
 .page-title { font-size: 16px; font-weight: 600; }
 .group { font-size: 14px; font-weight: 600; color: var(--w-dim); margin: 8px 12px 2px; }
 .wind-popup .choice { border-radius: 12px; padding: 8px 12px; min-height: 26px; }

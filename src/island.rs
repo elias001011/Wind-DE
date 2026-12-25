@@ -3,11 +3,13 @@
 
 use crate::audio::{self, Audio};
 use crate::clock::{self, Clock};
+use crate::drives::{Drive, Drives};
 use crate::icon::{self, Icon};
+use crate::media::Media;
 use crate::notices::Notices;
 use crate::tray::Tray;
 use crate::ui::{self, Popup, px};
-use crate::{apps, bt, bus, net, power};
+use crate::{apps, bt, bus, net, power, space};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -195,6 +197,9 @@ pub struct Island {
     light_how: RefCell<Option<power::Light>>,
     light_round: Cell<u32>,
     grid: gtk::Grid,
+    media: Rc<Media>,
+    /// Vive com a ilha: é quem avisa quando um pendrive chega.
+    _drives: Rc<Drives>,
     note: gtk::Label,
     t_net: Tile,
     t_bt: Tile,
@@ -224,8 +229,48 @@ pub struct Island {
     time: gtk::Label,
 }
 
+/// Uma linha por pendrive ligado: o clique abre a pasta, o botão libera para tirar.
+fn fill_drives(root: &gtk::Box, drives: &Rc<Drives>, list: &[Drive], popup: &Popup) {
+    ui::clear(root);
+    root.set_visible(!list.is_empty());
+    for d in list {
+        for (i, p) in d.parts.iter().enumerate() {
+            let row = gtk::Box::builder().spacing(px(2)).css_classes(["media", "drive"]).build();
+            let line = gtk::Box::builder().spacing(px(12)).build();
+            line.append(&Icon::new("usb", px(21)));
+            let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
+            texts.append(&ui::label(&p.name, "row-name"));
+            let state = match (d.stuck, p.at.is_some()) {
+                (true, _) => "Em uso: feche os arquivos dele".into(),
+                (_, true) => format!("{}, aberto", space::size(p.size)),
+                _ => space::size(p.size),
+            };
+            texts.append(&ui::label(&state, "row-detail"));
+            line.append(&texts);
+            let open = gtk::Button::builder().child(&line).css_classes(["choice"]).hexpand(true).build();
+            let (me, id, pop) = (drives.clone(), p.id().to_string(), popup.clone());
+            open.connect_clicked(move |_| {
+                pop.close();
+                me.open(&id);
+            });
+            row.append(&open);
+            if i == 0 {
+                let eject = ui::icon_button("eject", px(19), &format!("Ejetar {}", p.name), "round");
+                eject.set_valign(gtk::Align::Center);
+                let (me, id) = (drives.clone(), d.id().to_string());
+                eject.connect_clicked(move |b| {
+                    b.set_sensitive(false);
+                    me.eject(&id);
+                });
+                row.append(&eject);
+            }
+            root.append(&row);
+        }
+    }
+}
+
 impl Island {
-    pub fn new(app: &gtk::Application, clock: &Clock, notices: Rc<Notices>, tray: Rc<Tray>) -> Rc<Self> {
+    pub fn new(app: &gtk::Application, clock: &Clock, notices: Rc<Notices>, tray: Rc<Tray>, drives: Rc<Drives>) -> Rc<Self> {
         let window = ui::bar(app, "wind-island");
         let shell = gtk::Box::builder().build();
         let pill = gtk::Box::builder().css_classes(["pill", "island"]).build();
@@ -337,6 +382,17 @@ impl Island {
         main.append(&light.root);
         let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(9)).column_spacing(px(9)).margin_top(px(14)).build();
         main.append(&grid);
+        let media = Media::new();
+        media.root.set_margin_top(px(12));
+        main.append(&media.root);
+        let sticks = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).margin_top(px(12)).build();
+        main.append(&sticks);
+        let (d, p) = (Rc::downgrade(&drives), popup.clone());
+        drives.on_change(move |list| {
+            if let Some(d) = d.upgrade() {
+                fill_drives(&sticks, &d, list, &p);
+            }
+        });
         // Só aparece quando o sistema recusa um pedido.
         let note = ui::label("", "dim");
         note.set_margin_top(px(12));
@@ -364,6 +420,8 @@ impl Island {
             light_how: RefCell::default(),
             light_round: Cell::default(),
             grid,
+            media,
+            _drives: drives,
             note,
             t_net: Tile::new("wired", "Internet", true),
             t_bt: Tile::new("bluetooth", "Bluetooth", true),
@@ -619,6 +677,7 @@ impl Island {
         self.stack.set_transition_duration(140);
         self.t_net.main.grab_focus();
         self.layout();
+        self.media.start();
 
         let sound = self.audio.borrow().clone();
         if let Some(a) = sound {
@@ -653,6 +712,7 @@ impl Island {
 
     fn closed(self: &Rc<Self>) {
         self.live.borrow_mut().clear();
+        self.media.stop();
         ui::clear(&self.p_wifi.list);
         self.p_wifi.say("");
         self.close_bt();
