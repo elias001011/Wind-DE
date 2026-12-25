@@ -24,6 +24,8 @@ pub struct Sink {
 pub struct State {
     pub sinks: Vec<Sink>,
     pub mic: Option<bool>,
+    /// Microfones: nome, descrição e se é o que está em uso.
+    pub sources: Vec<(String, String, bool)>,
     source: String,
 }
 
@@ -146,7 +148,7 @@ impl Audio {
         let Some(c) = ctx.as_ref() else { return };
         let intro = c.introspect();
         let me = self.clone();
-        // Três perguntas em sequência: padrões, microfone e saídas.
+        // Três perguntas em sequência: padrões, microfones e saídas.
         intro.get_server_info(move |srv| {
             let sink = srv.default_sink_name.as_deref().unwrap_or_default().to_string();
             let source = srv.default_source_name.as_deref().unwrap_or_default().to_string();
@@ -154,11 +156,18 @@ impl Audio {
             let Some(c) = ctx.as_ref() else { return };
             let next = Rc::new(RefCell::new(State { source: source.clone(), ..Default::default() }));
             let n = next.clone();
-            c.introspect().get_source_info_by_name(&source, move |r| {
+            c.introspect().get_source_info_list(move |r| {
+                // "Monitor" é a cópia do som que sai, não um microfone.
                 if let ListResult::Item(s) = r
                     && s.monitor_of_sink.is_none()
                 {
-                    n.borrow_mut().mic = Some(s.mute);
+                    let name = s.name.as_deref().unwrap_or_default().to_string();
+                    let label = s.description.as_deref().unwrap_or(&name).to_string();
+                    let mut n = n.borrow_mut();
+                    if name == source {
+                        n.mic = Some(s.mute);
+                    }
+                    n.sources.push((name.clone(), label, name == source));
                 }
             });
             let me2 = me.clone();
@@ -212,6 +221,17 @@ impl Audio {
         if let Some(c) = self.ctx.borrow_mut().as_mut() {
             let me = Rc::downgrade(self);
             c.set_default_sink(name, move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.refresh_soon();
+                }
+            });
+        }
+    }
+
+    pub fn set_default_source(self: &Rc<Self>, name: &str) {
+        if let Some(c) = self.ctx.borrow_mut().as_mut() {
+            let me = Rc::downgrade(self);
+            c.set_default_source(name, move |_| {
                 if let Some(me) = me.upgrade() {
                     me.refresh_soon();
                 }

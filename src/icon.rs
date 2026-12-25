@@ -11,15 +11,20 @@ use std::cell::{Cell, RefCell};
 pub struct Shape {
     pub stroke: String,
     pub fill: String,
+    /// Linhas apagadas, para mostrar o que falta (sinal do Wi-Fi).
+    pub faint: String,
 }
 
 fn shape(stroke: &str, fill: &str) -> Shape {
-    Shape { stroke: stroke.into(), fill: fill.into() }
+    Shape { stroke: stroke.into(), fill: fill.into(), faint: String::new() }
 }
 
 const SPEAKER: &str = "M4 9.5 H7.2 L11.5 6 V18 L7.2 14.5 H4 Z";
 const MIC: &str = "M12 3.5 A2.75 2.75 0 0 1 14.75 6.25 V11 A2.75 2.75 0 0 1 9.25 11 V6.25 A2.75 2.75 0 0 1 12 3.5 Z M6 11 A6 6 0 0 0 18 11 M12 17 V20.5 M9 20.5 H15";
 const WIFI: &str = "M3 9.5 A12.7 12.7 0 0 1 21 9.5 M6.1 12.9 A8.3 8.3 0 0 1 17.9 12.9 M9.2 16.1 A4 4 0 0 1 14.8 16.1";
+const WIFI_DOT: &str = "M13.4 19.2 A1.4 1.4 0 1 1 10.6 19.2 A1.4 1.4 0 1 1 13.4 19.2 Z";
+const BELL: &str =
+    "M6.2 10 A5.8 5.8 0 0 1 17.8 10 C17.8 14.2 19.8 15.6 19.8 17 H4.2 C4.2 15.6 6.2 14.2 6.2 10 Z M10 20 A2.2 2.2 0 0 0 14 20";
 
 pub fn named(name: &str) -> Shape {
     match name {
@@ -28,7 +33,7 @@ pub fn named(name: &str) -> Shape {
             shape("M3.5 9 H12.6 A2.7 2.7 0 1 0 9.9 6.3 M3.5 13 H18 A2.9 2.9 0 1 0 15.1 10.1 M6.5 17 H13.4 A2.2 2.2 0 1 1 11.2 19.2", "")
         }
         "search" => shape("M17 10.75 A6.25 6.25 0 1 1 4.5 10.75 A6.25 6.25 0 1 1 17 10.75 Z M15.3 15.3 L20 20", ""),
-        "wifi" => shape(WIFI, "M13.4 19.2 A1.4 1.4 0 1 1 10.6 19.2 A1.4 1.4 0 1 1 13.4 19.2 Z"),
+        "wifi" => shape(WIFI, WIFI_DOT),
         "wired" => shape("M9 4 H15 V9 H9 Z M4 15.5 H10 V20.5 H4 Z M14 15.5 H20 V20.5 H14 Z M12 9 V12.25 M7 15.5 V12.25 H17 V15.5", ""),
         "offline" => shape("M20.5 12 A8.5 8.5 0 1 1 3.5 12 A8.5 8.5 0 1 1 20.5 12 Z M6 6 L18 18", ""),
         "volume" => shape(&format!("{SPEAKER} M14.8 9.2 A4 4 0 0 1 14.8 14.8 M17.4 6.6 A7.6 7.6 0 0 1 17.4 17.4"), SPEAKER),
@@ -51,6 +56,30 @@ pub fn named(name: &str) -> Shape {
             "",
         ),
         "down" => shape("M5.5 9.5 L12 16 L18.5 9.5", ""),
+        "up" => shape("M5.5 15 L12 8.5 L18.5 15", ""),
+        "bell" => shape(BELL, ""),
+        "bell-off" => shape(&format!("{BELL} M4 4 L20 20"), ""),
+        "close" => shape("M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5", ""),
+        "headset" => shape(
+            "M4 15 V12 A8 8 0 0 1 20 12 V15 M4 14 H7 V20 H5.5 A1.5 1.5 0 0 1 4 18.5 Z M20 14 H17 V20 H18.5 A1.5 1.5 0 0 0 20 18.5 Z",
+            "",
+        ),
+        "gamepad" => shape(
+            "M8 7.5 H16 A5 5 0 0 1 20.9 11.6 L21.4 15 A2.6 2.6 0 0 1 17 17 L15.2 15 H8.8 L7 17 A2.6 2.6 0 0 1 2.6 15 L3.1 11.6 A5 5 0 0 1 8 7.5 Z M8.5 9.8 V12.6 M7.1 11.2 H9.9 M15.8 11.2 H15.9",
+            "",
+        ),
+        "keyboard" => shape(
+            "M4.5 6.5 H19.5 A1.5 1.5 0 0 1 21 8 V16 A1.5 1.5 0 0 1 19.5 17.5 H4.5 A1.5 1.5 0 0 1 3 16 V8 A1.5 1.5 0 0 1 4.5 6.5 Z M6.8 10 H6.9 M10.2 10 H10.3 M13.7 10 H13.8 M17.1 10 H17.2 M8 14 H16",
+            "",
+        ),
+        "mouse" => shape("M12 3.5 A5.5 5.5 0 0 1 17.5 9 V15 A5.5 5.5 0 0 1 6.5 15 V9 A5.5 5.5 0 0 1 12 3.5 Z M12 7.5 V10.5", ""),
+        "phone" => shape(
+            "M8.5 3.5 H15.5 A1.5 1.5 0 0 1 17 5 V19 A1.5 1.5 0 0 1 15.5 20.5 H8.5 A1.5 1.5 0 0 1 7 19 V5 A1.5 1.5 0 0 1 8.5 3.5 Z M11 17.5 H13",
+            "",
+        ),
+        "wifi-1" => Shape { faint: WIFI.into(), ..shape("", WIFI_DOT) },
+        "wifi-2" => Shape { faint: WIFI.into(), ..shape("M9.2 16.1 A4 4 0 0 1 14.8 16.1", WIFI_DOT) },
+        "wifi-3" => Shape { faint: WIFI.into(), ..shape("M6.1 12.9 A8.3 8.3 0 0 1 17.9 12.9 M9.2 16.1 A4 4 0 0 1 14.8 16.1", WIFI_DOT) },
         "next" => shape("M9.5 5.5 L16 12 L9.5 18.5", ""),
         "back" => shape("M14.5 5.5 L8 12 L14.5 18.5", ""),
         "check" => shape("M5 12.5 L10 17.5 L19 7", ""),
@@ -85,6 +114,7 @@ mod imp {
     pub struct Icon {
         pub stroke: RefCell<Option<gsk::Path>>,
         pub fill: RefCell<Option<gsk::Path>>,
+        pub faint: RefCell<Option<gsk::Path>>,
         pub size: Cell<i32>,
         pub width: Cell<f32>,
     }
@@ -115,10 +145,13 @@ mod imp {
             if let Some(p) = &*self.fill.borrow() {
                 s.append_fill(p, gsk::FillRule::Winding, &color);
             }
+            let st = gsk::Stroke::new(self.width.get());
+            st.set_line_cap(gsk::LineCap::Round);
+            st.set_line_join(gsk::LineJoin::Round);
+            if let Some(p) = &*self.faint.borrow() {
+                s.append_stroke(p, &st, &color.with_alpha(color.alpha() * 0.28));
+            }
             if let Some(p) = &*self.stroke.borrow() {
-                let st = gsk::Stroke::new(self.width.get());
-                st.set_line_cap(gsk::LineCap::Round);
-                st.set_line_join(gsk::LineJoin::Round);
                 s.append_stroke(p, &st, &color);
             }
             s.restore();
@@ -153,6 +186,7 @@ impl Icon {
         let parse = |d: &str| (!d.is_empty()).then(|| gsk::Path::parse(d).ok()).flatten();
         *self.imp().stroke.borrow_mut() = parse(&shape.stroke);
         *self.imp().fill.borrow_mut() = parse(&shape.fill);
+        *self.imp().faint.borrow_mut() = parse(&shape.faint);
         self.queue_draw();
     }
 }

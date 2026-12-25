@@ -2,11 +2,11 @@
 
 use crate::config::Config;
 use crate::icon::Icon;
-use crate::ui::{self, BAR, SHADE};
+use crate::ui::{self, px};
 use crate::{apps, wl};
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -17,6 +17,9 @@ pub struct Dock {
     config: Config,
     windows: RefCell<BTreeMap<u32, (String, wl::Window)>>,
     buttons: RefCell<Vec<Item>>,
+    icon_size: Cell<i32>,
+    /// Avisa quando a lista de janelas muda.
+    listener: RefCell<Option<Box<dyn Fn()>>>,
 }
 
 struct Item {
@@ -28,19 +31,28 @@ struct Item {
 impl Dock {
     pub fn new(app: &gtk::Application, config: Config) -> Rc<Self> {
         let window = ui::bar(app, "wind-dock", false);
-        let pill = gtk::Box::builder().css_classes(["pill", "dock"]).height_request(BAR + 2 * SHADE).build();
+        let pill = gtk::Box::builder().css_classes(["pill", "dock"]).height_request(ui::bar_height()).build();
         let start = gtk::ToggleButton::builder()
-            .child(&Icon::new("wind", 22))
+            .child(&Icon::new("wind", px(25)))
             .css_classes(["dock-item", "start"])
             .tooltip_text("Menu iniciar")
             .valign(gtk::Align::Center)
             .build();
-        let row = gtk::Box::builder().spacing(4).build();
+        let row = gtk::Box::builder().spacing(px(4)).build();
         pill.append(&start);
         pill.append(&row);
         window.set_child(Some(&pill));
 
-        let dock = Rc::new(Dock { window, start, row, config, windows: RefCell::default(), buttons: RefCell::default() });
+        let dock = Rc::new(Dock {
+            window,
+            start,
+            row,
+            config,
+            windows: RefCell::default(),
+            buttons: RefCell::default(),
+            icon_size: Cell::new(px(48)),
+            listener: RefCell::default(),
+        });
         dock.rebuild();
         dock
     }
@@ -64,9 +76,37 @@ impl Dock {
                         structure |= me.windows.borrow_mut().remove(&id).is_some();
                     }
                 }
-                if structure { me.rebuild() } else { me.refresh() }
+                if structure {
+                    me.rebuild()
+                } else {
+                    me.refresh()
+                }
+                if let Some(f) = &*me.listener.borrow() {
+                    f();
+                }
             }
         });
+    }
+
+    pub fn on_windows(&self, f: impl Fn() + 'static) {
+        *self.listener.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Há um jogo ou vídeo em tela cheia em uso?
+    pub fn fullscreen(&self) -> bool {
+        self.windows.borrow().values().any(|(_, w)| w.fullscreen && w.active && !w.minimized)
+    }
+
+    /// Traz para a frente uma janela do aplicativo, ou abre o aplicativo se não houver nenhuma.
+    pub fn show_app(&self, id: &str) {
+        match self.windows_of(id).last() {
+            Some(w) => w.activate(),
+            None => {
+                if let Some(i) = apps::find(id) {
+                    apps::launch(&i);
+                }
+            }
+        }
     }
 
     fn windows_of(&self, id: &str) -> Vec<wl::Window> {
@@ -84,6 +124,10 @@ impl Dock {
         if self.buttons.borrow().iter().map(|b| &b.id).eq(ids.iter()) {
             return self.refresh();
         }
+        // Com muitos aplicativos abertos os ícones encolhem, para a dock não encostar na ilha.
+        let width = ui::screen().map_or(1920, |s| s.0);
+        let room = width - 2 * px(326 + 30) - px(74);
+        self.icon_size.set((room / ids.len().max(1) as i32 - px(12)).clamp(px(22), px(48)));
         ui::clear(&self.row);
         let items: Vec<Item> = ids.into_iter().map(|id| self.item(id)).collect();
         for i in &items {
@@ -106,7 +150,7 @@ impl Dock {
             }
         };
         let dot = gtk::Box::builder().css_classes(["dot"]).halign(gtk::Align::Center).valign(gtk::Align::End).can_target(false).build();
-        let over = gtk::Overlay::builder().child(&ui::app_image(icon.as_ref(), 38)).build();
+        let over = gtk::Overlay::builder().child(&ui::app_image(icon.as_ref(), self.icon_size.get())).build();
         over.add_overlay(&dot);
         let button = gtk::Button::builder().child(&over).css_classes(["dock-item"]).tooltip_text(&name).valign(gtk::Align::Center).build();
         button.update_property(&[gtk::accessible::Property::Label(&name)]);

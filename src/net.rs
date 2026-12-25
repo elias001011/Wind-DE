@@ -48,6 +48,26 @@ impl Network {
     pub fn is_saved(&self) -> bool {
         self.saved.is_some()
     }
+
+    /// Ícone com mais ou menos arcos, conforme a força do sinal.
+    pub fn icon(&self) -> &'static str {
+        match self.strength {
+            0..25 => "wifi-1",
+            25..50 => "wifi-2",
+            50..75 => "wifi-3",
+            _ => "wifi",
+        }
+    }
+}
+
+impl Status {
+    pub fn icon(&self) -> &'static str {
+        match self.link {
+            Link::Wifi => "wifi",
+            Link::Wired => "wired",
+            Link::Offline => "offline",
+        }
+    }
 }
 
 fn root() -> Object {
@@ -182,11 +202,22 @@ fn path(p: &str) -> Variant {
     glib::variant::ObjectPath::try_from(p.to_string()).map(|o| o.to_variant()).unwrap_or_else(|_| "/".to_variant())
 }
 
-/// Conecta. Redes novas com senha recebem a senha digitada; o NetworkManager guarda.
-pub async fn connect(c: &gio::DBusConnection, n: &Network, password: Option<&str>) -> Result<(), glib::Error> {
+/// Conecta e espera o resultado. O NetworkManager guarda a senha das redes novas.
+/// O erro já vem pronto para mostrar.
+pub async fn connect(c: &gio::DBusConnection, n: &Network, password: Option<&str>) -> Result<(), String> {
+    let fail = |e: glib::Error| format!("Não deu certo: {}", bus::explain(&e));
     if let (Some(s), None) = (&n.saved, password) {
         let args = Variant::tuple_from_iter([path(s), path(&n.device), path(&n.point)]);
-        return bus::call(c, &root(), NM, "ActivateConnection", Some(&args)).await.map(|_| ());
+        let v = bus::call(c, &root(), NM, "ActivateConnection", Some(&args)).await.map_err(fail)?;
+        let r = settle(c, n, v.child_value(0).str().unwrap_or_default()).await;
+        return r.map_err(|wrong| {
+            if wrong {
+                "A senha salva não serve mais. Esqueça a rede com o botão direito e entre de novo."
+            } else {
+                "A rede não respondeu."
+            }
+            .into()
+        });
     }
     let mut settings: HashMap<String, Variant> = HashMap::new();
     if let Some(pw) = password {
@@ -199,7 +230,47 @@ pub async fn connect(c: &gio::DBusConnection, n: &Network, password: Option<&str
     let entries = settings.iter().map(|(k, v)| Variant::from_dict_entry(&k.to_variant(), v));
     let map = Variant::array_from_iter_with_type(glib::VariantTy::new("{sa{sv}}").unwrap(), entries);
     let args = Variant::tuple_from_iter([map, path(&n.device), path(&n.point)]);
-    bus::call(c, &root(), NM, "AddAndActivateConnection", Some(&args)).await.map(|_| ())
+    let v = bus::call(c, &root(), NM, "AddAndActivateConnection", Some(&args)).await.map_err(fail)?;
+    let (new, active) = (v.child_value(0), v.child_value(1));
+    let r = settle(c, n, active.str().unwrap_or_default()).await;
+    r.map_err(|wrong| {
+        // Não deixa salva uma rede que nunca conectou.
+        let (c, new) = (c.clone(), new.str().unwrap_or_default().to_string());
+        glib::spawn_future_local(async move { drop(delete(&c, &new).await) });
+        if wrong || password.is_some() { "Não conectou. Confira a senha." } else { "A rede não respondeu." }.into()
+    })
+}
+
+/// Espera a conexão terminar de subir. O erro diz se o motivo foi a senha.
+async fn settle(c: &gio::DBusConnection, n: &Network, active: &str) -> Result<(), bool> {
+    const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
+    for _ in 0..90 {
+        match bus::props(c, &bus::object(NM, active), ACTIVE).await.map(|p| p.uint("State")) {
+            Some(2) => return Ok(()),
+            Some(0 | 1) => {}
+            // Desativando, desativada ou já removida.
+            _ => {
+                let dev = bus::props(c, &bus::object(NM, n.device.as_str()), "org.freedesktop.NetworkManager.Device").await;
+                let reason = dev.and_then(|d| d.get("StateReason")?.get::<(u32, u32)>()).map_or(0, |r| r.1);
+                // 7: faltou a senha certa; 8 a 11: a autenticação caiu ou demorou demais.
+                return Err((7..=11).contains(&reason));
+            }
+        }
+        glib::timeout_future(std::time::Duration::from_millis(400)).await;
+    }
+    Err(false)
+}
+
+async fn delete(c: &gio::DBusConnection, connection: &str) -> Result<(), glib::Error> {
+    bus::call(c, &bus::object(NM, connection), "org.freedesktop.NetworkManager.Settings.Connection", "Delete", None).await.map(|_| ())
+}
+
+/// Apaga a rede salva, com a senha.
+pub async fn forget(c: &gio::DBusConnection, n: &Network) -> Result<(), glib::Error> {
+    match &n.saved {
+        Some(s) => delete(c, s).await,
+        None => Ok(()),
+    }
 }
 
 pub async fn disconnect(c: &gio::DBusConnection, n: &Network) -> Result<(), glib::Error> {

@@ -3,6 +3,7 @@
 
 Precisa de python3-dbusmock. Uso: DBUS_SYSTEM_BUS_ADDRESS=... sistema-falso.py [notebook|desktop]
 """
+import os
 import subprocess
 import sys
 import time
@@ -45,6 +46,17 @@ if kind == "notebook":
     m.SetDeviceActive(w, act)
     put("/org/freedesktop/NetworkManager/Devices/wifi0", "org.freedesktop.NetworkManager.Device.Wireless", "ActiveAccessPoint", dbus.ObjectPath(a))
     put("/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "PrimaryConnectionType", "802-11-wireless")
+    # Entrar numa rede nova: a senha certa é "senha1234".
+    NMI = "org.freedesktop.NetworkManager"
+    for n, state in (("certa", 2), ("errada", 4)):
+        nm.AddObject(f"/teste/{n}", NMI + ".Connection.Active", {"State": dbus.UInt32(state)}, [], dbus_interface=MOCK)
+    nm.AddObject("/teste/nova", NMI + ".Settings.Connection", {}, [("Delete", "", "", "")], dbus_interface=MOCK)
+    manager = dbus.SystemBus().get_object(NMI, "/org/freedesktop/NetworkManager")
+    dbus.SystemBus().get_object(NMI, w).AddMethod(NMI + ".Device", "Disconnect", "", "", "", dbus_interface=MOCK)
+    manager.AddMethod(NMI, "AddAndActivateConnection", "a{sa{sv}}oo", "oo",
+                "k = args[0].get('802-11-wireless-security', {}).get('psk', 'senha1234')\n"
+                "ret = (dbus.ObjectPath('/teste/nova'), dbus.ObjectPath('/teste/certa' if k == 'senha1234' else '/teste/errada'))", dbus_interface=MOCK)
+    put("/org/freedesktop/NetworkManager/Devices/wifi0", NMI + ".Device", "StateReason", dbus.Struct((dbus.UInt32(120), dbus.UInt32(7)), signature="uu"))
 else:
     e = m.AddEthernetDevice("eth0", "enp4s0", 100)
     put("/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "PrimaryConnectionType", "802-3-ethernet")
@@ -52,13 +64,10 @@ put("/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "Primar
 m.SetGlobalConnectionState(dbus.UInt32(70))
 
 if kind == "notebook":
-    bz = template("bluez5", {})
-    b = dbus.Interface(bz, "org.bluez.Mock")
-    b.AddAdapter("hci0", "wind")
-    for addr, name in [("11:22:33:44:55:66", "Fone de ouvido"), ("11:22:33:44:55:77", "Controle sem fio")]:
-        b.AddDevice("hci0", addr, name)
-        b.PairDevice("hci0", addr)
-    b.ConnectDevice("hci0", "11:22:33:44:55:66")
+    log = open("/tmp/wind-bluez.log", "w")
+    bz = subprocess.Popen([os.path.join(os.path.dirname(os.path.abspath(__file__)), "bluez-falso.py")], stdout=log, stderr=log)
+    procs.append(bz)
+    S.wait_for_bus_object("org.bluez", "/org/bluez/hci0", system_bus=True)
 
 pp = template("upower_power_profiles_daemon", {"ActiveProfile": "balanced"})
 
@@ -68,6 +77,10 @@ if kind == "notebook":
 
 login = template("logind", {})
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Suspend", "b", "", "")
+session = dbus.Interface(login, "org.freedesktop.DBus.Mock").AddSession("1", "seat0", 1000, "elias", True)
+dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSession", "s", "o", f"ret = dbus.ObjectPath('{session}')")
+dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSessionByPID", "u", "o", f"ret = dbus.ObjectPath('{session}')")
+dbus.SystemBus().get_object("org.freedesktop.login1", session).AddMethod("org.freedesktop.login1.Session", "SetLockedHint", "b", "", "print('bloqueio', args[0])", dbus_interface=MOCK)
 login.AddObject("/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", dbus.Dictionary({}, signature="sv"), [("SetBrightness", "ssu", "", "")])
 print("pronto", flush=True)
 try:

@@ -19,10 +19,11 @@ pactl load-module module-null-sink sink_name=caixas sink_properties=device.descr
 pactl load-module module-null-sink sink_name=fone sink_properties=device.description=Fone >/dev/null
 pactl load-module module-null-sink media.class=Audio/Source/Virtual sink_name=mic sink_properties=device.description=Mic >/dev/null
 pactl set-default-sink caixas; pactl set-default-source mic; pactl set-sink-volume caixas 62%
-export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 WIND_NESTED=1
+export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=${TELAS:-1} WLR_LIBINPUT_NO_DEVICES=1
+[ -n "$SESSAO_INTEIRA" ] && export XDG_SESSION_ID=1 || export WIND_NESTED=1
 wind-session > /tmp/wind-labwc.log 2>&1 &
 sleep 2
 export WAYLAND_DISPLAY=wayland-0
 wlr-randr --output HEADLESS-1 --custom-mode "$size"
-export -p | grep -E 'DBUS_|XDG_RUNTIME|WAYLAND_DISPLAY|LANG|WIND_|DCONF' > /tmp/wind-env
+export -p | grep -E 'DBUS_|XDG_RUNTIME|WAYLAND_DISPLAY|LANG|WIND_|DCONF|XDG_SESSION' > /tmp/wind-env
 echo ok

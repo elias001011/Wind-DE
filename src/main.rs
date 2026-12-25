@@ -1,7 +1,10 @@
-//! Wind: dock, menu iniciar, ilha do sistema e papel de parede em um processo só.
+//! Wind: dock, menu iniciar, ilha do sistema, avisos, bandeja e papel de parede em um processo só.
+//! A tela de bloqueio e a janela de senha rodam à parte, e só enquanto estão na tela.
 
 mod apps;
+mod ask;
 mod audio;
+mod awake;
 mod bt;
 mod bus;
 mod clock;
@@ -9,10 +12,18 @@ mod config;
 mod dock;
 mod files;
 mod icon;
+mod images;
 mod island;
+mod lock;
+mod markup;
 mod menu;
 mod net;
+mod notices;
+mod pam;
+mod polkit;
 mod power;
+mod secret;
+mod tray;
 mod ui;
 mod wl;
 
@@ -27,14 +38,21 @@ const HELP: &str = "Uso: wind-shell [comando]
 Sem comando, inicia a interface. Com a interface aberta:
   menu           abre ou fecha o menu iniciar
   painel         abre ou fecha o painel do sistema
+  notificacoes   abre ou fecha a lista de notificações
   captura        salva uma imagem da tela inteira
-  captura-area   salva uma imagem da área escolhida";
+  captura-area   salva uma imagem da área escolhida
+
+Funciona mesmo com a interface fechada:
+  bloquear       bloqueia a tela até a senha da conta ser digitada";
 
 fn main() -> glib::ExitCode {
     let arg = std::env::args().nth(1);
     let command = match arg.as_deref() {
         None => None,
-        Some(c @ ("menu" | "painel" | "captura" | "captura-area")) => Some(c),
+        Some(c @ ("menu" | "painel" | "notificacoes" | "captura" | "captura-area")) => Some(c),
+        Some("bloquear") => return lock::supervise(),
+        Some(lock::SCREEN) => return lock::screen(std::env::args().nth(2).is_some()),
+        Some(ask::WINDOW) => return ask::window(),
         Some("--version") => {
             println!("wind-shell {}", env!("CARGO_PKG_VERSION"));
             return glib::ExitCode::SUCCESS;
@@ -55,14 +73,9 @@ fn main() -> glib::ExitCode {
         libc::mallopt(libc::M_ARENA_MAX, 2);
     }
 
-    // Desenho pelo processador: a interface é pequena e assim a placa de vídeo fica livre para os jogos.
-    // Sem portais: a interface não precisa deles, e assim eles só sobem se um aplicativo pedir.
-    for (key, value) in apps::OWN_ENV {
-        if std::env::var_os(key).is_none() {
-            // Seguro: ainda não existe nenhuma outra thread.
-            unsafe { std::env::set_var(key, value) };
-        }
-    }
+    // O pedido de liberar a tela (`pkill -USR1 wind-shell`) é só para a tela de bloqueio.
+    unsafe { libc::signal(libc::SIGUSR1, libc::SIG_IGN) };
+    ui::own_env();
     glib::set_prgname(Some("wind-shell"));
 
     let app = gtk::Application::builder().application_id(ID).build();
@@ -113,6 +126,51 @@ fn follow_icon_theme() -> Option<gio::Settings> {
     Some(settings)
 }
 
+/// `loginctl lock-session` e programas que pedem o bloqueio pelo sistema.
+async fn listen_lock() {
+    // Dentro de uma janela, esse pedido é para o ambiente de fora.
+    if std::env::var_os("WIND_NESTED").is_some() {
+        return;
+    }
+    if let Some(c) = bus::system().await
+        && let Some(s) = power::session(&c).await
+    {
+        std::mem::forget(power::watch_session(&c, &s, "Lock", || {
+            if let Err(e) = lock::start() {
+                eprintln!("wind-shell: não bloqueei: {e}");
+            }
+        }));
+    }
+}
+
+/// Quando o tamanho certo da interface muda (outro monitor, outra resolução), ela recomeça com ele.
+/// Só a interface reinicia; as janelas abertas ficam como estão.
+fn follow_size(display: &gdk::Display, wish: f64) {
+    let round = Rc::new(std::cell::Cell::new(0u32));
+    let check = Rc::new(move || {
+        round.set(round.get() + 1);
+        let (mine, round) = (round.get(), round.clone());
+        // Espera a troca assentar, porque os avisos chegam em pedaços.
+        glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
+            if round.get() == mine && ui::screen().is_some_and(|s| ui::fit(s, wish) != ui::scale()) {
+                use std::os::unix::process::CommandExt;
+                let e = std::process::Command::new(lock::own_program()).exec();
+                eprintln!("wind-shell: não consegui recomeçar: {e}");
+            }
+        });
+    });
+    let watch = move |m: gdk::Monitor| {
+        let c = check.clone();
+        m.connect_geometry_notify(move |_| c());
+        check();
+    };
+    let monitors = display.monitors();
+    monitors.iter::<gdk::Monitor>().flatten().for_each(&watch);
+    monitors.connect_items_changed(move |all, at, _, added| {
+        (at..at + added).filter_map(|i| all.item(i).and_downcast()).for_each(&watch);
+    });
+}
+
 fn start(app: &gtk::Application) {
     let Some(display) = gdk::Display::default() else {
         eprintln!("wind-shell: nenhuma tela Wayland encontrada");
@@ -122,32 +180,30 @@ fn start(app: &gtk::Application) {
         eprintln!("wind-shell: este compositor não aceita barras (layer-shell); use dentro do labwc");
         std::process::exit(1);
     }
-    let css = gtk::CssProvider::new();
     let config = config::Config::load();
-    css.load_from_string(&format!("{}{}", config.get().theme.colors(), include_str!("../data/style.css")));
-    gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
-
-    // Sem "hinting": em letra pequena ele apagava o pingo do i e o topo do f.
-    if let Some(s) = gtk::Settings::default() {
-        s.set_property("gtk-font-rendering", gtk::FontRendering::Manual);
-        s.set_gtk_xft_antialias(1);
-        s.set_gtk_xft_hinting(0);
-        s.set_gtk_xft_hintstyle(Some("hintnone"));
-    }
+    ui::style(&display, &config.get().look);
+    follow_size(&display, config.get().look.scale);
     let icons = follow_icon_theme();
 
     let clock = clock::Clock::default();
-    let windows = wl::start(config.get().wallpaper.clone());
+    let awake = std::sync::Arc::default();
+    let windows = wl::start(config.get().look.wallpaper.clone(), config.get().blank_minutes, std::sync::Arc::clone(&awake));
+    awake::serve(awake);
     let dock = dock::Dock::new(app, config.clone());
     dock.listen(windows);
     let apps_watch = dock::watch_apps(&dock);
-    let island = island::Island::new(app, &clock);
+    let notices = notices::Notices::new(app, config.clone(), dock.clone(), &clock);
+    let n = notices.clone();
+    dock.on_windows(move || n.windows_changed());
+    let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app));
+    glib::spawn_future_local(polkit::serve());
+    glib::spawn_future_local(listen_lock());
     clock.sync();
 
     // O menu nasce no primeiro uso, para a sessão começar mais leve.
     let menu: Rc<RefCell<Option<Rc<menu::Menu>>>> = Rc::default();
     let toggle_menu = {
-        let (menu, app, dock, island) = (menu.clone(), app.clone(), dock.clone(), island.clone());
+        let (menu, app, dock) = (menu.clone(), app.clone(), dock.clone());
         Rc::new(move || {
             let existing = menu.borrow().clone();
             let m = existing.unwrap_or_else(|| {
@@ -157,18 +213,12 @@ fn start(app: &gtk::Application) {
                 *menu.borrow_mut() = Some(m.clone());
                 m
             });
-            island.popup.close();
             m.popup.toggle();
         })
     };
     let toggle_panel = {
-        let (menu, island) = (menu.clone(), island.clone());
-        Rc::new(move || {
-            if let Some(m) = menu.borrow().clone() {
-                m.popup.close();
-            }
-            island.popup.toggle();
-        })
+        let p = island.popup.clone();
+        Rc::new(move || p.toggle())
     };
 
     let t = toggle_menu.clone();
@@ -192,6 +242,7 @@ fn start(app: &gtk::Application) {
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("painel", Box::new(move || toggle_panel())),
+        ("notificacoes", Box::new(move || notices.popup.toggle())),
         ("captura", Box::new(shot(false))),
         ("captura-area", Box::new(shot(true))),
     ] {

@@ -3,7 +3,7 @@
 use crate::clock::{self, Clock};
 use crate::config::Config;
 use crate::icon::Icon;
-use crate::ui::{self, Popup};
+use crate::ui::{self, Popup, px};
 use crate::{apps, dock, files, power};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -12,9 +12,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const WIDTH: i32 = 560;
-const HEIGHT: i32 = 430;
-const LIST_WIDTH: i32 = 194;
+const WIDTH: i32 = 760;
+const LIST_WIDTH: i32 = 258;
 
 #[derive(Clone)]
 enum Row {
@@ -34,6 +33,8 @@ pub struct Menu {
     stack: gtk::Stack,
     favorites: gtk::Grid,
     favorites_empty: gtk::Label,
+    fav_scroll: gtk::ScrolledWindow,
+    clock_card: gtk::Box,
     order_text: gtk::Label,
     hint: gtk::Label,
     list: gio::ListStore,
@@ -49,13 +50,13 @@ impl Menu {
     pub fn new(app: &gtk::Application, config: Config, dock: Rc<dock::Dock>, clock: &Clock) -> Rc<Self> {
         let popup = Popup::new(app, "wind-menu", gtk::Align::Center);
         popup.panel.add_css_class("start-menu");
-        popup.panel.set_size_request(WIDTH, HEIGHT);
-        popup.panel.set_spacing(14);
+        popup.panel.set_size_request(px(WIDTH), ui::menu_height(ui::screen().map_or(1080, |s| s.1)));
+        popup.panel.set_spacing(px(16));
 
         // Busca.
-        let search = gtk::Box::builder().css_classes(["search"]).spacing(10).build();
+        let search = gtk::Box::builder().css_classes(["search"]).spacing(px(14)).build();
         let entry = gtk::Entry::builder().placeholder_text("Pesquisar").hexpand(true).has_frame(false).build();
-        search.append(&Icon::new("search", 18));
+        search.append(&Icon::new("search", px(20)));
         search.append(&entry);
         popup.panel.append(&search);
 
@@ -63,18 +64,18 @@ impl Menu {
         popup.panel.append(&stack);
 
         // Lado 1: favoritos, relógio e sessão.
-        let home = gtk::Box::builder().spacing(8).build();
+        let home = gtk::Box::builder().spacing(px(22)).build();
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
-        let fav_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).vexpand(true).build();
+        let fav_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(10)).build();
         fav_card.append(&ui::label("Favoritos", "section"));
-        let favorites = gtk::Grid::builder().column_homogeneous(true).row_spacing(2).valign(gtk::Align::Start).build();
+        let favorites = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(4)).valign(gtk::Align::Start).build();
         let favorites_empty = ui::label("Clique com o botão direito em um aplicativo para trazê-lo para cá.", "dim");
         favorites_empty.set_wrap(true);
-        // Duas linhas à vista; com mais favoritos, a área rola.
+        // Quatro linhas à vista; com mais favoritos, a área rola.
         let fav_scroll = gtk::ScrolledWindow::builder()
             .child(&favorites)
             .vexpand(true)
-            .margin_bottom(10)
+            .margin_bottom(px(10))
             .hscrollbar_policy(gtk::PolicyType::External)
             .build();
         fav_card.append(&fav_scroll);
@@ -92,12 +93,12 @@ impl Menu {
             date.set_label(&clock::date());
         });
 
-        let session = gtk::Box::builder().spacing(8).css_classes(["session"]).margin_top(14).build();
+        let session = gtk::Box::builder().spacing(px(8)).css_classes(["session"]).margin_top(px(16)).build();
         // Explica o segundo clique ao lado dos botões.
         let hint = ui::label("", "hint");
         hint.set_wrap(true);
         hint.set_lines(2);
-        hint.set_max_width_chars(14);
+        hint.set_max_width_chars(16);
         side.append(&session);
         side.set_visible(config.get().side_panel);
         home.append(&side);
@@ -106,7 +107,7 @@ impl Menu {
         let all =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["all-apps"]).overflow(gtk::Overflow::Hidden).build();
         if config.get().side_panel {
-            all.set_width_request(LIST_WIDTH);
+            all.set_width_request(px(LIST_WIDTH));
             all.set_hexpand(false);
         } else {
             all.set_hexpand(true);
@@ -115,7 +116,7 @@ impl Menu {
         order_text.set_hexpand(true);
         let order_line = gtk::Box::builder().build();
         order_line.append(&order_text);
-        order_line.append(&Icon::new("down", 14));
+        order_line.append(&Icon::new("down", px(17)));
         let order =
             gtk::Button::builder().child(&order_line).css_classes(["order"]).tooltip_text("Mudar a ordem").focus_on_click(false).build();
         all.append(&order);
@@ -148,6 +149,8 @@ impl Menu {
             stack,
             favorites,
             favorites_empty,
+            fav_scroll,
+            clock_card,
             order_text,
             hint,
             list,
@@ -158,8 +161,8 @@ impl Menu {
             ticket: Arc::default(),
             disarm: RefCell::default(),
         });
-        me.list_view.set_factory(Some(&me.factory(24)));
-        me.results_view.set_factory(Some(&me.factory(28)));
+        me.list_view.set_factory(Some(&me.factory(px(30))));
+        me.results_view.set_factory(Some(&me.factory(px(34))));
         for (view, model) in [(&me.list_view, &me.list), (&me.results_view, &me.results)] {
             let (m, model) = (Rc::downgrade(&me), model.clone());
             view.connect_activate(move |_, pos| {
@@ -179,6 +182,7 @@ impl Menu {
             ("restart", "Reiniciar", power::Action::Restart),
             ("power", "Desligar", power::Action::PowerOff),
             ("moon", "Suspender", power::Action::Suspend),
+            ("lock", "Bloquear", power::Action::Lock),
             ("exit", "Sair", power::Action::Exit),
         ] {
             session.append(&me.session_button(icon, text, action));
@@ -293,13 +297,26 @@ impl Menu {
         let found: Vec<_> = ids.iter().filter_map(|id| apps.iter().find(|a| &a.id == id)).cloned().collect();
         self.favorites.set_visible(!found.is_empty());
         self.favorites_empty.set_visible(found.is_empty());
+        // Com poucos favoritos eles crescem um pouco e o relógio ocupa o meio, para não sobrar um vazio.
+        let few = found.len() <= 8;
+        let icon = px(if few { 64 } else { 54 });
+        self.favorites.set_row_spacing(px(if few { 10 } else { 4 }) as u32);
+        self.fav_scroll.set_vexpand(!few);
+        self.fav_scroll.set_propagate_natural_height(few);
+        self.clock_card.set_vexpand(few);
+        self.clock_card.set_valign(if few { gtk::Align::Center } else { gtk::Align::End });
+        if few {
+            self.clock_card.add_css_class("few")
+        } else {
+            self.clock_card.remove_css_class("few")
+        }
         // Colunas iguais mesmo com poucos favoritos.
         for i in 0..4 {
             self.favorites.attach(&gtk::Box::builder().hexpand(true).build(), i, 1000, 1, 1);
         }
         for (i, a) in found.into_iter().enumerate() {
-            let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(5).build();
-            col.append(&ui::app_image(a.info.icon().as_ref(), 40));
+            let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(6)).build();
+            col.append(&ui::app_image(a.info.icon().as_ref(), icon));
             let text = ui::label(&a.name, "fav-name");
             text.set_xalign(0.5);
             text.set_justify(gtk::Justification::Center);
@@ -327,10 +344,10 @@ impl Menu {
         let me = Rc::downgrade(self);
         f.connect_setup(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
-            let row = gtk::Box::builder().spacing(10).css_classes(["row"]).build();
+            let row = gtk::Box::builder().spacing(px(14)).css_classes(["row"]).build();
             let icons = gtk::Stack::builder().valign(gtk::Align::Center).build();
             icons.add_named(&gtk::Image::builder().pixel_size(icon_size).build(), Some("app"));
-            icons.add_named(&Icon::new("globe", 20), Some("own"));
+            icons.add_named(&Icon::new("globe", px(23)), Some("own"));
             let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
             for class in ["row-name", "row-detail"] {
                 let l = ui::label("", class);
@@ -536,7 +553,7 @@ impl Menu {
 
     /// Reiniciar, desligar e sair pedem um segundo clique, para não perder trabalho por engano.
     fn session_button(self: &Rc<Self>, icon: &str, text: &'static str, action: power::Action) -> gtk::Button {
-        let b = ui::icon_button(icon, 18, text, "round-action");
+        let b = ui::icon_button(icon, px(20), text, "round-action");
         b.set_focus_on_click(false);
         let armed = Rc::new(Cell::new(false));
         let disarm = {
@@ -556,7 +573,7 @@ impl Menu {
         let me = Rc::downgrade(self);
         b.connect_clicked(move |b| {
             let Some(me) = me.upgrade() else { return };
-            if action != power::Action::Suspend && !armed.get() {
+            if !matches!(action, power::Action::Suspend | power::Action::Lock) && !armed.get() {
                 me.disarm_all();
                 armed.set(true);
                 me.hint.set_label(&format!("Clique de novo para {}", text.to_lowercase()));
@@ -602,7 +619,7 @@ impl Menu {
             let label = ui::label(text, "menu-text");
             label.set_hexpand(true);
             line.append(&label);
-            let check = Icon::new("check", 14);
+            let check = Icon::new("check", px(16));
             check.set_opacity(if by_category == now { 1.0 } else { 0.0 });
             line.append(&check);
             let b = gtk::Button::builder().child(&line).css_classes(["menu-row"]).build();

@@ -1,6 +1,6 @@
 [package]
 name = "wind-shell"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.93"
 description = "Interface da Wind: dock, menu iniciar, ilha do sistema e papel de parede"
@@ -10,6 +10,7 @@ publish = false
 gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
 gio-unix = "0.22"
 gtk4-layer-shell = "0.9"
+gtk4-session-lock = "0.5"
 async-channel = "2"
 libc = "0.2"
 libpulse-binding = "2.30"

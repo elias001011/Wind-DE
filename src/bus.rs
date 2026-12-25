@@ -21,6 +21,43 @@ pub fn object(bus: &'static str, path: impl Into<String>) -> Object {
     Object { bus, path: path.into() }
 }
 
+pub async fn session() -> Option<gio::DBusConnection> {
+    gio::bus_get_future(gio::BusType::Session).await.ok()
+}
+
+/// Chama um método que pode demorar (parear, por exemplo).
+pub async fn call_slow(c: &gio::DBusConnection, o: &Object, iface: &str, method: &str) -> Result<(), glib::Error> {
+    c.call_future(Some(o.bus), &o.path, iface, method, None, None, gio::DBusCallFlags::NO_AUTO_START, 90_000).await.map(|_| ())
+}
+
+/// Lê a descrição de uma interface que a Wind oferece a outros programas.
+pub fn interface(xml: &str) -> gio::DBusInterfaceInfo {
+    let node = gio::DBusNodeInfo::for_xml(xml).expect("descrição da interface");
+    node.interfaces()[0].clone()
+}
+
+/// Responde a um pedido com erro.
+pub fn refuse(i: gio::DBusMethodInvocation, name: &str, text: &str) {
+    i.return_dbus_error(name, text);
+}
+
+/// Avisa quando um programa sai do barramento.
+pub fn watch_gone(c: &gio::DBusConnection, name: &str, f: impl Fn() + 'static) -> Watch {
+    c.subscribe_to_signal(
+        Some("org.freedesktop.DBus"),
+        Some("org.freedesktop.DBus"),
+        Some("NameOwnerChanged"),
+        Some("/org/freedesktop/DBus"),
+        Some(name),
+        gio::DBusSignalFlags::NONE,
+        move |s| {
+            if s.parameters.child_value(2).str() == Some("") {
+                f();
+            }
+        },
+    )
+}
+
 /// Chama um método. Nunca liga um serviço que esteja parado.
 pub async fn call(c: &gio::DBusConnection, o: &Object, iface: &str, method: &str, args: Option<&Variant>) -> Result<Variant, glib::Error> {
     c.call_future(Some(o.bus), &o.path, iface, method, args, None, gio::DBusCallFlags::NO_AUTO_START, 25_000).await
@@ -86,5 +123,6 @@ pub fn watch(c: &gio::DBusConnection, bus: &str, path: Option<&str>, iface: Opti
 pub fn explain(e: &glib::Error) -> String {
     let mut e = e.clone();
     gio::DBusError::strip_remote_error(&mut e);
-    e.message().to_string()
+    let line = e.message().lines().next().unwrap_or_default();
+    line.chars().take(140).collect()
 }

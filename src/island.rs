@@ -1,10 +1,13 @@
-//! Ilha do sistema: rede, bateria e hora no canto; som, brilho e botões rápidos ao abrir.
+//! Ilha do sistema: ícones de um lado e hora do outro. A setinha abre a bandeja, o sino abre as
+//! notificações e o resto abre o painel de som, brilho e botões rápidos.
 
 use crate::audio::{self, Audio};
 use crate::clock::{self, Clock};
 use crate::icon::{self, Icon};
-use crate::ui::{self, BAR, Popup, SHADE};
-use crate::{bt, bus, net, power};
+use crate::notices::Notices;
+use crate::tray::Tray;
+use crate::ui::{self, Popup, px};
+use crate::{apps, bt, bus, net, power};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -12,7 +15,7 @@ use std::future::Future;
 use std::rc::Rc;
 use std::time::Duration;
 
-const WIDTH: i32 = 304;
+const WIDTH: i32 = 352;
 
 /// Botão rápido: a parte da esquerda liga e desliga, a seta abre as opções.
 struct Tile {
@@ -28,15 +31,15 @@ struct Tile {
 impl Tile {
     fn new(icon: &str, title: &str, more: bool) -> Self {
         let root = gtk::Box::builder().css_classes(["tile"]).hexpand(true).build();
-        let ic = Icon::new(icon, 18);
+        let ic = Icon::new(icon, px(21));
         let title_l = ui::label(title, "tile-title");
-        let inner = gtk::Box::builder().spacing(8).build();
+        let inner = gtk::Box::builder().spacing(px(9)).build();
         inner.append(&ic);
         inner.append(&title_l);
         let main = gtk::Button::builder().child(&inner).css_classes(["tile-main"]).hexpand(true).build();
         root.append(&main);
         let more = more.then(|| {
-            let b = ui::icon_button("next", 14, &format!("Opções de {title}"), "tile-more");
+            let b = ui::icon_button("next", px(16), &format!("Opções de {title}"), "tile-more");
             b.set_valign(gtk::Align::Fill);
             root.append(&b);
             b
@@ -66,8 +69,8 @@ struct Slider {
 
 impl Slider {
     fn new(icon: &str, tip: &str) -> Self {
-        let root = gtk::Box::builder().spacing(6).css_classes(["slider-row"]).build();
-        let button = ui::icon_button(icon, 18, tip, "slider-icon");
+        let root = gtk::Box::builder().spacing(px(7)).css_classes(["slider-row"]).build();
+        let button = ui::icon_button(icon, px(21), tip, "slider-icon");
         let ic = button.child().and_downcast::<Icon>().unwrap();
         let scale = gtk::Scale::builder()
             .orientation(gtk::Orientation::Horizontal)
@@ -78,7 +81,7 @@ impl Slider {
         scale.set_range(0.0, 1.0);
         scale.set_increments(0.05, 0.1);
         scale.update_property(&[gtk::accessible::Property::Label(tip)]);
-        let more = ui::icon_button("next", 14, "Opções de som", "slider-more");
+        let more = ui::icon_button("next", px(16), "Opções de som", "slider-more");
         root.append(&button);
         root.append(&scale);
         root.append(&more);
@@ -104,14 +107,16 @@ impl Slider {
 /// Tela interna com título, botão de voltar e uma lista de escolhas.
 struct Page {
     list: gtk::Box,
+    /// Perguntas do pareamento, acima da lista.
+    ask: gtk::Box,
     note: gtk::Label,
 }
 
 impl Page {
     fn new(stack: &gtk::Stack, id: &str, title: &str) -> Self {
-        let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).build();
-        let head = gtk::Box::builder().spacing(6).build();
-        let back = ui::icon_button("back", 14, "Voltar", "round");
+        let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).build();
+        let head = gtk::Box::builder().spacing(px(7)).build();
+        let back = ui::icon_button("back", px(16), "Voltar", "round");
         let st = stack.downgrade();
         back.connect_clicked(move |_| {
             if let Some(s) = st.upgrade() {
@@ -123,22 +128,27 @@ impl Page {
         t.set_hexpand(true);
         head.append(&t);
         root.append(&head);
+        let ask = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).visible(false).build();
+        root.append(&ask);
         let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
         root.append(
             &gtk::ScrolledWindow::builder()
                 .child(&list)
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .propagate_natural_height(true)
-                .max_content_height(330)
+                .max_content_height(px(440))
                 .build(),
         );
         let note = ui::label("", "dim");
         note.set_wrap(true);
+        // Recado comprido quebra a linha em vez de alargar o painel.
+        note.set_max_width_chars(1);
+        note.set_hexpand(true);
         note.set_ellipsize(gtk::pango::EllipsizeMode::None);
         note.set_visible(false);
         root.append(&note);
         stack.add_named(&root, Some(id));
-        Page { list, note }
+        Page { list, ask, note }
     }
 
     fn say(&self, text: &str) {
@@ -146,9 +156,13 @@ impl Page {
         self.note.set_visible(!text.is_empty());
     }
 
+    fn group(&self, text: &str) {
+        self.list.append(&ui::label(text, "group"));
+    }
+
     fn row(&self, icon: &str, text: &str, detail: &str, checked: bool, f: impl Fn(&gtk::Button) + 'static) -> gtk::Button {
-        let line = gtk::Box::builder().spacing(9).build();
-        line.append(&Icon::new(icon, 18));
+        let line = gtk::Box::builder().spacing(px(12)).build();
+        line.append(&Icon::new(icon, px(21)));
         let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         texts.append(&ui::label(text, "row-name"));
         if !detail.is_empty() {
@@ -156,7 +170,7 @@ impl Page {
         }
         line.append(&texts);
         if checked {
-            line.append(&Icon::new("check", 18));
+            line.append(&Icon::new("check", px(19)));
         }
         let b = gtk::Button::builder().child(&line).css_classes(["choice"]).build();
         b.connect_clicked(f);
@@ -168,11 +182,11 @@ impl Page {
 pub struct Island {
     pub popup: Popup,
     pub button: gtk::ToggleButton,
+    notices: Rc<Notices>,
     net_icon: Icon,
     sound_icon: Icon,
     battery: Icon,
     battery_text: gtk::Label,
-    time: gtk::Label,
     bus: RefCell<Option<gio::DBusConnection>>,
     audio: RefCell<Option<Rc<Audio>>>,
     stack: gtk::Stack,
@@ -193,7 +207,12 @@ pub struct Island {
     p_bt: Page,
     p_energy: Page,
     net: RefCell<net::Status>,
+    /// O que deu errado ao entrar na última rede. Fica à vista enquanto a lista se atualiza.
+    wifi_error: RefCell<String>,
     bt: RefCell<bt::Status>,
+    /// Procura de aparelhos e agente de pareamento, só com a página de Bluetooth aberta.
+    agent: RefCell<Option<bt::Agent>>,
+    pairing: bt::Target,
     /// Assinaturas que só existem com o painel aberto.
     live: RefCell<Vec<bus::Watch>>,
     /// Assinaturas permanentes (rede, bateria, volta da suspensão).
@@ -202,34 +221,86 @@ pub struct Island {
 }
 
 impl Island {
-    pub fn new(app: &gtk::Application, clock: &Clock) -> Rc<Self> {
+    pub fn new(app: &gtk::Application, clock: &Clock, notices: Rc<Notices>, tray: Rc<Tray>) -> Rc<Self> {
         let window = ui::bar(app, "wind-island", true);
-        let line = gtk::Box::builder().spacing(12).valign(gtk::Align::Center).build();
-        let net_icon = Icon::new("offline", 18);
-        let sound_icon = Icon::new("volume", 18);
-        sound_icon.set_visible(false);
-        let battery = Icon::new("", 20);
-        let battery_text = ui::label("", "island-text");
-        let time = ui::label("", "island-time");
-        line.append(&net_icon);
-        line.append(&sound_icon);
-        line.append(&battery);
-        line.append(&battery_text);
-        line.append(&time);
-        time.set_margin_start(3);
-        battery.set_visible(false);
-        battery_text.set_visible(false);
-        let button = gtk::ToggleButton::builder()
-            .child(&line)
-            .css_classes(["pill", "island"])
-            .height_request(BAR + 2 * SHADE)
-            .tooltip_text("Sistema")
-            .build();
-        window.set_child(Some(&button));
+        let pill = gtk::Box::builder().css_classes(["pill", "island"]).height_request(ui::bar_height()).build();
+        let part = |child: &gtk::Widget, tip: &str| {
+            // Sem dica ao passar o mouse: ela cobriria a janela que abre logo acima.
+            let b = gtk::ToggleButton::builder().child(child).css_classes(["island-part"]).valign(gtk::Align::Center).build();
+            b.update_property(&[gtk::accessible::Property::Label(tip)]);
+            pill.append(&b);
+            b
+        };
+        let arrow = part(Icon::new("up", px(22)).upcast_ref(), "Aplicativos em segundo plano");
+        arrow.set_visible(false);
+        let bell_icon = Icon::new("bell", px(22));
+        let dot = gtk::Box::builder().css_classes(["news"]).halign(gtk::Align::End).valign(gtk::Align::Start).can_target(false).build();
+        let over = gtk::Overlay::builder().child(&bell_icon).build();
+        over.add_overlay(&dot);
+        let bell = part(over.upcast_ref(), "Notificações");
 
+        let line = gtk::Box::builder().spacing(px(13)).valign(gtk::Align::Center).build();
+        let net_icon = Icon::new("offline", px(22));
+        let sound_icon = Icon::new("volume", px(22));
+        sound_icon.set_visible(false);
+        let battery = Icon::new("", px(23));
+        battery.set_visible(false);
+        let time = ui::label("", "island-time");
+        // Os ícones ficam de um lado e a hora do outro.
+        time.set_margin_start(px(22));
+        for w in [net_icon.upcast_ref::<gtk::Widget>(), sound_icon.upcast_ref(), battery.upcast_ref(), time.upcast_ref()] {
+            line.append(w);
+        }
+        let button = part(line.upcast_ref(), "Sistema");
+        button.add_css_class("island-main");
+        window.set_child(Some(&pill));
+
+        let (b, i) = (bell.clone(), bell_icon.clone());
+        notices.on_state(move |news, quiet| {
+            i.set(if quiet { "bell-off" } else { "bell" });
+            dot.set_visible(news);
+            b.update_property(&[gtk::accessible::Property::Label(match (news, quiet) {
+                (true, _) => "Notificações novas",
+                (_, true) => "Notificações: não perturbe",
+                _ => "Notificações",
+            })]);
+        });
+        for (b, p) in [(&arrow, &tray.popup), (&bell, &notices.popup)] {
+            let p2 = p.clone();
+            b.connect_clicked(move |b| {
+                b.set_active(false);
+                p2.toggle();
+            });
+            let b = b.clone();
+            p.on_change(move |open| b.set_active(open));
+        }
+        let (a, w) = (arrow.clone(), window.clone());
+        tray.on_count(move |n| {
+            if a.get_visible() != (n > 0) {
+                a.set_visible(n > 0);
+                w.set_default_size(-1, -1);
+            }
+        });
         let popup = Popup::new(app, "wind-panel", gtk::Align::End);
+        for p in [&tray.popup, &popup] {
+            let n = notices.clone();
+            p.on_change(move |open| {
+                if open {
+                    n.hide_all_toasts();
+                }
+            });
+        }
+        // A caixa da bandeja nasce acima da setinha.
+        let (t, w) = (tray.clone(), window.clone());
+        tray.popup.on_change(move |open| {
+            if open {
+                let box_width = t.popup.panel.measure(gtk::Orientation::Horizontal, -1).1;
+                t.popup.shift(w.width() - 20 - box_width + px(6));
+            }
+        });
+
         popup.panel.add_css_class("system-panel");
-        popup.panel.set_size_request(WIDTH, -1);
+        popup.panel.set_size_request(px(WIDTH), -1);
         let stack = gtk::Stack::builder()
             .vhomogeneous(false)
             .interpolate_size(true)
@@ -239,9 +310,14 @@ impl Island {
         popup.panel.append(&stack);
 
         let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        let head = gtk::Box::builder().spacing(px(10)).margin_bottom(px(9)).build();
         let date = ui::label("", "panel-date");
-        date.set_margin_bottom(8);
-        main.append(&date);
+        date.set_hexpand(true);
+        let battery_text = ui::label("", "panel-battery");
+        battery_text.set_visible(false);
+        head.append(&date);
+        head.append(&battery_text);
+        main.append(&head);
         let volume = Slider::new("volume", "Volume");
         let light = Slider::new("sun", "Brilho");
         light.more.set_opacity(0.0);
@@ -252,12 +328,15 @@ impl Island {
         light.root.set_visible(false);
         main.append(&volume.root);
         main.append(&light.root);
-        let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(8).column_spacing(8).margin_top(12).build();
+        let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(9)).column_spacing(px(9)).margin_top(px(14)).build();
         main.append(&grid);
         // Só aparece quando o sistema recusa um pedido.
         let note = ui::label("", "dim");
-        note.set_margin_top(10);
+        note.set_margin_top(px(12));
         note.set_wrap(true);
+        // Recado comprido quebra a linha em vez de alargar o painel.
+        note.set_max_width_chars(1);
+        note.set_hexpand(true);
         note.set_ellipsize(gtk::pango::EllipsizeMode::None);
         note.set_visible(false);
         main.append(&note);
@@ -266,11 +345,11 @@ impl Island {
         let me = Rc::new(Island {
             popup,
             button,
+            notices,
             net_icon,
             sound_icon,
             battery,
             battery_text,
-            time,
             bus: RefCell::default(),
             audio: RefCell::default(),
             volume,
@@ -285,21 +364,24 @@ impl Island {
             t_mic: Tile::new("mic", "Microfone", false),
             t_shot: Tile::new("capture", "Capturar", false),
             t_plane: Tile::new("plane", "Modo avião", false),
-            p_sound: Page::new(&stack, "sound", "Saída de som"),
+            p_sound: Page::new(&stack, "sound", "Som"),
             p_wifi: Page::new(&stack, "wifi", "Wi-Fi"),
             p_bt: Page::new(&stack, "bluetooth", "Bluetooth"),
             p_energy: Page::new(&stack, "energy", "Energia"),
             stack,
             net: RefCell::default(),
+            wifi_error: RefCell::default(),
             bt: RefCell::default(),
+            agent: RefCell::default(),
+            pairing: bt::Target::default(),
             live: RefCell::default(),
             base: RefCell::default(),
             window,
         });
-        let (time, c) = (me.time.clone(), clock.clone());
+        let c = clock.clone();
         clock.on_tick(move || {
             time.set_label(&clock::time());
-            date.set_label(&clock::date());
+            date.set_label(&clock::short_date());
         });
         me.t_shot.set(false, "Salva uma imagem da tela inteira");
         me.wire();
@@ -360,7 +442,8 @@ impl Island {
         self.battery_text.set_visible(b.is_some());
         if let Some((pct, charging)) = b {
             self.battery.set_shape(&icon::battery(pct, charging));
-            self.battery_text.set_label(&format!("{pct:.0}%"));
+            let text = format!("{}{pct:.0}%", if charging { "Carregando, " } else { "Bateria " });
+            self.battery_text.set_label(&text);
         }
         b.is_some()
     }
@@ -435,6 +518,7 @@ impl Island {
             let more = tile.more.as_ref().unwrap();
             match page {
                 "wifi" => self.goto(more, page, |me| me.open_wifi()),
+                "bluetooth" => self.goto(more, page, |me| me.open_bt()),
                 _ => self.goto(more, page, |_| {}),
             }
         }
@@ -537,7 +621,7 @@ impl Island {
                 }
             });
             if me.popup.is_open() {
-                me.live.borrow_mut().push(w);
+                me.live.borrow_mut().extend(w);
             }
             me.refresh_net(&c).await;
             me.refresh_bt(&c).await;
@@ -554,11 +638,11 @@ impl Island {
         });
     }
 
-    fn closed(&self) {
+    fn closed(self: &Rc<Self>) {
         self.live.borrow_mut().clear();
         ui::clear(&self.p_wifi.list);
         self.p_wifi.say("");
-        self.p_bt.say("");
+        self.close_bt();
     }
 
     fn radios_on(&self) -> bool {
@@ -630,6 +714,9 @@ impl Island {
             return;
         }
         ui::clear(&self.p_sound.list);
+        if !s.sinks.is_empty() {
+            self.p_sound.group("Saída");
+        }
         for k in &s.sinks {
             let (me, name) = (Rc::downgrade(self), k.name.clone());
             self.p_sound.row("volume", &k.label, "", k.default, move |_| {
@@ -637,6 +724,19 @@ impl Island {
                     && let Some(a) = me.audio.borrow().as_ref()
                 {
                     a.set_default(&name);
+                }
+            });
+        }
+        if !s.sinks.is_empty() && !s.sources.is_empty() {
+            self.p_sound.group("Microfone");
+        }
+        for (name, label, default) in &s.sources {
+            let (me, name) = (Rc::downgrade(self), name.clone());
+            self.p_sound.row("mic", label, "", *default, move |_| {
+                if let Some(me) = me.upgrade()
+                    && let Some(a) = me.audio.borrow().as_ref()
+                {
+                    a.set_default_source(&name);
                 }
             });
         }
@@ -708,36 +808,215 @@ impl Island {
         };
         self.t_bt.set(s.on, detail);
         ui::clear(&self.p_bt.list);
-        for d in s.devices.iter().filter(|_| s.on) {
+        let (known, near): (Vec<_>, Vec<_>) = s.devices.iter().filter(|_| s.on).partition(|d| d.paired);
+        let searching = self.agent.borrow().is_some();
+        if !known.is_empty() && !near.is_empty() {
+            self.p_bt.group("Seus aparelhos");
+        }
+        for d in known {
             let detail = match (d.connected, d.battery) {
                 (true, Some(b)) => format!("Conectado, bateria em {b}%"),
                 (true, None) => "Conectado".into(),
                 _ => String::new(),
             };
             let (me, d2) = (Rc::downgrade(self), d.clone());
-            self.p_bt.row("bluetooth", &d.name, &detail, d.connected, move |_| {
+            let row = self.p_bt.row(d.icon(), &d.name, &detail, d.connected, move |_| {
                 let d = d2.clone();
                 if let Some(me) = me.upgrade() {
                     me.p_bt.say(&format!("{} {}…", if d.connected { "Desconectando" } else { "Conectando" }, d.name));
                     me.spawn(move |me, c| async move {
                         let r = bt::toggle_device(&c, &d).await;
-                        me.p_bt.say(&r.err().map(|e| format!("Não deu certo: {}", bus::explain(&e))).unwrap_or_default());
+                        me.p_bt.say(&r.err().map(|e| bt::explain(&e)).unwrap_or_default());
                         me.refresh_bt(&c).await;
                     });
                 }
             });
+            let (me, d, anchor) = (Rc::downgrade(self), d.clone(), row.downgrade());
+            ui::on_right_click(&row, move || {
+                let (me, d) = (me.clone(), d.clone());
+                let forget = move || {
+                    let (Some(me), d) = (me.upgrade(), d.clone()) else { return };
+                    let adapter = me.bt.borrow().adapter.clone().unwrap_or_default();
+                    me.spawn(move |me, c| async move {
+                        me.p_bt.say(&bt::forget(&c, &adapter, &d).await.err().map(|e| bt::explain(&e)).unwrap_or_default());
+                        me.refresh_bt(&c).await;
+                    });
+                };
+                if let Some(a) = anchor.upgrade() {
+                    ui::menu(&a, gtk::PositionType::Bottom, vec![("Esquecer aparelho".into(), Box::new(forget))]);
+                }
+            });
         }
-        if self.p_bt.list.first_child().is_none() {
-            self.p_bt.say(if s.on { "Nenhum aparelho pareado ainda." } else { "O Bluetooth está desligado." });
+        if searching && s.on {
+            self.p_bt.group(if near.is_empty() { "Procurando aparelhos por perto…" } else { "Por perto" });
         }
+        for d in near.into_iter().filter(|_| searching).take(30) {
+            let (me, d2) = (Rc::downgrade(self), d.clone());
+            let row = self.p_bt.row(d.icon(), &d.name, "", false, move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.pair(d2.clone());
+                }
+            });
+            row.set_sensitive(self.pairing.borrow().is_none());
+        }
+        if !s.on {
+            self.p_bt.say("O Bluetooth está desligado.");
+        } else if self.bt.borrow().adapter.is_some() && !self.bt.borrow().on {
+            self.p_bt.say("");
+        }
+        let turned_on = s.on && !self.bt.borrow().on && self.agent.borrow().is_some();
         *self.bt.borrow_mut() = s;
         self.layout();
+        let adapter = self.bt.borrow().adapter.clone();
+        if turned_on && let Some(a) = adapter {
+            bt::discover(c, &a, true).await;
+        }
+    }
+
+    /// Com a página aberta, procura aparelhos novos e responde às perguntas do pareamento.
+    fn open_bt(self: &Rc<Self>) {
+        self.p_bt.say(if self.bt.borrow().on { "" } else { "O Bluetooth está desligado." });
+        self.spawn(|me, c| async move {
+            let weak = Rc::downgrade(&me);
+            let agent = bt::agent(&c, me.pairing.clone(), move |q, reply| {
+                if let Some(me) = weak.upgrade() {
+                    me.pair_question(q, reply);
+                }
+            })
+            .await;
+            if !me.popup.is_open() {
+                return;
+            }
+            *me.agent.borrow_mut() = agent;
+            let adapter = me.bt.borrow().adapter.clone();
+            if let Some(a) = adapter {
+                bt::discover(&c, &a, true).await;
+            }
+            me.refresh_bt(&c).await;
+        });
+    }
+
+    fn close_bt(self: &Rc<Self>) {
+        self.p_bt.say("");
+        self.end_question();
+        if self.agent.borrow_mut().take().is_none() {
+            return;
+        }
+        let adapter = self.bt.borrow().adapter.clone();
+        self.spawn(|_, c| async move {
+            if let Some(a) = adapter {
+                bt::discover(&c, &a, false).await;
+            }
+        });
+    }
+
+    fn pair(self: &Rc<Self>, d: bt::Device) {
+        if self.pairing.borrow().is_some() {
+            return;
+        }
+        *self.pairing.borrow_mut() = Some(d.path.clone());
+        self.p_bt.say(&format!("Pareando com {}…", d.name));
+        self.spawn(move |me, c| async move {
+            let adapter = me.bt.borrow().adapter.clone().unwrap_or_default();
+            // A procura atrapalha a conexão em alguns adaptadores.
+            bt::discover(&c, &adapter, false).await;
+            let r = bt::pair(&c, &d).await;
+            *me.pairing.borrow_mut() = None;
+            me.end_question();
+            if me.agent.borrow().is_some() {
+                bt::discover(&c, &adapter, true).await;
+            }
+            me.refresh_bt(&c).await;
+            me.p_bt.say(&r.err().map(|e| bt::explain(&e)).unwrap_or_default());
+        });
+    }
+
+    fn end_question(&self) {
+        ui::clear(&self.p_bt.ask);
+        self.p_bt.ask.set_visible(false);
+    }
+
+    fn pair_question(self: &Rc<Self>, q: bt::Question, reply: bt::Reply) {
+        self.end_question();
+        let ask = &self.p_bt.ask;
+        let text = match &q {
+            bt::Question::Over => return,
+            bt::Question::Same(_) => "O aparelho mostra este mesmo código?",
+            bt::Question::Type(_) => "Digite este código no aparelho e aperte Enter nele.",
+            bt::Question::Code { .. } => "Digite o código que aparece no aparelho ou no manual dele.",
+        };
+        self.p_bt.say("");
+        let l = ui::label(text, "menu-text");
+        l.set_wrap(true);
+        l.set_max_width_chars(1);
+        ask.append(&l);
+        let reply = Rc::new(RefCell::new(Some(reply)));
+        let me = Rc::downgrade(self);
+        let answer = Rc::new(move |r: Option<String>| {
+            let f = reply.borrow_mut().take();
+            if let Some(f) = f {
+                f(r);
+            }
+            if let Some(me) = me.upgrade() {
+                me.end_question();
+                me.p_bt.say("Pareando…");
+            }
+        });
+        let mut yes = "Confirmar";
+        let mut value: Rc<dyn Fn() -> Option<String>> = Rc::new(|| Some(String::new()));
+        let mut focus: Option<gtk::Widget> = None;
+        match q {
+            bt::Question::Same(code) | bt::Question::Type(code) => {
+                ask.append(&gtk::Label::builder().label(&code).css_classes(["pair-code"]).selectable(false).build());
+                if text.starts_with("Digite") {
+                    yes = "";
+                }
+            }
+            bt::Question::Code { digits } => {
+                let e = gtk::Entry::builder().css_classes(["password"]).max_length(16).build();
+                if digits {
+                    e.set_input_purpose(gtk::InputPurpose::Digits);
+                }
+                ask.append(&e);
+                let (a, e2) = (answer.clone(), e.clone());
+                e.connect_activate(move |_| a(Some(e2.text().to_string())));
+                focus = Some(e.clone().upcast());
+                value = Rc::new(move || Some(e.text().to_string()));
+            }
+            bt::Question::Over => {}
+        }
+        let buttons = gtk::Box::builder().spacing(px(10)).homogeneous(true).build();
+        let no = gtk::Button::builder().label("Cancelar").css_classes(["pill-button"]).build();
+        let (a, me) = (answer.clone(), Rc::downgrade(self));
+        no.connect_clicked(move |_| {
+            a(None);
+            if let Some(me) = me.upgrade() {
+                let d = me.pairing.borrow().clone().and_then(|p| me.bt.borrow().devices.iter().find(|d| d.path == p).cloned());
+                me.spawn(move |_, c| async move {
+                    if let Some(d) = d {
+                        bt::cancel_pair(&c, &d);
+                    }
+                });
+            }
+        });
+        buttons.append(&no);
+        if !yes.is_empty() {
+            let ok = gtk::Button::builder().label(yes).css_classes(["pill-button", "strong"]).build();
+            ok.connect_clicked(move |_| answer(value()));
+            buttons.append(&ok);
+        }
+        ask.append(&buttons);
+        ask.set_visible(true);
+        if let Some(f) = focus {
+            f.grab_focus();
+        }
     }
 
     // Wi-Fi.
 
     fn open_wifi(self: &Rc<Self>) {
         self.p_wifi.list.remove_css_class("typing");
+        self.wifi_error.borrow_mut().clear();
         ui::clear(&self.p_wifi.list);
         self.p_wifi.say("Procurando redes…");
         self.spawn(|me, c| async move {
@@ -770,20 +1049,42 @@ impl Island {
                 _ => "",
             };
             let (me, n2) = (Rc::downgrade(self), n.clone());
-            let icon = if n.security == net::Security::Open || n.active { "wifi" } else { "lock" };
+            let secure = n.security != net::Security::Open && !n.active && !n.is_saved();
+            let detail = if secure && detail.is_empty() { "Com senha" } else { detail };
+            let icon = n.icon();
             let b = self.p_wifi.row(icon, &n.ssid, detail, n.active, move |b| {
                 if let Some(me) = me.upgrade() {
                     me.pick_network(b, &n2);
                 }
             });
+            if n.is_saved() {
+                let (me, n, anchor) = (Rc::downgrade(self), n.clone(), b.downgrade());
+                ui::on_right_click(&b, move || {
+                    let (me, n) = (me.clone(), n.clone());
+                    let forget = move || {
+                        let (Some(me), n) = (me.upgrade(), n.clone()) else { return };
+                        me.spawn(move |me, c| async move {
+                            let r = net::forget(&c, &n).await;
+                            me.fill_wifi(&c).await;
+                            if let Err(e) = r {
+                                me.p_wifi.say(&format!("Não deu certo: {}", bus::explain(&e)));
+                            }
+                        });
+                    };
+                    if let Some(a) = anchor.upgrade() {
+                        ui::menu(&a, gtk::PositionType::Bottom, vec![("Esquecer rede".into(), Box::new(forget))]);
+                    }
+                });
+            }
             b.set_sensitive(n.active || n.is_saved() || n.security != net::Security::Enterprise);
         }
+        let error = self.wifi_error.borrow().clone();
         self.p_wifi.say(if !self.net.borrow().wifi_on {
             "O Wi-Fi está desligado."
         } else if all.is_empty() {
             "Nenhuma rede por perto."
         } else {
-            ""
+            &error
         });
     }
 
@@ -808,7 +1109,8 @@ impl Island {
         field.connect_activate(move |f| {
             let Some(me) = me.upgrade() else { return };
             let pw = f.text().to_string();
-            if pw.len() < 8 {
+            // Redes comuns pedem de 8 a 63 letras; as mais novas (WPA3) aceitam qualquer tamanho.
+            if pw.is_empty() || (pw.len() < 8 && n.security == net::Security::Personal) {
                 return me.p_wifi.say("A senha tem pelo menos 8 caracteres.");
             }
             me.p_wifi.list.remove_css_class("typing");
@@ -821,13 +1123,18 @@ impl Island {
     }
 
     fn join(self: &Rc<Self>, n: net::Network, password: Option<String>) {
+        self.wifi_error.borrow_mut().clear();
         self.p_wifi.say(&format!("{} {}…", if n.active { "Desconectando de" } else { "Conectando a" }, n.ssid));
         self.spawn(move |me, c| async move {
-            let r = if n.active { net::disconnect(&c, &n).await } else { net::connect(&c, &n, password.as_deref()).await };
-            if let Err(e) = r {
-                return me.p_wifi.say(&format!("Não deu certo: {}", bus::explain(&e)));
+            let r = if n.active {
+                net::disconnect(&c, &n).await.map_err(|e| format!("Não deu certo: {}", bus::explain(&e)))
+            } else {
+                net::connect(&c, &n, password.as_deref()).await
+            };
+            if !me.popup.is_open() {
+                return;
             }
-            glib::timeout_future(Duration::from_millis(1200)).await;
+            *me.wifi_error.borrow_mut() = r.err().unwrap_or_default();
             me.fill_wifi(&c).await;
         });
     }
@@ -844,6 +1151,7 @@ impl Island {
             let name =
                 glib::DateTime::now_local().and_then(|d| d.format("Captura de %Y-%m-%d %H-%M-%S.png")).unwrap_or("Captura.png".into());
             let file = dir.join(name.as_str());
+            let shot = file.clone();
             let saved = gio::spawn_blocking(move || {
                 std::fs::create_dir_all(&dir).ok()?;
                 let mut grim = std::process::Command::new("grim");
@@ -860,20 +1168,13 @@ impl Island {
             .ok()
             .flatten();
             match saved {
-                Some(true) => me.flash("Captura salva"),
+                Some(true) => {
+                    let uri = gio::File::for_path(&shot).uri();
+                    me.notices.say("capture", "Captura de tela", "Salva em Imagens", Some(Rc::new(move || apps::open_uri(&uri))));
+                }
                 Some(false) => {}
-                None => me.flash("A captura falhou"),
+                None => me.notices.say("capture", "Captura de tela", "Não consegui salvar a imagem.", None),
             }
-        });
-    }
-
-    /// Troca a hora por um aviso curto dentro da própria ilha.
-    fn flash(self: &Rc<Self>, text: &str) {
-        self.time.set_label(text);
-        let me = self.clone();
-        glib::timeout_add_local_once(Duration::from_millis(1800), move || {
-            me.time.set_label(&clock::time());
-            me.window.set_default_size(-1, -1);
         });
     }
 }

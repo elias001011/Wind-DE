@@ -1,0 +1,162 @@
+//! Agente de autorização (polkit): quando um programa precisa de administrador, a Wind pergunta a senha.
+//!
+//! A interface só recebe o pedido. A janela e a senha ficam em um processo à parte, que nasce para um
+//! pedido e termina com ele. Quem confere a senha é o ajudante do próprio polkit.
+
+use crate::ask::Request;
+use crate::{bus, lock, power};
+use gtk::gio;
+use gtk::gio::prelude::*;
+use gtk::glib::{self, Variant};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ffi::OsStr;
+use std::rc::Rc;
+
+const NAME: &str = "org.freedesktop.PolicyKit1";
+const PATH: &str = "/io/github/elias001011/Wind/Autorizacao";
+const CANCELLED: &str = "org.freedesktop.PolicyKit1.Error.Cancelled";
+const FAILED: &str = "org.freedesktop.PolicyKit1.Error.Failed";
+const XML: &str = r#"<node><interface name="org.freedesktop.PolicyKit1.AuthenticationAgent">
+<method name="BeginAuthentication">
+  <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
+  <arg type="a{ss}" direction="in"/><arg type="s" direction="in"/><arg type="a(sa{sv})" direction="in"/>
+</method>
+<method name="CancelAuthentication"><arg type="s" direction="in"/></method>
+</interface></node>"#;
+
+type Running = Rc<RefCell<HashMap<String, gio::Subprocess>>>;
+
+/// Fica à disposição do polkit. Dentro de uma janela (wind-janela) não faz nada: quem pergunta é o ambiente de fora.
+pub async fn serve() {
+    if std::env::var_os("WIND_NESTED").is_some() {
+        return;
+    }
+    let Some(c) = bus::system().await else { return };
+    let running: Running = Rc::default();
+    // Uma pergunta por vez; as outras esperam a vez delas.
+    let turn = Rc::new(async_channel::bounded::<()>(1));
+    let done = c
+        .register_object(PATH, &bus::interface(XML))
+        .method_call(move |c, sender, _, _, method, args, call| {
+            let (running, turn) = (running.clone(), turn.clone());
+            let sender = sender.unwrap_or_default().to_string();
+            let method = method.to_string();
+            glib::spawn_future_local(async move {
+                // Só o polkit pode pedir a senha por aqui.
+                if owner(&c).await.as_deref() != Some(&sender) {
+                    return bus::refuse(call, "org.freedesktop.DBus.Error.AccessDenied", "só o polkit pode pedir");
+                }
+                if method == "CancelAuthentication" {
+                    if let Some(p) = running.borrow().get(args.child_value(0).str().unwrap_or_default()) {
+                        p.force_exit();
+                    }
+                    return call.return_value(None);
+                }
+                let Some(r) = read(&args) else { return bus::refuse(call, FAILED, "pedido inválido") };
+                let _ = turn.0.send(()).await;
+                let answer = ask(&running, r).await;
+                let _ = turn.1.try_recv();
+                match answer {
+                    Some(true) => call.return_value(None),
+                    Some(false) => bus::refuse(call, CANCELLED, "a pessoa cancelou"),
+                    None => bus::refuse(call, FAILED, "a janela de senha não abriu"),
+                }
+            });
+        })
+        .build();
+    if let Err(e) = done {
+        return eprintln!("wind-shell: autorização: {e}");
+    }
+    register(&c).await;
+    // O polkit pode ser reiniciado (numa atualização, por exemplo): registra de novo.
+    let c2 = c.clone();
+    let back = c.subscribe_to_signal(
+        Some("org.freedesktop.DBus"),
+        Some("org.freedesktop.DBus"),
+        Some("NameOwnerChanged"),
+        Some("/org/freedesktop/DBus"),
+        Some(NAME),
+        gio::DBusSignalFlags::NONE,
+        move |s| {
+            if s.parameters.child_value(2).str().is_some_and(|n| !n.is_empty()) {
+                let c = c2.clone();
+                glib::spawn_future_local(async move { register(&c).await });
+            }
+        },
+    );
+    std::mem::forget(back);
+}
+
+async fn owner(c: &gio::DBusConnection) -> Option<String> {
+    let bus = bus::object("org.freedesktop.DBus", "/org/freedesktop/DBus");
+    let v = bus::call(c, &bus, "org.freedesktop.DBus", "GetNameOwner", Some(&(NAME,).to_variant())).await.ok()?;
+    v.child_value(0).get()
+}
+
+async fn register(c: &gio::DBusConnection) {
+    let session = match std::env::var("XDG_SESSION_ID") {
+        Ok(id) if !id.is_empty() => Some(id),
+        _ => match power::session(c).await {
+            Some(s) => bus::props(c, &s, "org.freedesktop.login1.Session").await.map(|p| bus::PropsExt::text(&p, "Id")),
+            None => None,
+        },
+    };
+    let Some(session) = session.filter(|s| !s.is_empty()) else { return };
+    let subject = ("unix-session", HashMap::from([("session-id", session.to_variant())]));
+    let locale = std::env::var("LANG").unwrap_or("pt_BR.UTF-8".into());
+    let args = (subject, locale, PATH).to_variant();
+    // Aqui vale ligar o polkit se ele estiver parado: sem agente, um pedido de administrador falha sem perguntar.
+    let r = c
+        .call_future(
+            Some(NAME),
+            "/org/freedesktop/PolicyKit1/Authority",
+            "org.freedesktop.PolicyKit1.Authority",
+            "RegisterAuthenticationAgent",
+            Some(&args),
+            None,
+            gio::DBusCallFlags::NONE,
+            25_000,
+        )
+        .await;
+    if let Err(e) = r {
+        eprintln!("wind-shell: a janela de senha de administrador não ficou disponível: {}", bus::explain(&e));
+    }
+}
+
+fn read(args: &Variant) -> Option<Request> {
+    type Args = (String, String, String, HashMap<String, String>, String, Vec<(String, HashMap<String, Variant>)>);
+    let (action, message, _icon, details, cookie, who) = args.get::<Args>()?;
+    let uids: Vec<u32> = who.iter().filter(|(kind, _)| kind == "unix-user").filter_map(|(_, d)| d.get("uid")?.get::<u32>()).collect();
+    let me = unsafe { libc::getuid() };
+    // A própria conta, se puder autorizar; senão a primeira que puder.
+    let uid = uids.iter().copied().find(|u| *u == me).or_else(|| uids.first().copied())?;
+    let program = details.get("program").cloned().or_else(|| program(details.get("polkit.caller-pid")?.parse().ok()?));
+    Some(Request { action, message, cookie, uid, program: program.unwrap_or_default() })
+}
+
+/// Nome do programa que pediu, para a pessoa reconhecer.
+fn program(pid: u32) -> Option<String> {
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok().and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()));
+    exe.or_else(|| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().map(|s| s.trim().to_string()))
+}
+
+/// `Some(true)` autorizado, `Some(false)` cancelado, `None` quando a janela falhou.
+async fn ask(running: &Running, r: Request) -> Option<bool> {
+    let cookie = r.cookie.clone();
+    let p =
+        gio::Subprocess::newv(&[lock::own_program().as_os_str(), OsStr::new(crate::ask::WINDOW)], gio::SubprocessFlags::STDIN_PIPE).ok()?;
+    running.borrow_mut().insert(cookie.clone(), p.clone());
+    // O pedido vai pela entrada do processo, porque argumentos aparecem para outros programas.
+    let sent = p.communicate_future(Some(&r.pack())).await;
+    running.borrow_mut().remove(&cookie);
+    sent.ok()?;
+    if !p.has_exited() {
+        return Some(false); // cancelado pelo polkit
+    }
+    match p.exit_status() {
+        0 => Some(true),
+        crate::ask::REFUSED => Some(false),
+        _ => None,
+    }
+}

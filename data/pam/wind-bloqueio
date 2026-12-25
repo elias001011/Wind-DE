@@ -1,0 +1,3 @@
+# Senha da tela de bloqueio da Wind: as mesmas regras da tela de login.
+# Sem este arquivo a Wind não bloqueia a tela, porque nenhuma senha seria aceita.
+@include common-auth

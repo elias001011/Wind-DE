@@ -43,6 +43,28 @@ pub fn watch_wake(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::Watch
     )
 }
 
+/// Caminho desta sessão no logind.
+pub async fn session(c: &gio::DBusConnection) -> Option<Object> {
+    let id = std::env::var("XDG_SESSION_ID").unwrap_or_default();
+    let (method, args) = if id.is_empty() { ("GetSessionByPID", (0u32,).to_variant()) } else { ("GetSession", (id,).to_variant()) };
+    let v =
+        bus::call(c, &bus::object(LOGIN, "/org/freedesktop/login1"), "org.freedesktop.login1.Manager", method, Some(&args)).await.ok()?;
+    Some(bus::object(LOGIN, v.child_value(0).str()?))
+}
+
+/// `signal` é Lock ou Unlock: pedidos feitos com `loginctl lock-session` e `loginctl unlock-session`.
+pub fn watch_session(c: &gio::DBusConnection, session: &Object, signal: &str, f: impl Fn() + 'static) -> bus::Watch {
+    c.subscribe_to_signal(
+        Some(LOGIN),
+        Some("org.freedesktop.login1.Session"),
+        Some(signal),
+        Some(&session.path),
+        None,
+        gio::DBusSignalFlags::NONE,
+        move |_| f(),
+    )
+}
+
 // Modo de energia (power-profiles-daemon ou tuned-ppd).
 
 const PPD: &str = "org.freedesktop.UPower.PowerProfiles";
@@ -84,6 +106,7 @@ pub enum Action {
     Restart,
     PowerOff,
     Suspend,
+    Lock,
     Exit,
 }
 
@@ -92,6 +115,7 @@ pub async fn run(a: Action) -> Result<(), String> {
         Action::Restart => "Reboot",
         Action::PowerOff => "PowerOff",
         Action::Suspend => "Suspend",
+        Action::Lock => return crate::lock::start().map_err(|e| e.to_string()),
         Action::Exit => {
             let ok = Command::new("labwc").arg("--exit").env_remove("GSK_RENDERER").status();
             return match ok {
