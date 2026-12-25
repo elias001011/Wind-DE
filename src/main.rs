@@ -24,6 +24,7 @@ mod files;
 mod icon;
 mod images;
 mod island;
+mod keyring;
 mod lock;
 mod markup;
 mod media;
@@ -47,6 +48,7 @@ mod tray;
 mod ui;
 mod updates;
 mod weather;
+mod weather_view;
 mod wl;
 
 use gtk::prelude::*;

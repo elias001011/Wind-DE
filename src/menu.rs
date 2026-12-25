@@ -4,7 +4,8 @@ use crate::clock::{self, Clock};
 use crate::config::Config;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
-use crate::{apps, dialog, dock, files, power, weather};
+use crate::weather_view::Sky;
+use crate::{apps, dialog, dock, files, power};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -37,7 +38,7 @@ pub struct Menu {
     favorites_empty: gtk::Label,
     fav_scroll: gtk::ScrolledWindow,
     clock_card: gtk::Box,
-    sky: Sky,
+    sky: Rc<Sky>,
     order_text: gtk::Label,
     hint: gtk::Label,
     list: gio::ListStore,
@@ -95,11 +96,9 @@ impl Menu {
         date.set_visible(prefs.clock);
         // Relógio de um lado, clima do outro.
         let line = gtk::Box::builder().build();
-        let sky = Sky::new();
+        let sky = Sky::new(config.clone());
         clock_card.set_hexpand(true);
         clock_card.set_valign(gtk::Align::Center);
-        sky.root.set_valign(gtk::Align::Center);
-        sky.root.set_visible(false);
         line.append(&clock_card);
         line.append(&sky.root);
         let clock_card = line;
@@ -164,6 +163,7 @@ impl Menu {
             &gtk::ScrolledWindow::builder().child(&results_view).hscrollbar_policy(gtk::PolicyType::Never).build(),
             Some("results"),
         );
+        stack.add_named(&sky.page, Some("weather"));
 
         let me = Rc::new(Menu {
             popup,
@@ -285,6 +285,20 @@ impl Menu {
         });
         self.popup.window.add_controller(keys);
 
+        for (b, inside) in [(&self.sky.root, true), (&self.sky.back, false)] {
+            let me = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                let Some(me) = me.upgrade() else { return };
+                me.stack.set_visible_child_name(if inside { "weather" } else { "home" });
+                if inside {
+                    me.sky.show_page();
+                    me.sky.back.grab_focus();
+                } else {
+                    me.sky.close_page();
+                    me.sky.root.grab_focus();
+                }
+            });
+        }
         let me = Rc::downgrade(self);
         gio::AppInfoMonitor::get().connect_changed(move |_| {
             if let Some(me) = me.upgrade() {
@@ -305,8 +319,9 @@ impl Menu {
                 me.stack.set_visible_child_name("home");
                 me.list_view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
                 me.entry.grab_focus();
-                me.show_weather();
+                me.sky.show();
             } else {
+                me.sky.close_page();
                 me.ticket.fetch_add(1, Ordering::Relaxed);
             }
         });
@@ -617,31 +632,6 @@ impl Menu {
         self.popup.close();
     }
 
-    // Clima.
-
-    /// Mostra o que já se sabe e, se estiver velho, busca de novo. Com o menu fechado nada roda.
-    fn show_weather(self: &Rc<Self>) {
-        let prefs = self.config.get().menu.clone();
-        let Some(place) = prefs.place.filter(|_| prefs.weather) else { return self.sky.root.set_visible(false) };
-        let known = weather::known(&place);
-        self.sky.set(&place, known.as_ref());
-        if known.is_some_and(|w| w.fresh(weather::now())) || self.sky.busy.replace(true) {
-            return;
-        }
-        let me = Rc::downgrade(self);
-        glib::spawn_future_local(async move {
-            let p = place.clone();
-            let got = gio::spawn_blocking(move || weather::fetch(&p)).await;
-            let Some(me) = me.upgrade() else { return };
-            me.sky.busy.set(false);
-            match got {
-                Ok(Ok(w)) => me.sky.set(&place, Some(&w)),
-                Ok(Err(e)) => me.sky.failed(&e),
-                Err(_) => {}
-            }
-        });
-    }
-
     // Sessão.
 
     /// Reiniciar, desligar e sair perguntam antes, para não perder trabalho por engano.
@@ -706,69 +696,6 @@ impl Menu {
             glib::idle_add_local_once(move || p.unparent());
         });
         pop.popup();
-    }
-}
-
-/// Clima ao lado do relógio.
-struct Sky {
-    root: gtk::Button,
-    icon: Icon,
-    now: gtk::Label,
-    text: gtk::Label,
-    range: gtk::Label,
-    busy: Cell<bool>,
-}
-
-impl Sky {
-    fn new() -> Self {
-        let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        let top = gtk::Box::builder().spacing(px(8)).halign(gtk::Align::End).build();
-        let icon = Icon::new("cloud", px(34));
-        let now = ui::label("", "sky-now");
-        top.append(&icon);
-        top.append(&now);
-        let text = ui::label("", "sky-text");
-        let range = ui::label("", "sky-text");
-        for l in [&text, &range] {
-            l.set_xalign(1.0);
-            l.set_max_width_chars(20);
-        }
-        col.append(&top);
-        col.append(&text);
-        col.append(&range);
-        // O serviço pede que a fonte dos dados fique a um clique.
-        let root = gtk::Button::builder().child(&col).css_classes(["sky"]).build();
-        root.set_focus_on_click(false);
-        root.connect_clicked(|_| apps::open_uri(weather::SOURCE));
-        Sky { root, icon, now, text, range, busy: Cell::new(false) }
-    }
-
-    fn set(&self, place: &weather::Place, w: Option<&weather::Weather>) {
-        let city = place.name.split(',').next().unwrap_or(&place.name);
-        self.root.set_visible(true);
-        self.root.set_tooltip_text(Some(&format!("{}\nDados de Open-Meteo.com", place.name)));
-        let Some(w) = w else {
-            self.icon.set("cloud");
-            self.now.set_label("");
-            self.text.set_label(city);
-            return self.range.set_label("Buscando…");
-        };
-        let (icon, sky) = w.sky();
-        self.icon.set(icon);
-        self.now.set_label(&weather::degrees(w.now));
-        self.text.set_label(&format!("{city}, {}", sky.to_lowercase()));
-        // Sem internet fica o último valor, com a hora dele.
-        let old = glib::DateTime::from_unix_local(w.at).ok().filter(|_| !w.fresh(weather::now()));
-        self.range.set_label(&match old {
-            Some(at) => format!("Visto {}", clock::ago(&at)),
-            None => format!("{} a {}", weather::degrees(w.low), weather::degrees(w.high)),
-        });
-    }
-
-    fn failed(&self, why: &str) {
-        if self.now.label().is_empty() {
-            self.range.set_label(why);
-        }
     }
 }
 

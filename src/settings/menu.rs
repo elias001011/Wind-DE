@@ -3,10 +3,10 @@
 use super::{App, Card, choice, head, page, pick, row, switch_with, toggle};
 use crate::config::{self, Opens};
 use crate::ui::{self, px};
-use crate::weather::{self, Place};
+use crate::weather::{self, Place, Source};
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
@@ -53,8 +53,9 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     root.append(&card.0);
 
     root.append(&head("Clima"));
-    root.append(&sky(app, m.weather, m.place));
-    let note = ui::label("Só busca quando o menu abre. A Wind não descobre onde você está. Dados de Open-Meteo.com.", "set-note");
+    root.append(&sky(app, m.weather, m.place, m.source));
+    let note =
+        ui::label("Só busca quando você abre o menu, e guarda a resposta por meia hora. A Wind não descobre onde você está.", "set-note");
     note.set_wrap(true);
     note.set_ellipsize(gtk::pango::EllipsizeMode::None);
     root.append(&note);
@@ -62,7 +63,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 }
 
 /// Chave do clima e a cidade, que a pessoa digita.
-fn sky(app: &Rc<App>, on: bool, place: Option<Place>) -> gtk::Box {
+fn sky(app: &Rc<App>, on: bool, place: Option<Place>, source: Source) -> gtk::Box {
     let card = Card::new();
     let entry = gtk::Entry::builder().placeholder_text("Digite e aperte Enter").css_classes(["set-entry"]).width_request(px(250)).build();
     entry.set_valign(gtk::Align::Center);
@@ -74,17 +75,36 @@ fn sky(app: &Rc<App>, on: bool, place: Option<Place>) -> gtk::Box {
     city.set_visible(on);
     let results = gtk::Box::builder().orientation(gtk::Orientation::Vertical).visible(false).build();
 
+    let key = key_row();
+    key.set_visible(on && source.needs_key());
+    let current = Rc::new(Cell::new(source));
+    let name = Source::ALL.iter().find(|s| s.0 == source).map_or("", |s| s.2);
+    let (a, k, c) = (app.clone(), key.clone(), current.clone());
+    let options = move || Source::ALL.iter().map(|s| (s.2.to_string(), s.0 == c.get())).collect();
+    let c = current.clone();
+    let from = choice(Some("cloud"), "Fonte dos dados", name, options, move |i| {
+        c.set(Source::ALL[i].0);
+        a.save("clima", "fonte", Source::ALL[i].1);
+        k.set_visible(Source::ALL[i].0.needs_key());
+    });
+    from.set_visible(on);
+
     let (a, c, e, r) = (app.clone(), city.clone(), entry.clone(), results.clone());
+    let (f, k) = (from.clone(), key.clone());
     card.add(&switch_with(Some("cloud-sun"), "Mostrar ao lado do relógio", "", on, move |on| {
         a.save("clima", "mostrar", if on { "true" } else { "false" });
         c.set_visible(on);
+        f.set_visible(on);
+        k.set_visible(on && current.get().needs_key());
         r.set_visible(false);
         if on && e.text().is_empty() {
             e.grab_focus();
         }
     }));
-    card.0.append(&city);
+    card.add(&city);
     card.0.append(&results);
+    card.add(&from);
+    card.add(&key);
 
     let (a, r) = (app.clone(), results);
     let round = Rc::new(RefCell::new(0u32));
@@ -128,6 +148,75 @@ fn sky(app: &Rc<App>, on: bool, place: Option<Place>) -> gtk::Box {
         });
     });
     card.0
+}
+
+/// Campo da chave do OpenWeather. O que se digita vai direto para o chaveiro e nunca volta para a tela.
+fn key_row() -> gtk::Box {
+    let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    let entry = gtk::PasswordEntry::builder()
+        .placeholder_text("Cole a chave e aperte Enter")
+        .css_classes(["set-entry"])
+        .width_request(px(250))
+        .build();
+    entry.set_valign(gtk::Align::Center);
+    entry.update_property(&[gtk::accessible::Property::Label("Chave do OpenWeather")]);
+    let clear = ui::icon_button("trash", px(18), "Apagar a chave guardada", "round");
+    clear.set_visible(false);
+    let end = gtk::Box::builder().spacing(px(6)).build();
+    end.append(&entry);
+    end.append(&clear);
+    let line = row(Some("lock"), "Chave do OpenWeather", "Fica no chaveiro, com as senhas.", Some(end.upcast_ref()));
+    col.append(&line);
+
+    let have = {
+        let (entry, clear) = (entry.downgrade(), clear.downgrade());
+        Rc::new(move |yes: bool| {
+            if let (Some(e), Some(c)) = (entry.upgrade(), clear.upgrade()) {
+                e.set_placeholder_text(Some(if yes { "Chave guardada" } else { "Cole a chave e aperte Enter" }));
+                c.set_visible(yes);
+            }
+        })
+    };
+    // Só pergunta ao chaveiro quando a linha aparece.
+    let h = have.clone();
+    col.connect_map(move |_| {
+        let h = h.clone();
+        glib::spawn_future_local(async move { h(gio::spawn_blocking(weather::has_key).await.unwrap_or(false)) });
+    });
+    let (h, l) = (have.clone(), line.clone());
+    entry.connect_activate(move |e| {
+        let key = e.text().to_string();
+        e.set_text("");
+        if key.trim().is_empty() {
+            return;
+        }
+        let (h, l, e) = (h.clone(), l.clone(), e.clone());
+        e.set_sensitive(false);
+        glib::spawn_future_local(async move {
+            let r = gio::spawn_blocking(move || weather::save_key(&key)).await.unwrap_or_else(|_| Err("Não deu certo.".into()));
+            e.set_sensitive(true);
+            match r {
+                Ok(()) => {
+                    super::say(&l, "Guardada. Abra o menu iniciar para ver o tempo.");
+                    h(true);
+                }
+                Err(why) => super::say(&l, &why),
+            }
+        });
+    });
+    clear.connect_clicked(move |_| {
+        let (h, l) = (have.clone(), line.clone());
+        glib::spawn_future_local(async move {
+            match gio::spawn_blocking(weather::remove_key).await.unwrap_or_else(|_| Err("Não deu certo.".into())) {
+                Ok(()) => {
+                    super::say(&l, "Chave apagada.");
+                    h(false);
+                }
+                Err(why) => super::say(&l, &why),
+            }
+        });
+    });
+    col
 }
 
 fn say(list: &gtk::Box, text: &str) {

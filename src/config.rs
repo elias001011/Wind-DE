@@ -1,7 +1,7 @@
 //! Preferências em ~/.config/wind/wind.conf. Sem o arquivo, valem os padrões.
 
 use crate::colors::{Accent, Theme};
-use crate::weather::Place;
+use crate::weather::{Place, Source};
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 use std::cell::RefCell;
@@ -115,6 +115,7 @@ pub struct Menu {
     pub clock: bool,
     pub weather: bool,
     pub place: Option<Place>,
+    pub source: Source,
     pub find_apps: bool,
     pub find_files: bool,
     pub find_web: bool,
@@ -381,6 +382,7 @@ fn parse() -> Data {
             place: text("clima", "cidade").and_then(|name| {
                 Some(Place { name, lat: kf.double("clima", "latitude").ok()?, lon: kf.double("clima", "longitude").ok()? })
             }),
+            source: pick(&Source::ALL, text("clima", "fonte")),
             find_apps: flag("busca", "aplicativos", true),
             find_files: flag("busca", "arquivos", true),
             find_web: flag("busca", "internet", true),

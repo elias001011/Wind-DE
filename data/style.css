@@ -102,6 +102,21 @@ entry selection, text selection { background-color: alpha(var(--w-accent), 0.35)
 .wind-popup button.sky { padding: 10px 14px; border-radius: 18px; margin-right: 2px; }
 .wind-popup button.sky:hover { background-color: var(--w-up); }
 
+.alarm { color: var(--w-alert); }
+.weather-head { padding: 7px 2px 7px; }
+.weather-card { padding: 14px 18px; border-radius: 20px; background-color: var(--w-list); }
+.weather-alert { box-shadow: inset 0 0 0 1px var(--w-alert); }
+.weather-now { font-size: 56px; font-weight: 600; font-feature-settings: "tnum"; line-height: 1; }
+.weather-sky { font-size: 17px; font-weight: 600; }
+.weather-text { font-size: 15px; font-feature-settings: "tnum"; }
+.weather-dim, .weather-small { font-size: 14px; font-weight: 400; color: var(--w-dim); font-feature-settings: "tnum"; }
+.weather-small { font-size: 13px; }
+.weather-rain { font-size: 14px; font-feature-settings: "tnum"; }
+.weather-head-text { font-size: 14.5px; font-weight: 600; color: var(--w-dim); }
+.weather-hour { min-width: 52px; padding: 4px 0; }
+.wind-popup .weather-credit { margin-top: 8px; padding: 4px 10px; border-radius: 10px; font-size: 13px; font-weight: 400; color: var(--w-dim); }
+.wind-popup .weather-credit:hover { background-color: var(--w-up); }
+
 .session { margin-left: 8px; }
 .wind-popup button.round-action { min-width: 44px; min-height: 44px; border-radius: 999px; background-color: var(--w-up); }
 .wind-popup button.round-action:hover { background-color: var(--w-hover); }

@@ -11,5 +11,6 @@
   --w-line: rgba(0, 0, 0, 0.08);
   --w-fg: #17181b;
   --w-dim: #62636d;
+  --w-alert: #a65b00;
   --w-shadow: rgba(0, 0, 0, 0.22);
 }
