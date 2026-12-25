@@ -14,7 +14,7 @@ Tudo roda em um processo só (`wind-shell`, em Rust + GTK4), por cima do composi
 Ubuntu 26.04 e Debian Testing:
 
 ```sh
-sudo apt install ./wind_0.1.0_amd64.deb
+sudo apt install ./wind_0.1.1_amd64.deb
 ```
 
 O GNOME (ou o que você usa) continua igual. A Wind entra como uma opção a mais.
@@ -42,7 +42,7 @@ rm -r ~/.config/wind    # só as suas preferências da Wind
 
 | Tecla | O que faz |
 |---|---|
-| Super | Menu iniciar |
+| Super | Menu iniciar (digite para buscar) |
 | Super + A | Painel do sistema |
 | Super + E | Arquivos |
 | Super + setas | Encaixar, maximizar e restaurar a janela |
@@ -59,6 +59,10 @@ Na dock: clique abre, minimiza ou traz de volta; botão do meio abre outra janel
 Ainda não há app de configurações. O arquivo é `~/.config/wind/wind.conf`; sem ele, valem os padrões:
 
 ```ini
+[aparencia]
+# dark: 100% preto (padrão). escuro: grafite.
+tema=dark
+
 [dock]
 fixados=org.gnome.Ptyxis.desktop;firefox.desktop;org.gnome.Nautilus.desktop;
 
@@ -76,17 +80,21 @@ web=https://www.google.com/search?q=%s
 imagem=/caminho/da/imagem.png
 ```
 
+Para valer, saia da sessão e entre de novo.
+
 Janelas e atalhos: copie `/usr/share/wind/labwc` para `~/.config/wind/labwc` e edite `rc.xml`.
 
 ## O que roda parado
 
-Nada além da interface. Ela dorme até chegar um evento e acorda uma vez por minuto para o relógio. O som e o Bluetooth só são consultados com o painel aberto, e a busca de arquivos lê o disco só enquanto você digita, sem índice. O desenho da interface é feito pelo processador, então ela não ocupa a placa de vídeo.
+Nada além da interface. Ela dorme até chegar um evento e acorda uma vez por minuto para o relógio. O som avisa quando muda, sem ninguém perguntar; o Bluetooth só é consultado com o painel aberto, e a busca de arquivos lê o disco só enquanto você digita, sem índice. O desenho da interface é feito pelo processador, então ela não ocupa a placa de vídeo.
 
 ## Compilar
 
+Para abrir o histórico guardado: `git clone wind.bundle wind`.
+
 ```sh
 sudo apt install build-essential cargo pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev dconf-cli
-./empacotar.sh        # gera dist/wind_0.1.0_amd64.deb
+./empacotar.sh        # gera dist/wind_0.1.1_amd64.deb
 cargo test
 ```
 
@@ -97,7 +105,8 @@ Precisa do Rust 1.93 ou mais novo.
 | Arquivo | Conteúdo |
 |---|---|
 | `src/dock.rs`, `src/menu.rs`, `src/island.rs` | As três partes da interface |
-| `src/ui.rs`, `src/icon.rs`, `data/style.css` | Peças comuns, ícones próprios e cores (todas no topo do CSS) |
+| `src/ui.rs`, `src/icon.rs`, `data/style.css` | Peças comuns, ícones próprios, formas e tamanhos |
+| `data/cores/` | As cores, um arquivo por tema: `dark.css` (preto) e `escuro.css` (grafite) |
 | `src/wl.rs` | Janelas abertas e papel de parede, direto com o compositor |
 | `src/net.rs`, `src/bt.rs`, `src/audio.rs`, `src/power.rs` | NetworkManager, BlueZ, PipeWire, energia, brilho e sessão |
 | `src/files.rs`, `src/apps.rs` | Busca de arquivos e aplicativos |
@@ -109,4 +118,4 @@ Precisa do Rust 1.93 ou mais novo.
 1. **Interface** (esta): dock, menu, ilha e papel de parede.
 2. Notificações, tela de bloqueio e as listas de som, Wi-Fi e Bluetooth completas.
 3. App de configurações.
-4. Tema claro, widgets, mais fontes de busca e o botão rápido.
+4. Tema claro (o preto e o grafite já existem), widgets, mais fontes de busca e o botão rápido.

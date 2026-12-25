@@ -1,0 +1,18 @@
+/* Tema "escuro": grafite. No wind.conf: [aparencia] tema=escuro */
+:root {
+  --w-bg: #1b1c20;
+  --w-list: #151619;
+  --w-up: #282930;
+  --w-hover: #34353d;
+  --w-press: #40414a;
+  --w-track: #3a3b43;
+  --w-float: #232429;
+  --w-edge: rgba(255, 255, 255, 0.07);
+  --w-fg: #f1f1f4;
+  --w-dim: #a3a4ad;
+  --w-on-bg: #e9e9ee;
+  --w-on-fg: #17181b;
+  --w-on-dim: #55565e;
+  --w-alert: #ff8a5c;
+  --w-shadow: rgba(0, 0, 0, 0.34);
+}

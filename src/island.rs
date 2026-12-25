@@ -3,7 +3,7 @@
 use crate::audio::{self, Audio};
 use crate::clock::{self, Clock};
 use crate::icon::{self, Icon};
-use crate::ui::{self, BAR, Popup};
+use crate::ui::{self, BAR, Popup, SHADE};
 use crate::{bt, bus, net, power};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -12,7 +12,7 @@ use std::future::Future;
 use std::rc::Rc;
 use std::time::Duration;
 
-const WIDTH: i32 = 372;
+const WIDTH: i32 = 304;
 
 /// Botão rápido: a parte da esquerda liga e desliga, a seta abre as opções.
 struct Tile {
@@ -21,21 +21,18 @@ struct Tile {
     more: Option<gtk::Button>,
     icon: Icon,
     title: gtk::Label,
-    detail: gtk::Label,
+    /// Falso quando o computador não tem o que este botão controla.
+    works: Cell<bool>,
 }
 
 impl Tile {
     fn new(icon: &str, title: &str, more: bool) -> Self {
         let root = gtk::Box::builder().css_classes(["tile"]).hexpand(true).build();
-        let ic = Icon::new(icon, 20);
+        let ic = Icon::new(icon, 18);
         let title_l = ui::label(title, "tile-title");
-        let detail = ui::label("", "tile-detail");
-        let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
-        texts.append(&title_l);
-        texts.append(&detail);
-        let inner = gtk::Box::builder().spacing(10).build();
+        let inner = gtk::Box::builder().spacing(8).build();
         inner.append(&ic);
-        inner.append(&texts);
+        inner.append(&title_l);
         let main = gtk::Button::builder().child(&inner).css_classes(["tile-main"]).hexpand(true).build();
         root.append(&main);
         let more = more.then(|| {
@@ -44,12 +41,14 @@ impl Tile {
             root.append(&b);
             b
         });
-        Tile { root, main, more, icon: ic, title: title_l, detail }
+        Tile { root, main, more, icon: ic, title: title_l, works: Cell::new(false) }
     }
 
+    /// `detail` aparece ao passar o mouse e é lido por leitores de tela.
     fn set(&self, on: bool, detail: &str) {
-        self.detail.set_label(detail);
-        self.detail.set_visible(!detail.is_empty());
+        self.works.set(true);
+        self.main.set_tooltip_text(Some(detail).filter(|d| !d.is_empty()));
+        self.main.update_property(&[gtk::accessible::Property::Description(detail)]);
         if on { self.root.add_css_class("on") } else { self.root.remove_css_class("on") }
     }
 }
@@ -67,8 +66,8 @@ struct Slider {
 
 impl Slider {
     fn new(icon: &str, tip: &str) -> Self {
-        let root = gtk::Box::builder().spacing(8).css_classes(["slider-row"]).build();
-        let button = ui::icon_button(icon, 20, tip, "slider-icon");
+        let root = gtk::Box::builder().spacing(6).css_classes(["slider-row"]).build();
+        let button = ui::icon_button(icon, 18, tip, "slider-icon");
         let ic = button.child().and_downcast::<Icon>().unwrap();
         let scale = gtk::Scale::builder()
             .orientation(gtk::Orientation::Horizontal)
@@ -79,7 +78,7 @@ impl Slider {
         scale.set_range(0.0, 1.0);
         scale.set_increments(0.05, 0.1);
         scale.update_property(&[gtk::accessible::Property::Label(tip)]);
-        let more = ui::icon_button("next", 16, "Opções", "slider-more");
+        let more = ui::icon_button("next", 14, "Opções de som", "slider-more");
         root.append(&button);
         root.append(&scale);
         root.append(&more);
@@ -112,7 +111,7 @@ impl Page {
     fn new(stack: &gtk::Stack, id: &str, title: &str) -> Self {
         let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).build();
         let head = gtk::Box::builder().spacing(6).build();
-        let back = ui::icon_button("back", 16, "Voltar", "round");
+        let back = ui::icon_button("back", 14, "Voltar", "round");
         let st = stack.downgrade();
         back.connect_clicked(move |_| {
             if let Some(s) = st.upgrade() {
@@ -148,7 +147,7 @@ impl Page {
     }
 
     fn row(&self, icon: &str, text: &str, detail: &str, checked: bool, f: impl Fn(&gtk::Button) + 'static) -> gtk::Button {
-        let line = gtk::Box::builder().spacing(12).build();
+        let line = gtk::Box::builder().spacing(9).build();
         line.append(&Icon::new(icon, 18));
         let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         texts.append(&ui::label(text, "row-name"));
@@ -170,6 +169,7 @@ pub struct Island {
     pub popup: Popup,
     pub button: gtk::ToggleButton,
     net_icon: Icon,
+    sound_icon: Icon,
     battery: Icon,
     battery_text: gtk::Label,
     time: gtk::Label,
@@ -181,6 +181,7 @@ pub struct Island {
     light_how: RefCell<Option<power::Light>>,
     light_round: Cell<u32>,
     grid: gtk::Grid,
+    note: gtk::Label,
     t_net: Tile,
     t_bt: Tile,
     t_energy: Tile,
@@ -204,18 +205,26 @@ impl Island {
     pub fn new(app: &gtk::Application, clock: &Clock) -> Rc<Self> {
         let window = ui::bar(app, "wind-island", true);
         let line = gtk::Box::builder().spacing(12).valign(gtk::Align::Center).build();
-        let net_icon = Icon::new("offline", 20);
-        let battery = Icon::new("", 22);
+        let net_icon = Icon::new("offline", 18);
+        let sound_icon = Icon::new("volume", 18);
+        sound_icon.set_visible(false);
+        let battery = Icon::new("", 20);
         let battery_text = ui::label("", "island-text");
         let time = ui::label("", "island-time");
         line.append(&net_icon);
+        line.append(&sound_icon);
         line.append(&battery);
         line.append(&battery_text);
         line.append(&time);
+        time.set_margin_start(3);
         battery.set_visible(false);
         battery_text.set_visible(false);
-        let button =
-            gtk::ToggleButton::builder().child(&line).css_classes(["pill", "island"]).height_request(BAR).tooltip_text("Sistema").build();
+        let button = gtk::ToggleButton::builder()
+            .child(&line)
+            .css_classes(["pill", "island"])
+            .height_request(BAR + 2 * SHADE)
+            .tooltip_text("Sistema")
+            .build();
         window.set_child(Some(&button));
 
         let popup = Popup::new(app, "wind-panel", gtk::Align::End);
@@ -229,8 +238,9 @@ impl Island {
             .build();
         popup.panel.append(&stack);
 
-        let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).build();
+        let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         let date = ui::label("", "panel-date");
+        date.set_margin_bottom(8);
         main.append(&date);
         let volume = Slider::new("volume", "Volume");
         let light = Slider::new("sun", "Brilho");
@@ -242,14 +252,22 @@ impl Island {
         light.root.set_visible(false);
         main.append(&volume.root);
         main.append(&light.root);
-        let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(10).column_spacing(10).build();
+        let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(8).column_spacing(8).margin_top(12).build();
         main.append(&grid);
+        // Só aparece quando o sistema recusa um pedido.
+        let note = ui::label("", "dim");
+        note.set_margin_top(10);
+        note.set_wrap(true);
+        note.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        note.set_visible(false);
+        main.append(&note);
         stack.add_named(&main, Some("main"));
 
         let me = Rc::new(Island {
             popup,
             button,
             net_icon,
+            sound_icon,
             battery,
             battery_text,
             time,
@@ -260,11 +278,12 @@ impl Island {
             light_how: RefCell::default(),
             light_round: Cell::default(),
             grid,
+            note,
             t_net: Tile::new("wired", "Internet", true),
             t_bt: Tile::new("bluetooth", "Bluetooth", true),
             t_energy: Tile::new("energy", "Energia", true),
             t_mic: Tile::new("mic", "Microfone", false),
-            t_shot: Tile::new("capture", "Capturar tela", false),
+            t_shot: Tile::new("capture", "Capturar", false),
             t_plane: Tile::new("plane", "Modo avião", false),
             p_sound: Page::new(&stack, "sound", "Saída de som"),
             p_wifi: Page::new(&stack, "wifi", "Wi-Fi"),
@@ -282,8 +301,16 @@ impl Island {
             time.set_label(&clock::time());
             date.set_label(&clock::date());
         });
-        me.t_shot.set(false, "");
+        me.t_shot.set(false, "Salva uma imagem da tela inteira");
         me.wire();
+        let weak = Rc::downgrade(&me);
+        let sound = Audio::new(move |s| {
+            if let Some(me) = weak.upgrade() {
+                me.show_audio(s);
+            }
+        });
+        sound.connect();
+        *me.audio.borrow_mut() = Some(sound);
         let start = me.clone();
         glib::spawn_future_local(async move { start.watch_system(c).await });
         me
@@ -342,7 +369,7 @@ impl Island {
         let s = net::status(c).await;
         let (name, title) = match s.link {
             net::Link::Wifi => ("wifi", "Wi-Fi"),
-            net::Link::Wired => ("wired", "Rede cabeada"),
+            net::Link::Wired => ("wired", "Internet"),
             net::Link::Offline if s.wifi_device => ("offline", "Wi-Fi"),
             net::Link::Offline => ("offline", "Internet"),
         };
@@ -350,12 +377,13 @@ impl Island {
         self.t_net.icon.set(if name == "offline" && s.wifi_device { "wifi" } else { name });
         self.t_net.title.set_label(title);
         let detail = match s.link {
-            net::Link::Offline if s.wifi_device && !s.wifi_on => "Desligado",
-            net::Link::Offline => "Sem conexão",
-            _ if s.name.is_empty() => "Conectado",
-            _ => &s.name,
+            net::Link::Offline if s.wifi_device && !s.wifi_on => "Desligado".into(),
+            net::Link::Offline => "Sem conexão".into(),
+            _ if s.name.is_empty() => "Conectado".into(),
+            net::Link::Wired => format!("Conectado por cabo: {}", s.name),
+            _ => format!("Conectado a {}", s.name),
         };
-        self.t_net.set(s.link != net::Link::Offline, detail);
+        self.t_net.set(s.link != net::Link::Offline, &detail);
         if let Some(m) = &self.t_net.more {
             m.set_visible(s.wifi_device);
         }
@@ -429,17 +457,17 @@ impl Island {
                 });
             }
         });
-        // O botão de energia alterna entre os modos; a seta mostra todos.
+        // O botão de energia liga e desliga o modo desempenho; a seta mostra todos os modos.
         let me = Rc::downgrade(self);
         self.t_energy.main.connect_clicked(move |_| {
             let Some(me) = me.upgrade() else { return };
             me.spawn(|me, c| async move {
                 let Some(p) = power::profiles(&c).await else { return };
-                if p.all.is_empty() {
-                    return;
+                let next = if p.active == "performance" { "balanced" } else { "performance" };
+                if !p.all.iter().any(|x| x == next) {
+                    // Nem todo processador oferece os três modos: mostra os que existem.
+                    return me.stack.set_visible_child_name("energy");
                 }
-                let i = p.all.iter().position(|x| *x == p.active).unwrap_or(0);
-                let next = &p.all[(i + p.all.len() - 1) % p.all.len()];
                 me.report(&me.t_energy, power::set_profile(&c, next).await);
                 me.refresh_energy(&c).await;
             });
@@ -482,26 +510,24 @@ impl Island {
     fn report(&self, tile: &Tile, r: Result<(), glib::Error>) {
         if let Err(e) = r {
             eprintln!("wind-shell: {}: {}", tile.title.label(), bus::explain(&e));
-            tile.detail.set_label("Não deu certo");
-            tile.detail.set_visible(true);
+            self.note.set_label(&format!("{}: o sistema não aceitou o pedido.", tile.title.label()));
+            self.note.set_visible(true);
         }
     }
 
     fn opened(self: &Rc<Self>) {
+        self.note.set_visible(false);
         self.stack.set_transition_duration(0);
         self.stack.set_visible_child_name("main");
         self.stack.set_transition_duration(140);
         self.t_net.main.grab_focus();
         self.layout();
 
-        let me = Rc::downgrade(self);
-        let audio = Audio::new(move |s| {
-            if let Some(me) = me.upgrade() {
-                me.show_audio(s);
-            }
-        });
-        audio.connect();
-        *self.audio.borrow_mut() = Some(audio);
+        let sound = self.audio.borrow().clone();
+        if let Some(a) = sound {
+            a.connect();
+            self.show_audio(&a.state());
+        }
 
         self.spawn(|me, c| async move {
             let weak = Rc::downgrade(&me);
@@ -530,9 +556,6 @@ impl Island {
 
     fn closed(&self) {
         self.live.borrow_mut().clear();
-        if let Some(a) = self.audio.borrow_mut().take() {
-            a.disconnect();
-        }
         ui::clear(&self.p_wifi.list);
         self.p_wifi.say("");
         self.p_bt.say("");
@@ -546,15 +569,14 @@ impl Island {
     /// Mostra só os botões que têm o que controlar neste computador.
     fn layout(&self) {
         let (wifi, blue) = (self.net.borrow().wifi_device, self.bt.borrow().adapter.is_some());
-        self.t_plane.set((wifi || blue) && !self.radios_on(), "");
-        let has_energy = !self.t_energy.detail.label().is_empty();
+        self.t_plane.set((wifi || blue) && !self.radios_on(), "Desliga o Wi-Fi e o Bluetooth");
         let show: Vec<&Tile> = [
             (&self.t_net, true),
             (&self.t_bt, blue),
-            (&self.t_energy, has_energy),
-            (&self.t_mic, !self.t_mic.detail.label().is_empty()),
-            (&self.t_shot, true),
+            (&self.t_energy, self.t_energy.works.get()),
+            (&self.t_mic, self.t_mic.works.get()),
             (&self.t_plane, wifi || blue),
+            (&self.t_shot, true),
         ]
         .into_iter()
         .filter_map(|(t, ok)| ok.then_some(t))
@@ -581,26 +603,32 @@ impl Island {
 
     fn show_audio(self: &Rc<Self>, s: &audio::State) {
         self.volume.root.set_sensitive(s.current().is_some());
+        self.sound_icon.set_visible(s.current().is_some());
         if let Some(c) = s.current() {
             let shown = if c.muted { 0.0 } else { c.volume.min(1.0) };
             // Não briga com a mão de quem está arrastando a barra.
             if (self.volume.scale.value() - shown).abs() > 0.011 {
                 self.volume.set(shown);
             }
-            self.volume.icon.set(match shown {
+            let icon = match shown {
                 v if v <= 0.0 => "volume-mute",
                 v if v < 0.45 => "volume-low",
                 _ => "volume",
-            });
+            };
+            self.volume.icon.set(icon);
+            self.sound_icon.set(icon);
         }
         match s.mic {
             Some(muted) => {
                 self.t_mic.icon.set(if muted { "mic-off" } else { "mic" });
                 self.t_mic.set(!muted, if muted { "Desligado" } else { "Ligado" });
             }
-            None => self.t_mic.set(false, ""),
+            None => self.t_mic.works.set(false),
         }
         self.layout();
+        if !self.popup.is_open() {
+            return;
+        }
         ui::clear(&self.p_sound.list);
         for k in &s.sinks {
             let (me, name) = (Rc::downgrade(self), k.name.clone());
@@ -641,10 +669,10 @@ impl Island {
 
     async fn refresh_energy(self: &Rc<Self>, c: &gio::DBusConnection) {
         let Some(p) = power::profiles(c).await else {
-            self.t_energy.set(false, "");
+            self.t_energy.works.set(false);
             return self.layout();
         };
-        self.t_energy.set(p.active == "performance", power::profile_name(&p.active));
+        self.t_energy.set(p.active == "performance", &format!("Modo atual: {}", power::profile_name(&p.active)));
         self.layout();
         ui::clear(&self.p_energy.list);
         for id in &p.all {

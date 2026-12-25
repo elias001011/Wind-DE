@@ -12,9 +12,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const WIDTH: i32 = 660;
-const HEIGHT: i32 = 590;
-const LIST_WIDTH: i32 = 232;
+const WIDTH: i32 = 560;
+const HEIGHT: i32 = 430;
+const LIST_WIDTH: i32 = 194;
 
 #[derive(Clone)]
 enum Row {
@@ -34,12 +34,15 @@ pub struct Menu {
     stack: gtk::Stack,
     favorites: gtk::Grid,
     favorites_empty: gtk::Label,
+    order_text: gtk::Label,
+    hint: gtk::Label,
     list: gio::ListStore,
     list_view: gtk::ListView,
     results: gio::ListStore,
     selection: gtk::SingleSelection,
     results_view: gtk::ListView,
     ticket: Arc<AtomicU64>,
+    disarm: RefCell<Vec<Rc<dyn Fn()>>>,
 }
 
 impl Menu {
@@ -50,9 +53,9 @@ impl Menu {
         popup.panel.set_spacing(14);
 
         // Busca.
-        let search = gtk::Box::builder().css_classes(["search"]).spacing(12).build();
+        let search = gtk::Box::builder().css_classes(["search"]).spacing(10).build();
         let entry = gtk::Entry::builder().placeholder_text("Pesquisar").hexpand(true).has_frame(false).build();
-        search.append(&Icon::new("search", 20));
+        search.append(&Icon::new("search", 18));
         search.append(&entry);
         popup.panel.append(&search);
 
@@ -60,18 +63,25 @@ impl Menu {
         popup.panel.append(&stack);
 
         // Lado 1: favoritos, relógio e sessão.
-        let home = gtk::Box::builder().spacing(14).build();
-        let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(14).hexpand(true).build();
-        let fav_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["card"]).spacing(8).vexpand(true).build();
-        fav_card.append(&ui::label("Favoritos", "card-title"));
-        let favorites = gtk::Grid::builder().column_homogeneous(true).row_spacing(4).column_spacing(4).build();
+        let home = gtk::Box::builder().spacing(8).build();
+        let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
+        let fav_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).vexpand(true).build();
+        fav_card.append(&ui::label("Favoritos", "section"));
+        let favorites = gtk::Grid::builder().column_homogeneous(true).row_spacing(2).valign(gtk::Align::Start).build();
         let favorites_empty = ui::label("Clique com o botão direito em um aplicativo para trazê-lo para cá.", "dim");
         favorites_empty.set_wrap(true);
-        fav_card.append(&favorites);
+        // Duas linhas à vista; com mais favoritos, a área rola.
+        let fav_scroll = gtk::ScrolledWindow::builder()
+            .child(&favorites)
+            .vexpand(true)
+            .margin_bottom(10)
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .build();
+        fav_card.append(&fav_scroll);
         fav_card.append(&favorites_empty);
         side.append(&fav_card);
 
-        let clock_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["card", "clock-card"]).build();
+        let clock_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["clock-card"]).build();
         let time = ui::label("", "big-time");
         let date = ui::label("", "big-date");
         clock_card.append(&time);
@@ -82,27 +92,32 @@ impl Menu {
             date.set_label(&clock::date());
         });
 
-        let session = gtk::Box::builder().homogeneous(true).css_classes(["session"]).build();
+        let session = gtk::Box::builder().spacing(8).css_classes(["session"]).margin_top(14).build();
+        // Explica o segundo clique ao lado dos botões.
+        let hint = ui::label("", "hint");
+        hint.set_wrap(true);
+        hint.set_lines(2);
+        hint.set_max_width_chars(14);
         side.append(&session);
         side.set_visible(config.get().side_panel);
         home.append(&side);
 
         // Lado 2: todos os aplicativos.
-        let all = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .css_classes(["card", "all-apps"])
-            .overflow(gtk::Overflow::Hidden)
-            .build();
+        let all =
+            gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["all-apps"]).overflow(gtk::Overflow::Hidden).build();
         if config.get().side_panel {
             all.set_width_request(LIST_WIDTH);
+            all.set_hexpand(false);
         } else {
             all.set_hexpand(true);
         }
-        let order = gtk::Box::builder().homogeneous(true).css_classes(["segmented"]).build();
-        let by_name = gtk::ToggleButton::builder().label("A a Z").active(!config.get().by_category).build();
-        let by_cat = gtk::ToggleButton::builder().label("Categorias").group(&by_name).active(config.get().by_category).build();
-        order.append(&by_name);
-        order.append(&by_cat);
+        let order_text = ui::label("", "order-text");
+        order_text.set_hexpand(true);
+        let order_line = gtk::Box::builder().build();
+        order_line.append(&order_text);
+        order_line.append(&Icon::new("down", 14));
+        let order =
+            gtk::Button::builder().child(&order_line).css_classes(["order"]).tooltip_text("Mudar a ordem").focus_on_click(false).build();
         all.append(&order);
         let list = gio::ListStore::new::<glib::BoxedAnyObject>();
         let list_view = gtk::ListView::builder()
@@ -133,15 +148,18 @@ impl Menu {
             stack,
             favorites,
             favorites_empty,
+            order_text,
+            hint,
             list,
             list_view,
             results,
             selection,
             results_view,
             ticket: Arc::default(),
+            disarm: RefCell::default(),
         });
-        me.list_view.set_factory(Some(&me.factory(30)));
-        me.results_view.set_factory(Some(&me.factory(34)));
+        me.list_view.set_factory(Some(&me.factory(24)));
+        me.results_view.set_factory(Some(&me.factory(28)));
         for (view, model) in [(&me.list_view, &me.list), (&me.results_view, &me.results)] {
             let (m, model) = (Rc::downgrade(&me), model.clone());
             view.connect_activate(move |_, pos| {
@@ -150,11 +168,11 @@ impl Menu {
                 }
             });
         }
+        me.show_order();
         let m = Rc::downgrade(&me);
-        by_cat.connect_toggled(move |b| {
+        order.connect_clicked(move |b| {
             if let Some(m) = m.upgrade() {
-                m.config.set_by_category(b.is_active());
-                m.fill_list();
+                m.choose_order(b);
             }
         });
         for (icon, text, action) in [
@@ -165,6 +183,7 @@ impl Menu {
         ] {
             session.append(&me.session_button(icon, text, action));
         }
+        session.append(&me.hint);
         me.wire();
         me
     }
@@ -202,6 +221,24 @@ impl Menu {
         });
         self.entry.add_controller(keys);
 
+        // Digitar vale como busca mesmo com o foco em outro lugar do menu.
+        let keys = gtk::EventControllerKey::new();
+        let me = Rc::downgrade(self);
+        keys.connect_key_pressed(move |k, key, _, mods| {
+            let Some(me) = me.upgrade() else { return glib::Propagation::Proceed };
+            let shortcut = mods.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK);
+            let typed = key == gdk::Key::BackSpace || key.to_unicode().is_some_and(|c| !c.is_control() && c != ' ');
+            if shortcut || !typed || me.entry.focus_child().is_some_and(|f| f.has_focus()) {
+                return glib::Propagation::Proceed;
+            }
+            me.entry.grab_focus_without_selecting();
+            match me.entry.delegate().and_then(|d| d.dynamic_cast::<gtk::Widget>().ok()) {
+                Some(text) if k.forward(&text) => glib::Propagation::Stop,
+                _ => glib::Propagation::Proceed,
+            }
+        });
+        self.popup.window.add_controller(keys);
+
         let me = Rc::downgrade(self);
         gio::AppInfoMonitor::get().connect_changed(move |_| {
             if let Some(me) = me.upgrade() {
@@ -211,6 +248,7 @@ impl Menu {
         let me = Rc::downgrade(self);
         self.popup.on_change(move |open| {
             let Some(me) = me.upgrade() else { return };
+            me.disarm_all();
             if open {
                 if me.stale.replace(false) {
                     *me.apps.borrow_mut() = apps::all();
@@ -252,20 +290,21 @@ impl Menu {
         }
         let ids = self.config.get().favorites.clone();
         let apps = self.apps.borrow();
-        let found: Vec<_> = ids.iter().filter_map(|id| apps.iter().find(|a| &a.id == id)).take(8).cloned().collect();
+        let found: Vec<_> = ids.iter().filter_map(|id| apps.iter().find(|a| &a.id == id)).cloned().collect();
         self.favorites.set_visible(!found.is_empty());
         self.favorites_empty.set_visible(found.is_empty());
         // Colunas iguais mesmo com poucos favoritos.
         for i in 0..4 {
-            self.favorites.attach(&gtk::Box::builder().hexpand(true).build(), i, 2, 1, 1);
+            self.favorites.attach(&gtk::Box::builder().hexpand(true).build(), i, 1000, 1, 1);
         }
         for (i, a) in found.into_iter().enumerate() {
-            let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
+            let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(5).build();
             col.append(&ui::app_image(a.info.icon().as_ref(), 40));
             let text = ui::label(&a.name, "fav-name");
             text.set_xalign(0.5);
             text.set_justify(gtk::Justification::Center);
             text.set_wrap(true);
+            text.set_wrap_mode(gtk::pango::WrapMode::WordChar);
             text.set_lines(2);
             text.set_valign(gtk::Align::Start);
             text.set_max_width_chars(1);
@@ -288,13 +327,18 @@ impl Menu {
         let me = Rc::downgrade(self);
         f.connect_setup(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk::ListItem>() else { return };
-            let row = gtk::Box::builder().spacing(12).css_classes(["row"]).build();
+            let row = gtk::Box::builder().spacing(10).css_classes(["row"]).build();
             let icons = gtk::Stack::builder().valign(gtk::Align::Center).build();
             icons.add_named(&gtk::Image::builder().pixel_size(icon_size).build(), Some("app"));
-            icons.add_named(&Icon::new("globe", 22), Some("own"));
+            icons.add_named(&Icon::new("globe", 20), Some("own"));
             let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
-            texts.append(&ui::label("", "row-name"));
-            texts.append(&ui::label("", "row-detail"));
+            for class in ["row-name", "row-detail"] {
+                let l = ui::label("", class);
+                // Nome comprido não alarga a coluna: termina em reticências.
+                l.set_max_width_chars(1);
+                l.set_hexpand(true);
+                texts.append(&l);
+            }
             row.append(&icons);
             row.append(&texts);
             item.set_child(Some(&row));
@@ -332,10 +376,7 @@ impl Menu {
                 Row::Header(t) => name.set_label(t),
                 Row::App(a) => {
                     name.set_label(&a.name);
-                    match a.info.icon() {
-                        Some(i) => image.set_from_gicon(&i),
-                        None => image.set_icon_name(Some("application-x-executable")),
-                    }
+                    ui::set_app_icon(&image, a.info.icon().as_ref());
                 }
                 Row::File(f) => {
                     let file = f.path.file_name().unwrap_or_default().to_string_lossy();
@@ -421,7 +462,7 @@ impl Menu {
             self.stack.set_visible_child_name("home");
             return;
         }
-        let hits: Vec<Row> = apps::search(&self.apps.borrow(), &query, 6).into_iter().cloned().map(Row::App).collect();
+        let hits: Vec<Row> = apps::search(&self.apps.borrow(), &query, 5).into_iter().cloned().map(Row::App).collect();
         self.show_results(&query, hits.clone(), Vec::new());
         self.stack.set_visible_child_name("results");
         if query.chars().count() < 2 {
@@ -435,7 +476,7 @@ impl Menu {
                 return;
             }
             let (t, q) = (ticket.clone(), query.clone());
-            let found = gio::spawn_blocking(move || files::search(glib::home_dir(), q, 6, t, mine)).await.unwrap_or_default();
+            let found = gio::spawn_blocking(move || files::search(glib::home_dir(), q, 5, t, mine)).await.unwrap_or_default();
             if ticket.load(Ordering::Relaxed) == mine && !found.is_empty() {
                 me.show_results(&query, hits, found);
             }
@@ -495,54 +536,95 @@ impl Menu {
 
     /// Reiniciar, desligar e sair pedem um segundo clique, para não perder trabalho por engano.
     fn session_button(self: &Rc<Self>, icon: &str, text: &'static str, action: power::Action) -> gtk::Button {
-        let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(gtk::Align::Center).build();
-        let circle = gtk::Box::builder().css_classes(["circle"]).halign(gtk::Align::Center).build();
-        let ic = Icon::new(icon, 20);
-        ic.set_hexpand(true);
-        circle.append(&ic);
-        let caption = ui::label(text, "caption");
-        caption.set_xalign(0.5);
-        col.append(&circle);
-        col.append(&caption);
-        let b = gtk::Button::builder().child(&col).css_classes(["session-item"]).build();
+        let b = ui::icon_button(icon, 18, text, "round-action");
+        b.set_focus_on_click(false);
         let armed = Rc::new(Cell::new(false));
         let disarm = {
-            let (b, armed, caption) = (b.downgrade(), armed.clone(), caption.clone());
+            let (b, armed, me) = (b.downgrade(), armed.clone(), Rc::downgrade(self));
             Rc::new(move || {
-                armed.set(false);
-                caption.set_label(text);
-                if let Some(b) = b.upgrade() {
-                    b.remove_css_class("armed");
+                if armed.replace(false) {
+                    if let Some(b) = b.upgrade() {
+                        b.remove_css_class("armed");
+                    }
+                    if let Some(me) = me.upgrade() {
+                        me.hint.set_label("");
+                    }
                 }
             })
         };
-        let d = disarm.clone();
-        self.popup.on_change(move |_| d());
+        self.disarm.borrow_mut().push(disarm.clone());
         let me = Rc::downgrade(self);
         b.connect_clicked(move |b| {
-            if action != power::Action::Suspend && !armed.replace(true) {
-                caption.set_label("Confirmar");
+            let Some(me) = me.upgrade() else { return };
+            if action != power::Action::Suspend && !armed.get() {
+                me.disarm_all();
+                armed.set(true);
+                me.hint.set_label(&format!("Clique de novo para {}", text.to_lowercase()));
                 b.add_css_class("armed");
                 let d = disarm.clone();
                 glib::timeout_add_local_once(std::time::Duration::from_secs(4), move || d());
                 return;
             }
-            let (me, caption) = (me.clone(), caption.clone());
+            me.disarm_all();
             glib::spawn_future_local(async move {
                 match power::run(action).await {
-                    Ok(()) => {
-                        if let Some(me) = me.upgrade() {
-                            me.popup.close();
-                        }
-                    }
+                    Ok(()) => me.popup.close(),
                     Err(e) => {
                         eprintln!("wind-shell: {text}: {e}");
-                        caption.set_label("Não deu certo");
+                        me.hint.set_label("O sistema não aceitou o pedido");
                     }
                 }
             });
         });
         b
+    }
+
+    fn disarm_all(&self) {
+        self.hint.set_label("");
+        for d in self.disarm.borrow().iter() {
+            d();
+        }
+    }
+
+    // Ordem da lista.
+
+    fn show_order(&self) {
+        self.order_text.set_label(if self.config.get().by_category { "Categorias" } else { "A a Z" });
+    }
+
+    fn choose_order(self: &Rc<Self>, anchor: &gtk::Button) {
+        let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        let pop =
+            gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).position(gtk::PositionType::Bottom).build();
+        let now = self.config.get().by_category;
+        for (text, by_category) in [("A a Z", false), ("Categorias", true)] {
+            let line = gtk::Box::builder().spacing(24).build();
+            let label = ui::label(text, "menu-text");
+            label.set_hexpand(true);
+            line.append(&label);
+            let check = Icon::new("check", 14);
+            check.set_opacity(if by_category == now { 1.0 } else { 0.0 });
+            line.append(&check);
+            let b = gtk::Button::builder().child(&line).css_classes(["menu-row"]).build();
+            let (me, p) = (Rc::downgrade(self), pop.downgrade());
+            b.connect_clicked(move |_| {
+                if let Some(p) = p.upgrade() {
+                    p.popdown();
+                }
+                if let Some(me) = me.upgrade() {
+                    me.config.set_by_category(by_category);
+                    me.show_order();
+                    me.fill_list();
+                }
+            });
+            list.append(&b);
+        }
+        pop.set_parent(anchor);
+        pop.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        pop.popup();
     }
 }
 

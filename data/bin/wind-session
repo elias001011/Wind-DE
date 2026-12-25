@@ -17,7 +17,11 @@ if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/default/keyboard ]; then
 fi
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}/wind/labwc"
-[ -f "$config/rc.xml" ] || config=/usr/share/wind/labwc
+if [ ! -f "$config/rc.xml" ]; then
+    config=/usr/share/wind/labwc
+    # A moldura das janelas acompanha o tema da interface.
+    grep -qs '^tema *= *escuro' "${XDG_CONFIG_HOME:-$HOME/.config}/wind/wind.conf" && config=/usr/share/wind/labwc-escuro
+fi
 
 if [ -z "$WIND_NESTED" ] && command -v dbus-update-activation-environment >/dev/null; then
     dbus-update-activation-environment --systemd XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DCONF_PROFILE 2>/dev/null

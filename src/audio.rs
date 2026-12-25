@@ -1,5 +1,5 @@
 //! Som pelo PipeWire (interface compatível com PulseAudio).
-//! A conexão existe só enquanto o painel está aberto.
+//! A conexão fica aberta sem consultar nada: o PipeWire avisa quando algo muda.
 
 use libpulse_binding as pulse;
 use libpulse_glib_binding::Mainloop;
@@ -41,6 +41,7 @@ pub struct Audio {
     main: RefCell<Option<Mainloop>>,
     state: RefCell<State>,
     pending: Cell<bool>,
+    tries: Cell<u32>,
     changed: Callback,
 }
 
@@ -51,8 +52,24 @@ impl Audio {
             main: RefCell::default(),
             state: RefCell::default(),
             pending: Cell::new(false),
+            tries: Cell::new(0),
             changed: Rc::new(changed),
         })
+    }
+
+    pub fn state(&self) -> State {
+        self.state.borrow().clone()
+    }
+
+    /// Tenta de novo quando o som ainda não estava pronto (começo da sessão) ou foi reiniciado.
+    fn retry(self: &Rc<Self>) {
+        let n = self.tries.get();
+        if n >= 5 {
+            return;
+        }
+        self.tries.set(n + 1);
+        let me = self.clone();
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(1 << n), move || me.connect());
     }
 
     pub fn connect(self: &Rc<Self>) {
@@ -90,6 +107,7 @@ impl Audio {
         let link = self.ctx.borrow().as_ref().map(|c| c.get_state());
         match link {
             Some(Link::Ready) => {
+                self.tries.set(0);
                 if let Some(c) = self.ctx.borrow_mut().as_mut() {
                     let me = Rc::downgrade(self);
                     c.set_subscribe_callback(Some(Box::new(move |_, _, _| {
@@ -105,6 +123,7 @@ impl Audio {
                 self.disconnect();
                 *self.state.borrow_mut() = State::default();
                 (self.changed)(&State::default());
+                self.retry();
             }
             _ => {}
         }

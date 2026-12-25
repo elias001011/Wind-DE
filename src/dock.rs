@@ -2,7 +2,7 @@
 
 use crate::config::Config;
 use crate::icon::Icon;
-use crate::ui::{self, BAR};
+use crate::ui::{self, BAR, SHADE};
 use crate::{apps, wl};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -28,9 +28,9 @@ struct Item {
 impl Dock {
     pub fn new(app: &gtk::Application, config: Config) -> Rc<Self> {
         let window = ui::bar(app, "wind-dock", false);
-        let pill = gtk::Box::builder().css_classes(["pill", "dock"]).height_request(BAR).build();
+        let pill = gtk::Box::builder().css_classes(["pill", "dock"]).height_request(BAR + 2 * SHADE).build();
         let start = gtk::ToggleButton::builder()
-            .child(&Icon::new("wind", 26))
+            .child(&Icon::new("wind", 22))
             .css_classes(["dock-item", "start"])
             .tooltip_text("Menu iniciar")
             .valign(gtk::Align::Center)
@@ -106,7 +106,7 @@ impl Dock {
             }
         };
         let dot = gtk::Box::builder().css_classes(["dot"]).halign(gtk::Align::Center).valign(gtk::Align::End).can_target(false).build();
-        let over = gtk::Overlay::builder().child(&ui::app_image(icon.as_ref(), 32)).build();
+        let over = gtk::Overlay::builder().child(&ui::app_image(icon.as_ref(), 38)).build();
         over.add_overlay(&dot);
         let button = gtk::Button::builder().child(&over).css_classes(["dock-item"]).tooltip_text(&name).valign(gtk::Align::Center).build();
         button.update_property(&[gtk::accessible::Property::Label(&name)]);

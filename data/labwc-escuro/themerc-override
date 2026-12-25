@@ -1,0 +1,11 @@
+# Tema escuro (grafite): só as cores que mudam em relação ao preto.
+window.active.border.color: #35363d
+window.inactive.border.color: #2a2b31
+window.active.title.bg.color: #1b1c20
+window.inactive.title.bg.color: #202126
+menu.border.color: #35363d
+menu.items.bg.color: #232429
+menu.items.active.bg.color: #34353d
+menu.separator.color: #35363d
+osd.bg.color: #1b1c20
+osd.border.color: #35363d

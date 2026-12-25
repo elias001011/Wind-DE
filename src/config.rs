@@ -6,7 +6,26 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+/// Paletas prontas. O tema claro entra aqui quando existir.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Theme {
+    /// 100% preto.
+    Dark,
+    /// Grafite.
+    Escuro,
+}
+
+impl Theme {
+    pub fn colors(self) -> &'static str {
+        match self {
+            Theme::Dark => include_str!("../data/cores/dark.css"),
+            Theme::Escuro => include_str!("../data/cores/escuro.css"),
+        }
+    }
+}
+
 pub struct Data {
+    pub theme: Theme,
     pub pinned: Vec<String>,
     pub favorites: Vec<String>,
     pub by_category: bool,
@@ -76,7 +95,12 @@ impl Config {
         let text = |g: &str, k: &str| kf.string(g, k).ok().map(|s| s.to_string()).filter(|s| !s.is_empty());
         let pinned = list("dock", "fixados").unwrap_or_else(default_apps);
         let favorites = list("menu", "favoritos").unwrap_or_else(|| default_favorites(&pinned));
+        let theme = match text("aparencia", "tema").as_deref() {
+            Some("escuro") => Theme::Escuro,
+            _ => Theme::Dark,
+        };
         Config(Rc::new(RefCell::new(Data {
+            theme,
             pinned,
             favorites,
             by_category: text("menu", "ordem").as_deref() == Some("categoria"),

@@ -7,6 +7,9 @@ bin="${WIND_BIN:-target/release/wind-shell}"
 install -Dm755 "$bin" "$d/usr/bin/wind-shell"
 install -Dm755 data/bin/wind-session data/bin/wind-janela -t "$d/usr/bin"
 install -Dm644 data/labwc/* -t "$d/usr/share/wind/labwc"
+# Mesma configuração, com a moldura em grafite por cima.
+install -Dm644 data/labwc-escuro/themerc-override -t "$d/usr/share/wind/labwc-escuro"
+for f in data/labwc/*; do ln -sf "../labwc/$(basename "$f")" "$d/usr/share/wind/labwc-escuro/"; done
 install -Dm644 data/wallpapers/* -t "$d/usr/share/wind/wallpapers"
 install -Dm644 data/dconf/dconf-profile -t "$d/usr/share/wind"
 dconf compile "$d/usr/share/wind/dconf-defaults" data/dconf/defaults.d

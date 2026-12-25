@@ -123,12 +123,19 @@ fn start(app: &gtk::Application) {
         std::process::exit(1);
     }
     let css = gtk::CssProvider::new();
-    css.load_from_string(include_str!("../data/style.css"));
+    let config = config::Config::load();
+    css.load_from_string(&format!("{}{}", config.get().theme.colors(), include_str!("../data/style.css")));
     gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
 
+    // Sem "hinting": em letra pequena ele apagava o pingo do i e o topo do f.
+    if let Some(s) = gtk::Settings::default() {
+        s.set_property("gtk-font-rendering", gtk::FontRendering::Manual);
+        s.set_gtk_xft_antialias(1);
+        s.set_gtk_xft_hinting(0);
+        s.set_gtk_xft_hintstyle(Some("hintnone"));
+    }
     let icons = follow_icon_theme();
 
-    let config = config::Config::load();
     let clock = clock::Clock::default();
     let windows = wl::start(config.get().wallpaper.clone());
     let dock = dock::Dock::new(app, config.clone());
