@@ -3,7 +3,7 @@
 //! Abre uma conexão só para isso, tira uma imagem de cada janela e fecha: fora dali nada fica rodando.
 //! Precisa do labwc 0.20 ou mais novo; nos outros a tela mostra só o ícone de cada janela.
 
-use crate::images;
+use crate::{images, wl};
 use gtk::gdk;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::time::{Duration, Instant};
@@ -89,14 +89,14 @@ fn run(most: i32, tx: async_channel::Sender<Shot>) -> Result<(), Box<dyn std::er
 /// Espera o compositor responder. Falso quando o tempo acabou.
 fn wait(queue: &mut EventQueue<State>, st: &mut State, end: Instant) -> Result<bool, Box<dyn std::error::Error>> {
     queue.dispatch_pending(st)?;
-    queue.flush()?;
+    wl::ready(queue.flush())?;
     let left = end.saturating_duration_since(Instant::now()).as_millis() as i32;
     let Some(read) = queue.prepare_read() else { return Ok(true) };
     let mut fd = libc::pollfd { fd: read.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
     if left == 0 || unsafe { libc::poll(&mut fd, 1, left) } == 0 {
         return Ok(false);
     }
-    read.read()?;
+    wl::ready(read.read())?;
     queue.dispatch_pending(st)?;
     Ok(true)
 }

@@ -5,7 +5,7 @@
 use crate::config::Config;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
-use crate::wl::Inbox;
+use crate::wl::{self, Inbox};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -86,14 +86,17 @@ fn run(tx: async_channel::Sender<Clip>, inbox: Inbox<Ask>) -> Result<(), Box<dyn
     let mut st = State { conn: conn.clone(), manager, device: Some(device), offers: Vec::new(), tx };
     loop {
         queue.dispatch_pending(&mut st)?;
-        queue.flush()?;
+        let sent = wl::ready(queue.flush())?;
         let Some(read) = queue.prepare_read() else { continue };
         let mut fds = [read.connection_fd().as_raw_fd(), inbox.bell()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+        if !sent {
+            fds[0].events |= libc::POLLOUT;
+        }
         if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
             continue;
         }
-        if fds[0].revents != 0 {
-            read.read()?;
+        if fds[0].revents & !libc::POLLOUT != 0 {
+            wl::ready(read.read())?;
         } else {
             drop(read);
         }

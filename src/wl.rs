@@ -11,6 +11,7 @@ use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use wayland_client::backend::WaylandError;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::*;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop, event_created_child};
@@ -191,6 +192,16 @@ struct State {
     dark: Vec<ZwlrOutputPowerV1>,
 }
 
+/// Falso quando o canal com o compositor está cheio ou ainda sem uma mensagem inteira: é só esperar
+/// mais um pouco, e não um defeito.
+pub fn ready<T>(r: Result<T, WaylandError>) -> Result<bool, WaylandError> {
+    match r {
+        Ok(_) => Ok(true),
+        Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 /// `awake` acima de zero mantém a tela acesa. As esperas começam com o primeiro `Command::Idle`.
 pub fn start(wallpaper: PathBuf, awake: Arc<AtomicU32>) -> (async_channel::Receiver<Event>, Commands) {
     let (tx, rx) = async_channel::unbounded();
@@ -202,6 +213,8 @@ pub fn start(wallpaper: PathBuf, awake: Arc<AtomicU32>) -> (async_channel::Recei
         .spawn(move || {
             if let Err(e) = run(wallpaper, awake, tx, c) {
                 eprintln!("wind-shell: conexão com o compositor encerrada: {e}");
+                // Sem ela não há janelas na dock, papel de parede nem descanso da tela: melhor abrir de novo.
+                std::process::exit(1);
             }
         })
         .expect("thread do Wayland");
@@ -249,15 +262,18 @@ fn run(
     st.power_on(&qh);
     loop {
         queue.dispatch_pending(&mut st)?;
-        queue.flush()?;
+        let sent = ready(queue.flush())?;
         let Some(read) = queue.prepare_read() else { continue };
         let mut fds = [read.connection_fd().as_raw_fd(), commands.bell()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+        if !sent {
+            fds[0].events |= libc::POLLOUT;
+        }
         // Dorme até o compositor ou a interface ter algo a dizer.
         if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
             continue;
         }
-        if fds[0].revents != 0 {
-            read.read()?;
+        if fds[0].revents & !libc::POLLOUT != 0 {
+            ready(read.read())?;
         } else {
             drop(read);
         }
