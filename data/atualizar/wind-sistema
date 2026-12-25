@@ -6,6 +6,7 @@
 #   remover <pacote>...         desinstala programas do apt, sem apagar as preferências deles
 #   limpar cache|sobras         apaga os pacotes já instalados que ficaram guardados, ou os que ninguém mais usa
 #   restauracao criar           cria um ponto de restauração com o Timeshift
+#   restauracao antes sim|nao   cria ou não um ponto antes de cada atualização
 #   restauracao apagar <ponto>  apaga um ponto de restauração
 [ "$(id -u)" = 0 ] || { echo "Este programa é chamado pelas configurações da Wind." >&2; exit 1; }
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
@@ -17,6 +18,13 @@ exec </dev/null >/var/log/wind-sistema.log 2>&1
 
 apt() {
     apt-get -q -y -o DPkg::Lock::Timeout=120 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
+}
+
+# A lista de pontos fica onde as configurações podem ler sem senha.
+listar_pontos() {
+    mkdir -p /var/lib/wind
+    timeshift --list --scripted >/var/lib/wind/pontos.novo 2>/dev/null
+    mv /var/lib/wind/pontos.novo /var/lib/wind/pontos
 }
 
 recusar() {
@@ -33,7 +41,12 @@ instalar)
     *) recusar "função desconhecida" ;;
     esac
     # As listas podem estar velhas: procura de novo só se faltar algo.
-    apt install --no-install-recommends $pacotes || { apt update; apt install --no-install-recommends $pacotes; }
+    apt install --no-install-recommends $pacotes || { apt update; apt install --no-install-recommends $pacotes; } || exit 1
+    if [ "$2" = restauracao ]; then
+        mkdir -p /etc/wind
+        : >/etc/wind/ponto-antes-de-atualizar
+        listar_pontos
+    fi
     ;;
 remover)
     shift
@@ -63,10 +76,25 @@ limpar)
 restauracao)
     command -v timeshift >/dev/null || recusar "o Timeshift não está instalado"
     case "$2" in
-    criar) timeshift --create --scripted --comments "Criado pela Wind" ;;
+    criar)
+        timeshift --create --scripted --comments "Criado por você" || recusar "o Timeshift não conseguiu criar o ponto"
+        listar_pontos
+        ;;
+    antes)
+        mkdir -p /etc/wind
+        case "$3" in
+        sim) : >/etc/wind/ponto-antes-de-atualizar ;;
+        nao) rm -f /etc/wind/ponto-antes-de-atualizar ;;
+        *) recusar "não sei fazer isso" ;;
+        esac
+        listar_pontos
+        ;;
     apagar)
         case "$3" in
-        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9]) timeshift --delete --scripted --snapshot "$3" ;;
+        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9])
+            timeshift --delete --scripted --snapshot "$3" || recusar "o Timeshift não conseguiu apagar o ponto"
+            listar_pontos
+            ;;
         *) recusar "ponto de restauração inválido" ;;
         esac
         ;;

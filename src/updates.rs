@@ -540,6 +540,9 @@ fn install_apt(share: f64) -> Result<(), String> {
         _ => {
             let log = std::fs::read_to_string(HELPER_LOG).unwrap_or_default();
             Err(match first_error(&log) {
+                _ if log.lines().any(|l| l == "E: PONTO") => {
+                    "Não consegui criar o ponto de restauração, então não atualizei nada. Veja a página Restauração.".into()
+                }
                 e if e.to_lowercase().contains("lock") => {
                     "Outro programa está instalando pacotes. Tente de novo quando ele terminar.".into()
                 }
@@ -557,6 +560,7 @@ fn apt_status(text: &str) -> Option<(f64, String)> {
     // A linha "etapa" separa ler as listas (5% da barra), baixar e instalar.
     let installing = text.lines().any(|l| l == "etapa:instalar");
     Some(match kind {
+        "etapa" if what == "ponto" => (0.0, "Criando um ponto de restauração".into()),
         "etapa" if what == "esperar" => (0.0, "Esperando outro programa terminar de instalar".into()),
         "pmstatus" => (55.0 + percent * 0.45, format!("Instalando {}", what.split(':').next().unwrap_or(what))),
         "dlstatus" if installing => (5.0 + percent * 0.5, "Baixando".into()),

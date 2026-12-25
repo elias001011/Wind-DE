@@ -30,6 +30,22 @@ apt() {
     apt-get -q -y -o APT::Status-Fd=3 -o DPkg::Lock::Timeout=120 "$@"
 }
 
+# Um ponto de restauração antes, se a pessoa ligou isso. Sem conseguir, não atualiza: é para isso que ele serve.
+if [ -e /etc/wind/ponto-antes-de-atualizar ] && command -v timeshift >/dev/null; then
+    echo "etapa:ponto" >&3
+    texto="Antes de atualizar"
+    if ! timeshift --create --scripted --comments "$texto"; then
+        echo "E: PONTO"
+        exit 1
+    fi
+    # Ficam os três mais novos dos criados aqui. Os da pessoa não são tocados.
+    pontos=$(timeshift --list --scripted 2>/dev/null | grep "$texto\$" | grep -o '[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9]' | sort | head -n -3)
+    for p in $pontos; do
+        timeshift --delete --scripted --snapshot "$p"
+    done
+    mkdir -p /var/lib/wind
+    timeshift --list --scripted >/var/lib/wind/pontos 2>/dev/null
+fi
 echo "etapa:listas" >&3
 tentar dpkg --configure -a || exit 1
 # Uma fonte fora do ar não impede as outras.

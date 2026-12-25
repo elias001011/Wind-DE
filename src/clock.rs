@@ -22,6 +22,11 @@ pub fn date() -> String {
     format!("{}, {} de {}", DAYS[n.day_of_week() as usize - 1], n.day_of_month(), MONTHS[n.month() as usize - 1])
 }
 
+/// "25 de dezembro, 07:10".
+pub fn day_and_time(d: &glib::DateTime) -> String {
+    format!("{} de {}, {:02}:{:02}", d.day_of_month(), MONTHS[d.month() as usize - 1], d.hour(), d.minute())
+}
+
 /// "agora", "5 min", "23:10", "ontem" ou "24/12".
 pub fn ago(at: &glib::DateTime) -> String {
     ago_from(at, &now())
