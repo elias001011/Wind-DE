@@ -1,0 +1,78 @@
+#!/usr/bin/python3
+"""Barramento de sistema falso para testar a ilha sem Wi-Fi, Bluetooth ou bateria de verdade.
+
+Precisa de python3-dbusmock. Uso: DBUS_SYSTEM_BUS_ADDRESS=... sistema-falso.py [notebook|desktop]
+"""
+import subprocess
+import sys
+import time
+
+import dbus
+import dbusmock
+
+kind = sys.argv[1] if len(sys.argv) > 1 else "notebook"
+S = dbusmock.DBusTestCase
+MOCK = "org.freedesktop.DBus.Mock"
+procs = []
+
+
+def template(name, params):
+    p, obj = S.spawn_server_template(name, params, stdout=sys.stderr)
+    procs.append(p)
+    return obj
+
+
+def put(path, iface, name, value):
+    o = dbus.SystemBus().get_object("org.freedesktop.NetworkManager", path)
+    try:
+        o.AddProperty(iface, name, value, dbus_interface=MOCK)
+    except dbus.DBusException:
+        o.UpdateProperties(iface, {name: value}, dbus_interface=MOCK)
+
+
+nm = template("networkmanager", {})
+m = dbus.Interface(nm, MOCK)
+if kind == "notebook":
+    w = m.AddWiFiDevice("wifi0", "wlan0", 100)
+    KEY = 0x100
+    a = m.AddAccessPoint(w, "AP0", "Casa 5G", "00:00:00:00:00:01", 2, 5180, 300, dbus.Byte(88), dbus.UInt32(KEY))
+    m.AddAccessPoint(w, "AP1", "Casa", "00:00:00:00:00:02", 2, 2437, 100, dbus.Byte(71), dbus.UInt32(KEY))
+    m.AddAccessPoint(w, "AP2", "Vizinho", "00:00:00:00:00:03", 2, 2437, 100, dbus.Byte(35), dbus.UInt32(KEY))
+    m.AddAccessPoint(w, "AP3", "Praça livre", "00:00:00:00:00:04", 2, 2437, 100, dbus.Byte(28), dbus.UInt32(0))
+    c = m.AddWiFiConnection(w, "Casa", "Casa 5G", "wpa-psk")
+    act = m.AddActiveConnection([w], c, a, "casa", 2)
+    put(act, "org.freedesktop.NetworkManager.Connection.Active", "Id", "Casa 5G")
+    m.SetDeviceActive(w, act)
+    put("/org/freedesktop/NetworkManager/Devices/wifi0", "org.freedesktop.NetworkManager.Device.Wireless", "ActiveAccessPoint", dbus.ObjectPath(a))
+    put("/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "PrimaryConnectionType", "802-11-wireless")
+else:
+    e = m.AddEthernetDevice("eth0", "enp4s0", 100)
+    put("/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "PrimaryConnectionType", "802-3-ethernet")
+put("/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "PrimaryConnection", dbus.ObjectPath(act if kind == "notebook" else "/"))
+m.SetGlobalConnectionState(dbus.UInt32(70))
+
+if kind == "notebook":
+    bz = template("bluez5", {})
+    b = dbus.Interface(bz, "org.bluez.Mock")
+    b.AddAdapter("hci0", "wind")
+    for addr, name in [("11:22:33:44:55:66", "Fone de ouvido"), ("11:22:33:44:55:77", "Controle sem fio")]:
+        b.AddDevice("hci0", addr, name)
+        b.PairDevice("hci0", addr)
+    b.ConnectDevice("hci0", "11:22:33:44:55:66")
+
+pp = template("upower_power_profiles_daemon", {"ActiveProfile": "balanced"})
+
+if kind == "notebook":
+    up = template("upower", {"OnBattery": True, "DaemonVersion": "1.90"})
+    dbus.Interface(up, MOCK).SetupDisplayDevice(2, 2, 76.0, 40.0, 50.0, 8.0, dbus.Int64(0), dbus.Int64(0), True, "", 1)
+
+login = template("logind", {})
+dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Suspend", "b", "", "")
+login.AddObject("/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", dbus.Dictionary({}, signature="sv"), [("SetBrightness", "ssu", "", "")])
+print("pronto", flush=True)
+try:
+    while True:
+        time.sleep(3600)
+finally:
+    for p in procs:
+        p.terminate()

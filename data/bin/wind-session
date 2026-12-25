@@ -1,0 +1,25 @@
+#!/bin/sh
+# Inicia a sessão Wind: labwc com a configuração da Wind e a interface por cima.
+export XDG_CURRENT_DESKTOP="Wind:wlroots"
+export XDG_SESSION_DESKTOP=wind
+
+# Preferências do GTK: usa as da pessoa e, no que ela nunca mexeu, os padrões da Wind (tema escuro).
+# Nada é gravado por cima da configuração do GNOME.
+export DCONF_PROFILE=/usr/share/wind/dconf-profile
+
+# O teclado segue o do sistema (por exemplo, br / abnt2).
+if [ -z "$XKB_DEFAULT_LAYOUT" ] && [ -r /etc/default/keyboard ]; then
+    . /etc/default/keyboard
+    [ -n "$XKBLAYOUT" ] && export XKB_DEFAULT_LAYOUT="$XKBLAYOUT"
+    [ -n "$XKBVARIANT" ] && export XKB_DEFAULT_VARIANT="$XKBVARIANT"
+    [ -n "$XKBMODEL" ] && export XKB_DEFAULT_MODEL="$XKBMODEL"
+    [ -n "$XKBOPTIONS" ] && export XKB_DEFAULT_OPTIONS="$XKBOPTIONS"
+fi
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}/wind/labwc"
+[ -f "$config/rc.xml" ] || config=/usr/share/wind/labwc
+
+if [ -z "$WIND_NESTED" ] && command -v dbus-update-activation-environment >/dev/null; then
+    dbus-update-activation-environment --systemd XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DCONF_PROFILE 2>/dev/null
+fi
+exec labwc -C "$config"

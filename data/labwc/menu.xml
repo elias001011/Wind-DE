@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<openbox_menu>
+  <menu id="client-menu">
+    <item label="Minimizar"><action name="Iconify" /></item>
+    <item label="Maximizar"><action name="ToggleMaximize" /></item>
+    <item label="Tela cheia"><action name="ToggleFullscreen" /></item>
+    <item label="Sempre no topo"><action name="ToggleAlwaysOnTop" /></item>
+    <separator />
+    <item label="Fechar"><action name="Close" /></item>
+  </menu>
+  <menu id="root-menu" label="Wind">
+    <item label="Menu iniciar"><action name="Execute" command="wind-shell menu" /></item>
+    <item label="Painel do sistema"><action name="Execute" command="wind-shell painel" /></item>
+    <item label="Capturar tela"><action name="Execute" command="wind-shell captura" /></item>
+  </menu>
+</openbox_menu>

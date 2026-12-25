@@ -1,0 +1,222 @@
+//! Dock: botão iniciar, aplicativos fixados e aplicativos abertos.
+
+use crate::config::Config;
+use crate::icon::Icon;
+use crate::ui::{self, BAR};
+use crate::{apps, wl};
+use gtk::prelude::*;
+use gtk::{gio, glib};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+pub struct Dock {
+    pub window: gtk::ApplicationWindow,
+    pub start: gtk::ToggleButton,
+    row: gtk::Box,
+    config: Config,
+    windows: RefCell<BTreeMap<u32, (String, wl::Window)>>,
+    buttons: RefCell<Vec<Item>>,
+}
+
+struct Item {
+    id: String,
+    button: gtk::Button,
+    dot: gtk::Box,
+}
+
+impl Dock {
+    pub fn new(app: &gtk::Application, config: Config) -> Rc<Self> {
+        let window = ui::bar(app, "wind-dock", false);
+        let pill = gtk::Box::builder().css_classes(["pill", "dock"]).height_request(BAR).build();
+        let start = gtk::ToggleButton::builder()
+            .child(&Icon::new("wind", 26))
+            .css_classes(["dock-item", "start"])
+            .tooltip_text("Menu iniciar")
+            .valign(gtk::Align::Center)
+            .build();
+        let row = gtk::Box::builder().spacing(4).build();
+        pill.append(&start);
+        pill.append(&row);
+        window.set_child(Some(&pill));
+
+        let dock = Rc::new(Dock { window, start, row, config, windows: RefCell::default(), buttons: RefCell::default() });
+        dock.rebuild();
+        dock
+    }
+
+    /// Recebe da thread do Wayland as janelas que abrem, mudam e fecham.
+    pub fn listen(self: &Rc<Self>, rx: async_channel::Receiver<wl::Event>) {
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            while let Ok(ev) = rx.recv().await {
+                let mut structure = false;
+                match ev {
+                    wl::Event::Changed(id, w) => {
+                        let known = me.windows.borrow().get(&id).filter(|(_, o)| o.app_id == w.app_id).map(|(k, _)| k.clone());
+                        structure = known.is_none();
+                        let key = known.unwrap_or_else(|| {
+                            apps::for_window(&w.app_id).and_then(|a| a.id()).map(|s| s.to_string()).unwrap_or_else(|| w.app_id.clone())
+                        });
+                        me.windows.borrow_mut().insert(id, (key, w));
+                    }
+                    wl::Event::Closed(id) => {
+                        structure |= me.windows.borrow_mut().remove(&id).is_some();
+                    }
+                }
+                if structure { me.rebuild() } else { me.refresh() }
+            }
+        });
+    }
+
+    fn windows_of(&self, id: &str) -> Vec<wl::Window> {
+        self.windows.borrow().values().filter(|(k, _)| k == id).map(|(_, w)| w.clone()).collect()
+    }
+
+    /// Refaz a fila de ícones quando muda quem aparece nela.
+    pub fn rebuild(self: &Rc<Self>) {
+        let mut ids: Vec<String> = self.config.get().pinned.iter().filter(|i| apps::find(i).is_some()).cloned().collect();
+        for (k, _) in self.windows.borrow().values() {
+            if !ids.contains(k) {
+                ids.push(k.clone());
+            }
+        }
+        if self.buttons.borrow().iter().map(|b| &b.id).eq(ids.iter()) {
+            return self.refresh();
+        }
+        ui::clear(&self.row);
+        let items: Vec<Item> = ids.into_iter().map(|id| self.item(id)).collect();
+        for i in &items {
+            self.row.append(&i.button);
+        }
+        *self.buttons.borrow_mut() = items;
+        // Encolhe a janela junto quando um aplicativo sai da fila.
+        self.window.set_default_size(-1, -1);
+        self.refresh();
+    }
+
+    fn item(self: &Rc<Self>, id: String) -> Item {
+        let info = apps::find(&id);
+        // Janela sem aplicativo conhecido (um jogo, por exemplo): usa o título e o ícone que houver.
+        let (name, icon) = match &info {
+            Some(i) => (i.display_name().to_string(), i.icon()),
+            None => {
+                let title = self.windows_of(&id).first().map(|w| w.title.clone()).filter(|t| !t.is_empty());
+                (title.unwrap_or_else(|| id.clone()), Some(apps::icon_for_unknown(&id)))
+            }
+        };
+        let dot = gtk::Box::builder().css_classes(["dot"]).halign(gtk::Align::Center).valign(gtk::Align::End).can_target(false).build();
+        let over = gtk::Overlay::builder().child(&ui::app_image(icon.as_ref(), 32)).build();
+        over.add_overlay(&dot);
+        let button = gtk::Button::builder().child(&over).css_classes(["dock-item"]).tooltip_text(&name).valign(gtk::Align::Center).build();
+        button.update_property(&[gtk::accessible::Property::Label(&name)]);
+
+        let me = self.clone();
+        let key = id.clone();
+        button.connect_clicked(move |_| me.click(&key));
+
+        // Botão do meio abre outra janela; botão direito mostra as opções.
+        let mid = gtk::GestureClick::builder().button(2).build();
+        let key = id.clone();
+        mid.connect_released(move |_, _, _, _| {
+            if let Some(i) = apps::find(&key) {
+                apps::launch(&i);
+            }
+        });
+        button.add_controller(mid);
+        let right = gtk::GestureClick::builder().button(3).build();
+        let me = self.clone();
+        let key = id.clone();
+        let anchor = button.downgrade();
+        right.connect_pressed(move |_, _, _, _| {
+            if let Some(b) = anchor.upgrade() {
+                me.context_menu(&b, &key);
+            }
+        });
+        button.add_controller(right);
+        Item { id, button, dot }
+    }
+
+    fn click(&self, id: &str) {
+        let open = self.windows_of(id);
+        match open.iter().position(|w| w.active && !w.minimized) {
+            _ if open.is_empty() => {
+                if let Some(i) = apps::find(id) {
+                    apps::launch(&i);
+                }
+            }
+            Some(_) if open.len() == 1 => open[0].minimize(),
+            Some(i) => open[(i + 1) % open.len()].activate(),
+            None => open[open.len() - 1].activate(),
+        }
+    }
+
+    fn context_menu(self: &Rc<Self>, anchor: &gtk::Button, id: &str) {
+        let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).position(gtk::PositionType::Top).build();
+        pop.set_offset(0, -8);
+        let add = |text: &str, f: Box<dyn Fn()>| {
+            let b = gtk::Button::builder().child(&ui::label(text, "menu-text")).css_classes(["menu-row"]).build();
+            let p = pop.downgrade();
+            b.connect_clicked(move |_| {
+                if let Some(p) = p.upgrade() {
+                    p.popdown();
+                }
+                f();
+            });
+            list.append(&b);
+        };
+        let open = self.windows_of(id);
+        if open.len() > 1 {
+            for w in &open {
+                let w2 = w.clone();
+                let title = if w.title.is_empty() { "Janela" } else { &w.title };
+                add(title, Box::new(move || w2.activate()));
+            }
+        }
+        if let Some(info) = apps::find(id) {
+            add(if open.is_empty() { "Abrir" } else { "Nova janela" }, Box::new(move || apps::launch(&info)));
+            let me = Rc::downgrade(self);
+            let key = id.to_string();
+            let pinned = self.config.get().pinned.iter().any(|p| p == id);
+            add(
+                if pinned { "Tirar da dock" } else { "Fixar na dock" },
+                Box::new(move || {
+                    if let Some(me) = me.upgrade() {
+                        me.config.toggle_pinned(&key);
+                        // Espera o menu sumir antes de refazer a fila que o segura.
+                        glib::idle_add_local_once(move || me.rebuild());
+                    }
+                }),
+            );
+        }
+        if !open.is_empty() {
+            let all = open.clone();
+            add(if open.len() > 1 { "Fechar todas" } else { "Fechar" }, Box::new(move || all.iter().for_each(|w| w.close())));
+        }
+        pop.set_parent(anchor);
+        pop.connect_closed(|p| {
+            let p = p.clone();
+            glib::idle_add_local_once(move || p.unparent());
+        });
+        pop.popup();
+    }
+
+    /// Só atualiza as marcas de aberto e em uso.
+    fn refresh(&self) {
+        for b in self.buttons.borrow().iter() {
+            let ws = self.windows_of(&b.id);
+            let active = ws.iter().any(|w| w.active && !w.minimized);
+            b.dot.set_visible(!ws.is_empty());
+            if active { b.dot.add_css_class("active") } else { b.dot.remove_css_class("active") }
+        }
+    }
+}
+
+/// Mantém a dock em dia quando um aplicativo é instalado ou removido.
+pub fn watch_apps(dock: &Rc<Dock>) -> gio::AppInfoMonitor {
+    let m = gio::AppInfoMonitor::get();
+    let d = dock.clone();
+    m.connect_changed(move |_| d.rebuild());
+    m
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Abre a Wind dentro de uma janela do ambiente atual, sem sair dele e sem mudar nada nele.
+if [ -z "$WAYLAND_DISPLAY$DISPLAY" ]; then
+    echo "Abra este comando de dentro de um ambiente gráfico." >&2
+    exit 1
+fi
+export WIND_NESTED=1
+# Barramento separado: os aplicativos abertos aqui não se misturam com os de fora.
+exec dbus-run-session -- wind-session

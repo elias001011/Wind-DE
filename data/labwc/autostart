@@ -1,0 +1,20 @@
+# Executado pelo labwc quando a sessão começa.
+
+# Na sessão de login, avisa o systemd que a parte gráfica subiu (os portais dependem disso).
+# Dentro de uma janela (wind-janela) não mexe em nada da sessão de fora.
+if [ -z "$WIND_NESTED" ] && command -v systemctl >/dev/null; then
+    systemctl --user start wind-session.target 2>/dev/null
+fi
+
+# A interface. Se ela cair, volta sozinha; depois de 5 quedas seguidas, para de tentar.
+(
+    tries=0
+    while [ "$tries" -lt 5 ]; do
+        begin=$(date +%s)
+        wind-shell && break
+        kill -0 "$LABWC_PID" 2>/dev/null || break # a sessão acabou
+        [ $(($(date +%s) - begin)) -gt 30 ] && tries=0
+        tries=$((tries + 1))
+        sleep 1
+    done
+) &

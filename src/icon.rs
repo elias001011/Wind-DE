@@ -1,0 +1,157 @@
+//! Ícones próprios da Wind, desenhados como traços direto no GTK.
+//! Assim não dependem do tema instalado e seguem a cor do texto (CSS `color`).
+
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+use gtk::{glib, graphene, gsk};
+use std::cell::{Cell, RefCell};
+
+/// Desenho em uma grade de 24x24. `stroke` vira linha, `fill` vira área cheia.
+#[derive(Clone, Default)]
+pub struct Shape {
+    pub stroke: String,
+    pub fill: String,
+}
+
+fn shape(stroke: &str, fill: &str) -> Shape {
+    Shape { stroke: stroke.into(), fill: fill.into() }
+}
+
+const SPEAKER: &str = "M4 9.5 H7.2 L11.5 6 V18 L7.2 14.5 H4 Z";
+const MIC: &str = "M12 3.5 A2.75 2.75 0 0 1 14.75 6.25 V11 A2.75 2.75 0 0 1 9.25 11 V6.25 A2.75 2.75 0 0 1 12 3.5 Z M6 11 A6 6 0 0 0 18 11 M12 17 V20.5 M9 20.5 H15";
+const WIFI: &str = "M3 9.5 A12.7 12.7 0 0 1 21 9.5 M6.1 12.9 A8.3 8.3 0 0 1 17.9 12.9 M9.2 16.1 A4 4 0 0 1 14.8 16.1";
+
+pub fn named(name: &str) -> Shape {
+    match name {
+        // Marca provisória: três rajadas de vento que se enrolam na ponta.
+        "wind" => {
+            shape("M3.5 9 H12.6 A2.7 2.7 0 1 0 9.9 6.3 M3.5 13 H18 A2.9 2.9 0 1 0 15.1 10.1 M6.5 17 H13.4 A2.2 2.2 0 1 1 11.2 19.2", "")
+        }
+        "search" => shape("M17 10.75 A6.25 6.25 0 1 1 4.5 10.75 A6.25 6.25 0 1 1 17 10.75 Z M15.3 15.3 L20 20", ""),
+        "wifi" => shape(WIFI, "M13.4 19.2 A1.4 1.4 0 1 1 10.6 19.2 A1.4 1.4 0 1 1 13.4 19.2 Z"),
+        "wired" => shape("M9 4 H15 V9 H9 Z M4 15.5 H10 V20.5 H4 Z M14 15.5 H20 V20.5 H14 Z M12 9 V12.25 M7 15.5 V12.25 H17 V15.5", ""),
+        "offline" => shape("M20.5 12 A8.5 8.5 0 1 1 3.5 12 A8.5 8.5 0 1 1 20.5 12 Z M6 6 L18 18", ""),
+        "volume" => shape(&format!("{SPEAKER} M14.8 9.2 A4 4 0 0 1 14.8 14.8 M17.4 6.6 A7.6 7.6 0 0 1 17.4 17.4"), SPEAKER),
+        "volume-low" => shape(&format!("{SPEAKER} M14.8 9.2 A4 4 0 0 1 14.8 14.8"), SPEAKER),
+        "volume-mute" => shape(&format!("{SPEAKER} M15.5 9.5 L20.5 14.5 M20.5 9.5 L15.5 14.5"), SPEAKER),
+        "sun" => shape(
+            "M15.75 12 A3.75 3.75 0 1 1 8.25 12 A3.75 3.75 0 1 1 15.75 12 Z M12 3 V5 M12 19 V21 M3 12 H5 M19 12 H21 M5.64 5.64 L7.05 7.05 M16.95 16.95 L18.36 18.36 M5.64 18.36 L7.05 16.95 M16.95 7.05 L18.36 5.64",
+            "",
+        ),
+        "bluetooth" => shape("M7 7.5 L17 16.5 L12 21 V3 L17 7.5 L7 16.5", ""),
+        "energy" => shape("M13 3 L5.5 13.5 H11.5 L11 21 L18.5 10.5 H12.5 Z", ""),
+        "mic" => shape(MIC, ""),
+        "mic-off" => shape(&format!("{MIC} M4 4 L20 20"), ""),
+        "capture" => shape(
+            "M4 8.5 V6 A2 2 0 0 1 6 4 H8.5 M15.5 4 H18 A2 2 0 0 1 20 6 V8.5 M20 15.5 V18 A2 2 0 0 1 18 20 H15.5 M8.5 20 H6 A2 2 0 0 1 4 18 V15.5",
+            "M14.5 12 A2.5 2.5 0 1 1 9.5 12 A2.5 2.5 0 1 1 14.5 12 Z",
+        ),
+        "plane" => shape(
+            "M10.4 5 A1.6 1.6 0 0 1 13.6 5 V9.4 L20.5 13.6 V15.6 L13.6 13.5 V17.8 L15.8 19.4 V21 L12 20 L8.2 21 V19.4 L10.4 17.8 V13.5 L3.5 15.6 V13.6 L10.4 9.4 Z",
+            "",
+        ),
+        "next" => shape("M9.5 5.5 L16 12 L9.5 18.5", ""),
+        "back" => shape("M14.5 5.5 L8 12 L14.5 18.5", ""),
+        "check" => shape("M5 12.5 L10 17.5 L19 7", ""),
+        "lock" => shape("M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11", ""),
+        "restart" => shape("M19.5 12 A7.5 7.5 0 1 1 17.3 6.7 L19.5 8.9 M19.5 4.5 V8.9 H15.1", ""),
+        "power" => shape("M12 3.5 V11.5 M7.05 6.8 A7.6 7.6 0 1 0 16.95 6.8", ""),
+        "moon" => shape("M20 14.2 A8.3 8.3 0 1 1 9.8 4 A6.6 6.6 0 0 0 20 14.2 Z", ""),
+        "exit" => shape("M10 4 H6 A2 2 0 0 0 4 6 V18 A2 2 0 0 0 6 20 H10 M9.5 12 H20 M15.8 7.8 L20 12 L15.8 16.2", ""),
+        "globe" => shape(
+            "M20.5 12 A8.5 8.5 0 1 1 3.5 12 A8.5 8.5 0 1 1 20.5 12 Z M3.5 12 H20.5 M12 3.5 C15 6.5 15 17.5 12 20.5 C9 17.5 9 6.5 12 3.5",
+            "",
+        ),
+        _ => Shape::default(),
+    }
+}
+
+/// Bateria com o miolo proporcional à carga.
+pub fn battery(percent: f64, charging: bool) -> Shape {
+    let w = 13.0 * (percent / 100.0).clamp(0.04, 1.0);
+    let outline =
+        "M4.5 7.5 H18 A1.5 1.5 0 0 1 19.5 9 V15 A1.5 1.5 0 0 1 18 16.5 H4.5 A1.5 1.5 0 0 1 3 15 V9 A1.5 1.5 0 0 1 4.5 7.5 Z M22 10.8 V13.2";
+    if charging {
+        return shape(outline, "M12.4 8.6 L7.6 12.8 H10.9 L10.1 15.6 L14.9 11.3 H11.6 Z");
+    }
+    shape(outline, &format!("M4.75 9.25 H{x} V14.75 H4.75 Z", x = 4.75 + w))
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Icon {
+        pub stroke: RefCell<Option<gsk::Path>>,
+        pub fill: RefCell<Option<gsk::Path>>,
+        pub size: Cell<i32>,
+        pub width: Cell<f32>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Icon {
+        const NAME: &'static str = "WindIcon";
+        type Type = super::Icon;
+        type ParentType = gtk::Widget;
+    }
+
+    impl ObjectImpl for Icon {}
+
+    impl WidgetImpl for Icon {
+        fn measure(&self, _o: gtk::Orientation, _for: i32) -> (i32, i32, i32, i32) {
+            (self.size.get(), self.size.get(), -1, -1)
+        }
+
+        fn snapshot(&self, s: &gtk::Snapshot) {
+            let obj = self.obj();
+            let size = self.size.get() as f32;
+            let k = size / 24.0;
+            let (dx, dy) = ((obj.width() as f32 - size) / 2.0, (obj.height() as f32 - size) / 2.0);
+            let color = obj.color();
+            s.save();
+            s.translate(&graphene::Point::new(dx.round(), dy.round()));
+            s.scale(k, k);
+            if let Some(p) = &*self.fill.borrow() {
+                s.append_fill(p, gsk::FillRule::Winding, &color);
+            }
+            if let Some(p) = &*self.stroke.borrow() {
+                let st = gsk::Stroke::new(self.width.get());
+                st.set_line_cap(gsk::LineCap::Round);
+                st.set_line_join(gsk::LineJoin::Round);
+                s.append_stroke(p, &st, &color);
+            }
+            s.restore();
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Icon(ObjectSubclass<imp::Icon>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Icon {
+    pub fn new(name: &str, size: i32) -> Self {
+        let o: Self = glib::Object::builder()
+            .property("can-target", false)
+            .property("valign", gtk::Align::Center)
+            .property("halign", gtk::Align::Center)
+            .build();
+        o.imp().size.set(size);
+        o.imp().width.set(1.8);
+        o.set(name);
+        o
+    }
+
+    pub fn set(&self, name: &str) {
+        self.set_shape(&named(name));
+    }
+
+    pub fn set_shape(&self, shape: &Shape) {
+        let parse = |d: &str| (!d.is_empty()).then(|| gsk::Path::parse(d).ok()).flatten();
+        *self.imp().stroke.borrow_mut() = parse(&shape.stroke);
+        *self.imp().fill.borrow_mut() = parse(&shape.fill);
+        self.queue_draw();
+    }
+}

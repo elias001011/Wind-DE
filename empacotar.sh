@@ -1,0 +1,31 @@
+#!/bin/sh
+# Compila e monta o pacote wind_<versão>_<arquitetura>.deb em dist/.
+set -e
+cd "$(dirname "$0")"
+[ -n "$WIND_BIN" ] || cargo build --release --locked
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+arch=$(dpkg --print-architecture)
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+DESTDIR="$root/pkg" ./install.sh
+install -Dm644 README.md -t "$root/pkg/usr/share/doc/wind"
+
+# Descobre as bibliotecas e versões mínimas de verdade.
+mkdir -p "$root/debian" "$root/pkg/DEBIAN" dist
+printf 'Source: wind\n\nPackage: wind\nArchitecture: any\n' > "$root/debian/control"
+libs=$(cd "$root" && dpkg-shlibdeps -O pkg/usr/bin/wind-shell 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+cat > "$root/pkg/DEBIAN/control" <<C
+Package: wind
+Version: $version
+Architecture: $arch
+Maintainer: Wind <wind@localhost>
+Section: x11
+Priority: optional
+Installed-Size: $(du -sk "$root/pkg/usr" | cut -f1)
+Depends: $libs, labwc (>= 0.8), dbus-daemon, dconf-gsettings-backend, gsettings-desktop-schemas, pipewire-pulse, wireplumber, grim, xdg-utils
+Recommends: fonts-inter, slurp, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon, network-manager, upower, power-profiles-daemon | tuned-ppd, ddcutil
+Description: ambiente gráfico Wind (protótipo)
+ Dock, menu iniciar, ilha do sistema e papel de parede sobre o compositor labwc.
+ Aparece como uma sessão a mais na tela de login e não altera o ambiente atual.
+C
+dpkg-deb --root-owner-group -Zxz --build "$root/pkg" "dist/wind_${version}_${arch}.deb"

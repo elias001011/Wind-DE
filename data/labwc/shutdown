@@ -1,0 +1,2 @@
+[ -z "$WIND_NESTED" ] && command -v systemctl >/dev/null && systemctl --user stop wind-session.target 2>/dev/null
+true

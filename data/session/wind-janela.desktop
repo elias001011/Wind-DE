@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Wind em janela
+Comment=Experimenta a Wind sem sair do ambiente atual
+Exec=wind-janela
+Icon=wind
+Type=Application
+Categories=System;
+NotShowIn=Wind;
