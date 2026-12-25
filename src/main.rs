@@ -214,19 +214,22 @@ pub fn settings_page(page: &str) {
 }
 
 /// Usa o tema de ícones escolhido pela pessoa e acompanha se ele mudar.
-fn follow_icon_theme() -> Option<gio::Settings> {
+fn follow_icon_theme(config: &config::Config) -> Option<gio::Settings> {
     const SCHEMA: &str = "org.gnome.desktop.interface";
     gio::SettingsSchemaSource::default()?.lookup(SCHEMA, true)?;
     let settings = gio::Settings::new(SCHEMA);
-    let apply = |s: &gio::Settings| {
-        if let Some(g) = gtk::Settings::default() {
-            g.set_gtk_icon_theme_name(Some(&s.string("icon-theme")));
-            g.set_gtk_enable_animations(s.boolean("enable-animations"));
-        }
-    };
-    apply(&settings);
-    settings.connect_changed(None, move |s, _| apply(s));
+    apply_icon_theme(&settings, config);
+    let c = config.clone();
+    settings.connect_changed(None, move |s, _| apply_icon_theme(s, &c));
     Some(settings)
+}
+
+fn apply_icon_theme(s: &gio::Settings, config: &config::Config) {
+    let Some(g) = gtk::Settings::default() else { return };
+    // Sem escolha da pessoa, vale o da cor de destaque. O padrão do dconf é o de quando a sessão começou.
+    let own = s.user_value("icon-theme").and_then(|v| v.str().map(str::to_string));
+    g.set_gtk_icon_theme_name(Some(&own.unwrap_or_else(|| config.get().look.accent.icons())));
+    g.set_gtk_enable_animations(s.boolean("enable-animations"));
 }
 
 /// `loginctl lock-session` e programas que pedem o bloqueio pelo sistema.
@@ -295,7 +298,7 @@ fn start(app: &gtk::Application) {
     ui::set_main_monitor(&config.get().main_monitor);
     ui::style(&display, &config.get().look);
     follow_size(&display, config.get().look.scale);
-    let icons = follow_icon_theme();
+    let icons = follow_icon_theme(&config);
 
     let clock = clock::Clock::default();
     let awake = std::sync::Arc::default();
@@ -386,7 +389,7 @@ fn start(app: &gtk::Application) {
     light.apply(&config);
     let (d, night) = (desk.clone(), light);
     let reload = {
-        let (config, rules, bars, menu) = (config.clone(), rules.clone(), bars.clone(), menu.clone());
+        let (config, rules, bars, menu, icons) = (config.clone(), rules.clone(), bars.clone(), menu.clone(), icons.clone());
         move || {
             let (before, bar) = (config.get().look.clone(), config.get().bar);
             let main_before = config.get().main_monitor.clone();
@@ -396,6 +399,9 @@ fn start(app: &gtk::Application) {
             let new_bar = config.get().bar;
             if new_bar != bar {
                 ui::set_look(new_bar);
+            }
+            if let Some(s) = icons.as_ref().filter(|_| look.accent != before.accent) {
+                apply_icon_theme(s, &config);
             }
             let letters = (&look.font, look.text) != (&before.font, before.text);
             let colors = letters || (look.theme, look.accent) != (before.theme, before.accent);

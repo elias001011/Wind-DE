@@ -2,7 +2,7 @@
 //!
 //! Ficam em `$XDG_RUNTIME_DIR/wind` e somem ao sair. Nada é escrito nas preferências do GNOME.
 
-use crate::colors::{self, Theme};
+use crate::colors::{self, Accent, Theme};
 use crate::config::{self, Config, Input, Look, Windows};
 use gtk::glib;
 use std::io;
@@ -73,10 +73,13 @@ fn write(config: &Config) -> io::Result<bool> {
          snapping.overlay.edge.bg.color: {accent}40\nsnapping.overlay.region.bg.color: {accent}40\n{}",
         read("themerc-override")
     );
+    // Os botões das janelas são figuras prontas, uma para cada fundo.
+    let rc = read("rc.xml");
+    let rc = if d.look.theme.is_dark() { rc } else { rc.replace("<name>Wind</name>", "<name>Wind-claro</name>") };
     let keyboard = keyboard(&d.input, &std::fs::read_to_string("/etc/default/keyboard").unwrap_or_default());
     let mut changed = false;
     for (name, text) in [
-        ("rc.xml", insert(&read("rc.xml"), &(windows(&d.windows) + &font(&d.look) + &magnifier(d.magnifier) + &libinput(&d.input)))),
+        ("rc.xml", insert(&rc, &(windows(&d.windows) + &font(&d.look) + &magnifier(d.magnifier) + &libinput(&d.input)))),
         ("themerc-override", frame),
         ("environment", format!("{keyboard}{}", read("environment"))),
         ("menu.xml", read("menu.xml")),
@@ -87,7 +90,7 @@ fn write(config: &Config) -> io::Result<bool> {
     }
     // Vale para os aplicativos abertos daqui em diante. Os que ouvem o portal mudam na hora.
     let own = letters(&root, &d.look);
-    let base = dconf(d.look.theme, d.look.accent.gnome, |f| config::data_file(f).to_string_lossy().into_owned());
+    let base = dconf(d.look.theme, d.look.accent, |f| config::data_file(f).to_string_lossy().into_owned());
     put(&root.join("dconf-profile"), &base.replacen("user-db:user\n", &format!("user-db:user\n{own}"), 1))?;
     Ok(changed)
 }
@@ -239,16 +242,14 @@ fn letters(root: &Path, look: &Look) -> String {
 }
 
 /// O que é da pessoa vem primeiro. Tema e cor da Wind são travados: valem só aqui, sem mudar o GNOME dela.
-fn dconf(theme: Theme, accent: &str, file: impl Fn(&str) -> String) -> String {
+fn dconf(theme: Theme, accent: Accent, file: impl Fn(&str) -> String) -> String {
     let scheme = SCHEMES[theme.is_dark() as usize];
-    let mut out = format!("user-db:user\nfile-db:{}\n", file(&format!("dconf/{scheme}-{accent}")));
+    let mut out = format!("user-db:user\nfile-db:{}\n", file(&format!("dconf/{scheme}-{}", accent.gnome)));
     // Aplicativos GTK 3 só entendem o nome de um tema instalado.
-    let suffix = if theme.is_dark() { "-dark" } else { "" };
-    let gtk3 = ["Yaru", "Adwaita"].map(|t| format!("{t}{suffix}"));
-    if let Some(t) = gtk3.iter().find(|t| Path::new("/usr/share/themes").join(t).join("gtk-3.0").is_dir()) {
+    if let Some(t) = accent.gtk3(theme.is_dark()).iter().find(|t| Path::new("/usr/share/themes").join(t).join("gtk-3.0").is_dir()) {
         out += &format!("file-db:{}\n", file(&format!("dconf/gtk-{t}")));
     }
-    out + &format!("file-db:{}\n", file("dconf/padroes"))
+    out + &format!("file-db:{}\nfile-db:{}\n", file(&format!("dconf/icones-{}", accent.icons())), file("dconf/padroes"))
 }
 
 #[cfg(test)]

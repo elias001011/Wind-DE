@@ -2,6 +2,8 @@
 # Inicia a sessão Wind: labwc com a configuração da Wind e a interface por cima.
 export XDG_CURRENT_DESKTOP="Wind:wlroots"
 export XDG_SESSION_DESKTOP=wind
+# Aplicativos Qt e do KDE usam a letra, as cores e as janelas de arquivo do GTK.
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-gtk3}"
 
 # Aplicativos Flatpak aparecem no menu mesmo quando a tela de login não carrega o perfil do sistema.
 data="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
@@ -20,6 +22,6 @@ else
 fi
 
 if [ -z "$WIND_NESTED" ] && command -v dbus-update-activation-environment >/dev/null; then
-    dbus-update-activation-environment --systemd XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_DATA_DIRS DCONF_PROFILE 2>/dev/null
+    dbus-update-activation-environment --systemd XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_DATA_DIRS DCONF_PROFILE QT_QPA_PLATFORMTHEME 2>/dev/null
 fi
 exec labwc -C "$config"

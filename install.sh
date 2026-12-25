@@ -29,9 +29,31 @@ for c in slate red orange yellow green teal blue purple pink; do
     locked "claro-$c" color-scheme=prefer-light "accent-color=$c"
     locked "escuro-$c" color-scheme=prefer-dark "accent-color=$c"
 done
-for g in Yaru Yaru-dark Adwaita Adwaita-dark; do locked "gtk-$g" "gtk-theme=$g"; done
+for y in Yaru Yaru-red Yaru-yellow Yaru-olive Yaru-prussiangreen Yaru-blue Yaru-purple Yaru-magenta Yaru-sage Adwaita; do
+    for g in "$y" "$y-dark"; do locked "gtk-$g" "gtk-theme=$g"; done
+    # Sem trava: vale enquanto a pessoa não escolher outros ícones.
+    [ "$y" = Adwaita ] && continue
+    rm -rf "$t/k"; mkdir -p "$t/k"
+    printf "[org/gnome/desktop/interface]\nicon-theme='%s'\n" "$y" > "$t/k/wind"
+    dconf compile "$d/usr/share/wind/dconf/icones-$y" "$t/k"
+done
 
-install -Dm644 data/themes/Wind/labwc/themerc -t "$d/usr/share/themes/Wind/labwc"
+# Moldura das janelas. Os botões são iguais aos das configurações: um jogo para fundo escuro e outro para claro.
+botao() { # tema nome cor-ativa cor-apagada desenho
+    for par in "active $3" "inactive $4"; do
+        printf '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="%s" fill="none" stroke="%s" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>\n' \
+            "$5" "${par#* }" > "$d/usr/share/themes/$1/labwc/$2-${par%% *}.svg"
+    done
+}
+moldura() { # tema cor-ativa cor-apagada
+    install -Dm644 data/themes/Wind/labwc/themerc -t "$d/usr/share/themes/$1/labwc"
+    botao "$1" iconify "$2" "$3" "M9 14h10"
+    botao "$1" max "$2" "$3" "M10.5 9.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"
+    botao "$1" max_toggled "$2" "$3" "M9.5 11.5h6a1 1 0 0 1 1 1v6h-6a1 1 0 0 1-1-1zM12 9h6a1 1 0 0 1 1 1v6"
+    botao "$1" close "$2" "$3" "M9.7 9.7l8.6 8.6M18.3 9.7l-8.6 8.6"
+}
+moldura Wind '#ffffff' '#8a8a8a'
+moldura Wind-claro '#17181b' '#8a8c92'
 install -Dm644 data/session/wind.desktop -t "$d/usr/share/wayland-sessions"
 install -Dm644 data/session/wind-janela.desktop -t "$d/usr/share/applications"
 install -Dm644 data/session/io.github.elias001011.Wind.Configuracoes.desktop -t "$d/usr/share/applications"

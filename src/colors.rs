@@ -61,6 +61,32 @@ impl Accent {
         ACCENTS.into_iter().find(|a| a.id == id).unwrap_or(ACCENTS[0])
     }
 
+    /// A variante mais próxima do Yaru, para os aplicativos GTK 3 e as pastas.
+    fn yaru(self) -> &'static str {
+        match self.id {
+            "vermelho" => "-red",
+            "laranja" => "",
+            "amarelo" => "-yellow",
+            "verde" => "-olive",
+            "turquesa" => "-prussiangreen",
+            "azul" => "-blue",
+            "roxo" => "-purple",
+            "rosa" => "-magenta",
+            _ => "-sage",
+        }
+    }
+
+    /// Temas de GTK 3 que servem, do melhor para o pior.
+    pub fn gtk3(self, dark: bool) -> [String; 3] {
+        let end = if dark { "-dark" } else { "" };
+        [format!("Yaru{}{end}", self.yaru()), format!("Yaru{end}"), format!("Adwaita{end}")]
+    }
+
+    /// Ícones com as pastas na cor de destaque. Com a cor neutra ficam as de sempre.
+    pub fn icons(self) -> String {
+        format!("Yaru{}", if self.id == "neutro" { "" } else { self.yaru() })
+    }
+
     pub fn rgb(self, dark: bool) -> Rgb {
         self.rgb.unwrap_or(if dark { [0xe9, 0xe9, 0xee] } else { [0x17, 0x18, 0x1b] })
     }
