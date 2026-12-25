@@ -3,6 +3,7 @@
 use crate::apps;
 use crate::clock;
 use crate::config::Config;
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
 use crate::weather::{self, Place, Report, Source, degrees, sky};
@@ -63,7 +64,7 @@ impl Sky {
 
         let page = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["weather"]).build();
         let head = gtk::Box::builder().spacing(px(8)).css_classes(["weather-head"]).build();
-        let back = ui::icon_button("back", px(18), "Voltar", "round");
+        let back = ui::icon_button("back", px(18), tr("Voltar"), "round");
         let title = ui::label("", "page-title");
         title.set_hexpand(true);
         head.append(&back);
@@ -168,7 +169,7 @@ impl Sky {
                 self.icon.set("cloud");
                 self.now.set_label("");
                 self.text.set_label(place.city());
-                self.range.set_label(if r.problem.is_empty() { "Buscando…" } else { "Ver o motivo" });
+                self.range.set_label(if r.problem.is_empty() { tr("Buscando…") } else { tr("Ver o motivo") });
             }
             Some(n) => {
                 let (icon, name) = sky(n.code, n.day);
@@ -178,21 +179,21 @@ impl Sky {
                 // Sem internet fica o último valor, com a hora dele.
                 let old = glib::DateTime::from_unix_local(n.at).ok().filter(|_| r.wants_now(t) || !r.problem.is_empty());
                 self.range.set_label(&match (alarm, old, r.today(t)) {
-                    (true, ..) => "Alerta do tempo".into(),
-                    (_, Some(at), _) => format!("Visto {}", clock::ago(&at)),
-                    (_, _, Some((low, high))) => format!("{} a {}", degrees(low), degrees(high)),
-                    _ => format!("Sensação {}", degrees(n.feels)),
+                    (true, ..) => tr("Alerta do tempo").into(),
+                    (_, Some(at), _) => tf!("Visto {}", clock::ago(&at)),
+                    (_, _, Some((low, high))) => tf!("{} a {}", degrees(low), degrees(high)),
+                    _ => tf!("Sensação {}", degrees(n.feels)),
                 });
                 spoken = format!("{spoken}: {}, {name}", degrees(n.temp));
             }
         }
         if alarm {
             self.range.add_css_class("alarm");
-            spoken = format!("Alerta do tempo. {spoken}");
+            spoken = tf!("Alerta do tempo. {}", spoken);
         } else {
             self.range.remove_css_class("alarm");
         }
-        self.root.update_property(&[gtk::accessible::Property::Label(&format!("{spoken}. Ver detalhes"))]);
+        self.root.update_property(&[gtk::accessible::Property::Label(&tf!("{}. Ver detalhes", spoken))]);
         *self.report.borrow_mut() = Some(r);
     }
 
@@ -208,7 +209,7 @@ impl Sky {
             line.append(&Icon::new("info", px(20)));
             line.append(&wrapped(&r.problem, "weather-text"));
             if self.choice().is_some_and(|c| c.0.needs_key()) {
-                let b = gtk::Button::builder().label("Configurar").css_classes(["pill-button"]).valign(gtk::Align::Center).build();
+                let b = gtk::Button::builder().label(tr("Configurar")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
                 b.connect_clicked(|_| crate::settings_page("menu"));
                 line.append(&b);
             }
@@ -217,7 +218,7 @@ impl Sky {
         }
         let Some(n) = &r.now else {
             if r.problem.is_empty() {
-                self.body.append(&ui::label("Buscando…", "weather-dim"));
+                self.body.append(&ui::label(tr("Buscando…"), "weather-dim"));
             }
             return;
         };
@@ -232,14 +233,14 @@ impl Sky {
         top.append(&ui::label(&degrees(n.temp), "weather-now"));
         let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         texts.append(&ui::label(name, "weather-sky"));
-        texts.append(&ui::label(&format!("Sensação {}", degrees(n.feels)), "weather-dim"));
+        texts.append(&ui::label(&tf!("Sensação {}", degrees(n.feels)), "weather-dim"));
         if let Some(rain) = r.soon(t) {
             texts.append(&ui::label(&rain, "weather-text"));
         }
         top.append(&texts);
         let facts = gtk::Grid::builder().column_spacing(px(14)).row_spacing(px(4)).valign(gtk::Align::Center).build();
         let rain = r.days_from(t).first().map(|d| d.rain);
-        let all = [("Chuva hoje", rain.map(percent)), ("Umidade", Some(percent(n.humidity))), ("Vento", Some(speed(n.wind)))];
+        let all = [(tr("Chuva hoje"), rain.map(percent)), (tr("Umidade"), Some(percent(n.humidity))), (tr("Vento"), Some(speed(n.wind)))];
         for (i, (k, v)) in all.into_iter().filter_map(|(k, v)| Some((k, v?))).enumerate() {
             facts.attach(&ui::label(k, "weather-dim"), 0, i as i32, 1, 1);
             let v = ui::label(&v, "weather-text");
@@ -253,10 +254,10 @@ impl Sky {
         if !hours.is_empty() {
             let card = section();
             let head = gtk::Box::builder().build();
-            let name = ui::label("Próximas horas", "weather-head-text");
+            let name = ui::label(tr("Próximas horas"), "weather-head-text");
             name.set_hexpand(true);
             head.append(&name);
-            head.append(&ui::label("Chance de chuva e vento em km/h", "weather-small"));
+            head.append(&ui::label(tr("Chance de chuva e vento em km/h"), "weather-small"));
             card.append(&head);
             let line = gtk::Box::builder().spacing(px(4)).build();
             for h in hours {
@@ -277,7 +278,7 @@ impl Sky {
                 line.append(&col);
             }
             let scroll = gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).focusable(true).build();
-            scroll.update_property(&[gtk::accessible::Property::Label("Próximas horas")]);
+            scroll.update_property(&[gtk::accessible::Property::Label(tr("Próximas horas"))]);
             scroll.add_controller(sideways(&scroll));
             card.append(&scroll);
             self.body.append(&card);
@@ -285,10 +286,10 @@ impl Sky {
         let days = r.days_from(t);
         if !days.is_empty() {
             let card = section();
-            card.append(&ui::label("Próximos dias", "weather-head-text"));
+            card.append(&ui::label(tr("Próximos dias"), "weather-head-text"));
             let grid = gtk::Grid::builder().column_spacing(px(18)).row_spacing(px(7)).build();
             for (i, d) in days.into_iter().enumerate() {
-                let name = if r.is_today(d.at, t) { "Hoje" } else { NAMES[r.local(d.at).0 as usize - 1] };
+                let name = if r.is_today(d.at, t) { tr("Hoje") } else { tr(NAMES[r.local(d.at).0 as usize - 1]) };
                 let (icon, sky) = sky(d.code, true);
                 let sky_l = ui::label(sky, "weather-dim");
                 sky_l.set_hexpand(true);
@@ -298,7 +299,7 @@ impl Sky {
                     sky_l.upcast(),
                     ui::label(&percent(d.rain), "weather-rain").upcast(),
                     ui::label(&speed(d.wind), "weather-dim").upcast(),
-                    ui::label(&format!("{} a {}", degrees(d.low), degrees(d.high)), "weather-text").upcast(),
+                    ui::label(&tf!("{} a {}", degrees(d.low), degrees(d.high)), "weather-text").upcast(),
                 ];
                 for (c, w) in cells.into_iter().enumerate() {
                     if c >= 3 {
@@ -310,7 +311,7 @@ impl Sky {
             card.append(&grid);
             self.body.append(&card);
         } else if r.problem.is_empty() {
-            self.body.append(&ui::label("Buscando a previsão…", "weather-dim"));
+            self.body.append(&ui::label(tr("Buscando a previsão…"), "weather-dim"));
         }
     }
 }
@@ -367,15 +368,19 @@ fn alert(a: &weather::Alert, r: &Report, t: i64) -> gtk::Box {
     i.set_valign(gtk::Align::Start);
     head.append(&i);
     let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(3)).hexpand(true).build();
-    texts.append(&wrapped(&format!("Alerta: {}", a.event), "weather-sky"));
+    texts.append(&wrapped(&tf!("Alerta: {}", a.event), "weather-sky"));
     let when = |at: i64| {
         let (day, _) = r.local(at);
         let time = (at + r.offset).rem_euclid(86_400) / 60;
-        let day = if r.is_today(at, t) { "hoje".to_string() } else { NAMES[day as usize - 1].to_lowercase() };
+        let day = match tr(NAMES[day as usize - 1]) {
+            _ if r.is_today(at, t) => tr("hoje").to_string(),
+            name if crate::i18n::portuguese() => name.to_lowercase(),
+            name => name.into(),
+        };
         format!("{day}, {:02}:{:02}", time / 60, time % 60)
     };
     let sender = if a.sender.is_empty() { String::new() } else { format!("{}. ", a.sender) };
-    texts.append(&wrapped(&format!("{sender}De {} até {}.", when(a.from), when(a.to)), "weather-dim"));
+    texts.append(&wrapped(&(sender + &tf!("De {} até {}.", when(a.from), when(a.to))), "weather-dim"));
     if !a.text.is_empty() {
         texts.append(&wrapped(&a.text, "weather-text"));
     }

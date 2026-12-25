@@ -1,5 +1,6 @@
 //! Aplicativos instalados: lista, categorias, busca e abertura.
 
+use crate::i18n::tr;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
@@ -42,25 +43,25 @@ fn category(info: &gio::AppInfo) -> &'static str {
     let cats = desktop(info).and_then(|d| d.categories()).unwrap_or_default();
     let has = |c: &str| cats.split(';').any(|x| x == c);
     for (key, label) in [
-        ("Game", "Jogos"),
-        ("Network", "Internet"),
-        ("Development", "Programação"),
-        ("Graphics", "Gráficos"),
-        ("AudioVideo", "Áudio e vídeo"),
-        ("Audio", "Áudio e vídeo"),
-        ("Video", "Áudio e vídeo"),
-        ("Office", "Escritório"),
-        ("Education", "Educação"),
-        ("Science", "Educação"),
-        ("Settings", "Sistema"),
-        ("System", "Sistema"),
-        ("Utility", "Acessórios"),
+        ("Game", tr("Jogos")),
+        ("Network", tr("Internet")),
+        ("Development", tr("Programação")),
+        ("Graphics", tr("Gráficos")),
+        ("AudioVideo", tr("Áudio e vídeo")),
+        ("Audio", tr("Áudio e vídeo")),
+        ("Video", tr("Áudio e vídeo")),
+        ("Office", tr("Escritório")),
+        ("Education", tr("Educação")),
+        ("Science", tr("Educação")),
+        ("Settings", tr("Sistema")),
+        ("System", tr("Sistema")),
+        ("Utility", tr("Acessórios")),
     ] {
         if has(key) {
             return label;
         }
     }
-    "Outros"
+    tr("Outros")
 }
 
 fn build(info: gio::AppInfo) -> Option<App> {

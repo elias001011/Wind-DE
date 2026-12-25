@@ -2,6 +2,7 @@
 
 use crate::areas::Places;
 use crate::config::{Config, Side};
+use crate::i18n::tr;
 use crate::ui::{self, px};
 use crate::{apps, store, wl};
 use gtk::prelude::*;
@@ -43,7 +44,7 @@ impl Dock {
         let start = gtk::ToggleButton::builder()
             .child(&ui::bar_icon("wind", 34))
             .css_classes(["dock-item", "start"])
-            .tooltip_text("Menu iniciar")
+            .tooltip_text(tr("Menu iniciar"))
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
             .build();
@@ -305,17 +306,17 @@ impl Dock {
         if open.len() > 1 {
             for w in &open {
                 let w2 = w.clone();
-                let title = if w.title.is_empty() { "Janela" } else { &w.title };
+                let title = if w.title.is_empty() { tr("Janela") } else { &w.title };
                 add(title, Box::new(move || w2.activate()));
             }
         }
         if let Some(info) = apps::find(id) {
-            add(if open.is_empty() { "Abrir" } else { "Nova janela" }, Box::new(move || apps::launch(&info)));
+            add(if open.is_empty() { tr("Abrir") } else { tr("Nova janela") }, Box::new(move || apps::launch(&info)));
             let me = Rc::downgrade(self);
             let key = id.to_string();
             let pinned = self.config.get().pinned.iter().any(|p| p == id);
             add(
-                if pinned { "Tirar da dock" } else { "Fixar na dock" },
+                if pinned { tr("Tirar da dock") } else { tr("Fixar na dock") },
                 Box::new(move || {
                     if let Some(me) = me.upgrade() {
                         me.config.toggle_pinned(&key);
@@ -327,7 +328,7 @@ impl Dock {
         }
         if !open.is_empty() {
             let all = open.clone();
-            add(if open.len() > 1 { "Fechar todas" } else { "Fechar" }, Box::new(move || all.iter().for_each(|w| w.close())));
+            add(if open.len() > 1 { tr("Fechar todas") } else { tr("Fechar") }, Box::new(move || all.iter().for_each(|w| w.close())));
         }
         ui::show(&pop, anchor);
     }

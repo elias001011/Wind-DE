@@ -1,6 +1,8 @@
 //! Wind: dock, menu iniciar, ilha do sistema, avisos, bandeja e papel de parede em um processo só.
 //! A tela de bloqueio e a janela de senha rodam à parte, e só enquanto estão na tela.
 
+#[macro_use]
+mod i18n;
 mod accounts;
 mod apps;
 mod areas;
@@ -53,6 +55,7 @@ mod weather;
 mod weather_view;
 mod wl;
 
+use crate::i18n::tr;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
@@ -464,9 +467,12 @@ fn start(app: &gtk::Application) {
             "monitor",
             Box::new(move || match apps::monitor() {
                 Some(a) => apps::launch(&a),
-                None => {
-                    tell.say("info", "Nenhum monitor do sistema", "Instale um pela loja, como o Recursos, e este atalho abre ele.", None)
-                }
+                None => tell.say(
+                    "info",
+                    tr("Nenhum monitor do sistema"),
+                    tr("Instale um pela loja, como o Recursos, e este atalho abre ele."),
+                    None,
+                ),
             }),
         ),
         ("captura", Box::new(shot(false))),

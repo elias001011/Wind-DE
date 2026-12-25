@@ -1,6 +1,7 @@
 //! Bateria, modo de energia, sessão (desligar, suspender...) e brilho da tela.
 
 use crate::bus::{self, Object, PropsExt};
+use crate::i18n::tr;
 use gtk::gio;
 use gtk::gio::prelude::*;
 use gtk::glib::{self, Variant};
@@ -116,9 +117,9 @@ pub struct Profiles {
 
 pub fn profile_name(id: &str) -> &str {
     match id {
-        "performance" => "Desempenho",
-        "balanced" => "Equilibrado",
-        "power-saver" => "Economia",
+        "performance" => tr("Desempenho"),
+        "balanced" => tr("Equilibrado"),
+        "power-saver" => tr("Economia"),
         other => other,
     }
 }

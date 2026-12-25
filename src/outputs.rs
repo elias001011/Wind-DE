@@ -4,6 +4,7 @@
 //! A escolha é guardada por monitor no `wind.conf` e volta quando ele é ligado.
 
 use crate::config;
+use crate::i18n::tr;
 use std::collections::HashMap;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_output::Transform;
@@ -141,7 +142,7 @@ impl Session {
     fn open() -> Result<Self, String> {
         let conn = Connection::connect_to_env().map_err(|e| e.to_string())?;
         let (globals, mut queue) = registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
-        let manager = globals.bind(&queue.handle(), 1..=4, ()).map_err(|_| "este compositor não deixa mudar os monitores")?;
+        let manager = globals.bind(&queue.handle(), 1..=4, ()).map_err(|_| tr("este compositor não deixa mudar os monitores"))?;
         let mut state = State::default();
         while state.serial.is_none() {
             queue.blocking_dispatch(&mut state).map_err(|e| e.to_string())?;
@@ -187,7 +188,7 @@ impl Session {
             }
         }
         if !all.iter().any(|m| m.enabled) {
-            return Err("Pelo menos um monitor precisa ficar ligado.".into());
+            return Err(tr("Pelo menos um monitor precisa ficar ligado.").into());
         }
         sort(&mut all, order);
         // Com mais de um, encosta cada um no seguinte: mudar o tamanho deixaria buraco ou sobreposição.
@@ -249,7 +250,7 @@ fn key(name: &str, make: &str, model: &str, serial: &str) -> String {
 
 fn title(name: &str, make: &str, model: &str, description: &str) -> String {
     if ["eDP", "LVDS", "DSI"].iter().any(|k| name.starts_with(k)) {
-        return "Tela do notebook".into();
+        return tr("Tela do notebook").into();
     }
     // "Samsung Electric Company" é só "Samsung" para quem lê.
     let maker = make.split_whitespace().next().unwrap_or_default();
@@ -270,11 +271,11 @@ pub fn apply(wishes: &[Wish], order: &[String]) -> Result<(), String> {
     for _ in 0..4 {
         match Session::open()?.apply(wishes, order)? {
             Answer::Done => return Ok(()),
-            Answer::Refused => return Err("O monitor não aceitou.".into()),
+            Answer::Refused => return Err(tr("O monitor não aceitou.").into()),
             Answer::Stale => std::thread::sleep(std::time::Duration::from_millis(150)),
         }
     }
-    Err("Os monitores estão mudando. Tente de novo.".into())
+    Err(tr("Os monitores estão mudando. Tente de novo.").into())
 }
 
 fn group(key: &str) -> String {

@@ -1,6 +1,7 @@
 //! Página Ao iniciar: tudo o que abre junto com a sessão, com uma chave para cada programa.
 
 use super::{App, Card, head, page, switch};
+use crate::i18n::tr;
 use crate::ui::{self, px};
 use crate::{autostart, icon::Icon};
 use gtk::prelude::*;
@@ -13,13 +14,13 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     if own.is_empty() && system.is_empty() {
         let empty = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-empty"]).spacing(px(14)).build();
         empty.append(&Icon::new("startup", px(34)));
-        empty.append(&gtk::Label::new(Some("Nada abre junto com a sessão.")));
+        empty.append(&gtk::Label::new(Some(tr("Nada abre junto com a sessão."))));
         root.append(&empty);
         return root.upcast();
     }
     for (title, note, list) in [
-        ("Seus aplicativos", "Eles mesmos pediram para abrir, ou você os colocou aqui.", own),
-        ("Do sistema", "Vieram com algum pacote. A Wind não precisa deles.", system),
+        (tr("Seus aplicativos"), tr("Eles mesmos pediram para abrir, ou você os colocou aqui."), own),
+        (tr("Do sistema"), tr("Vieram com algum pacote. A Wind não precisa deles."), system),
     ] {
         if list.is_empty() {
             continue;

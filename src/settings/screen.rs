@@ -3,6 +3,7 @@
 use super::{App, Card, choice, head, page};
 use crate::config::Night;
 use crate::dialog::Dialog;
+use crate::i18n::tr;
 use crate::outputs::{self, Mode, Monitor, Turn, Wish};
 use crate::ui::{self, px};
 use gtk::prelude::*;
@@ -31,13 +32,13 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 
 fn fill(root: gtk::Box, app: Rc<App>) {
     glib::spawn_future_local(async move {
-        let found = gio::spawn_blocking(outputs::list).await.unwrap_or_else(|_| Err("falha ao ler os monitores".into()));
+        let found = gio::spawn_blocking(outputs::list).await.unwrap_or_else(|_| Err(tr("falha ao ler os monitores").into()));
         ui::clear(&root);
         match found {
             Ok(all) => {
                 let all = Rc::new(all);
                 if all.len() > 1 {
-                    root.append(&head("Monitores"));
+                    root.append(&head(tr("Monitores")));
                     root.append(&arrangement(&root, &app, &all));
                 }
                 for (i, m) in all.iter().enumerate() {
@@ -46,12 +47,12 @@ fn fill(root: gtk::Box, app: Rc<App>) {
                 }
             }
             Err(e) => {
-                let n = ui::label(&format!("Não consegui ler os monitores: {e}"), "set-note");
+                let n = ui::label(&tf!("Não consegui ler os monitores: {}", e), "set-note");
                 n.set_wrap(true);
                 root.append(&n);
             }
         }
-        root.append(&head("Luz noturna"));
+        root.append(&head(tr("Luz noturna")));
         root.append(&night(&app));
     });
 }
@@ -79,7 +80,7 @@ fn arrangement(root: &gtk::Box, app: &Rc<App>, all: &Rc<Vec<Monitor>>) -> gtk::B
     let (list, s) = (names.clone(), shown.clone());
     let (a, r) = (app.clone(), root.clone());
     let options = move || list.iter().map(|n| (n.1.clone(), n.1 == s)).collect();
-    card.add(&choice(Some("dock"), "Dock e ilha neste monitor", &shown, options, move |i| {
+    card.add(&choice(Some("dock"), tr("Dock e ilha neste monitor"), &shown, options, move |i| {
         a.save("monitores", "principal", &names[i].0);
         fill(r.clone(), a.clone());
     }));
@@ -99,7 +100,7 @@ fn monitor(root: &gtk::Box, app: &Rc<App>, all: &Rc<Vec<Monitor>>, m: &Monitor) 
     if all.len() > 1 {
         let on = all.iter().filter(|m| m.enabled).count();
         let f = ask.clone();
-        let line = super::switch_with(Some("monitor"), "Usar este monitor", "", m.enabled, move |on| f(&move |w| w.on = on));
+        let line = super::switch_with(Some("monitor"), tr("Usar este monitor"), "", m.enabled, move |on| f(&move |w| w.on = on));
         // O último ligado não pode ser desligado.
         line.set_sensitive(!m.enabled || on > 1);
         card.add(&line);
@@ -107,11 +108,11 @@ fn monitor(root: &gtk::Box, app: &Rc<App>, all: &Rc<Vec<Monitor>>, m: &Monitor) 
             return card.0;
         }
         let at = all.iter().position(|o| o.key == m.key).unwrap_or(0);
-        let place = |i: usize| format!("{}º da esquerda para a direita", i + 1);
+        let place = |i: usize| tf!("{}º da esquerda para a direita", i + 1);
         let (root, app, all2, count) = (root.clone(), app.clone(), all.clone(), all.len());
         card.add(&choice(
             Some("split"),
-            "Lugar na mesa",
+            tr("Lugar na mesa"),
             &place(at),
             move || (0..count).map(|i| (place(i), i == at)).collect(),
             move |i| {
@@ -124,14 +125,14 @@ fn monitor(root: &gtk::Box, app: &Rc<App>, all: &Rc<Vec<Monitor>>, m: &Monitor) 
     }
     if m.modes.is_empty() {
         let (w, h) = (m.mode.w, m.mode.h);
-        let text = if w > 0 { format!("{w} × {h}") } else { "Só um modo".into() };
-        card.add(&super::row(Some("monitor"), "Resolução", "", Some(ui::label(&text, "set-keys").upcast_ref())));
+        let text = if w > 0 { format!("{w} × {h}") } else { tr("Só um modo").into() };
+        card.add(&super::row(Some("monitor"), tr("Resolução"), "", Some(ui::label(&text, "set-keys").upcast_ref())));
     } else {
         let sizes = sizes(&m.modes);
         let now = (m.mode.w, m.mode.h);
         let (list, s, m2, f) = (sizes.clone(), sizes, m.clone(), ask.clone());
         let options = move || list.iter().map(|z| (size(*z), *z == now)).collect();
-        card.add(&choice(Some("monitor"), "Resolução", &size(now), options, move |i| {
+        card.add(&choice(Some("monitor"), tr("Resolução"), &size(now), options, move |i| {
             // A maior taxa que a nova resolução aceita, sem passar da atual se der.
             let rates = rates(&m2.modes, s[i]);
             let best = rates.iter().find(|r| **r <= m2.mode.refresh).or(rates.last()).copied().unwrap_or(m2.mode.refresh);
@@ -143,7 +144,7 @@ fn monitor(root: &gtk::Box, app: &Rc<App>, all: &Rc<Vec<Monitor>>, m: &Monitor) 
         let shown = at.map_or_else(|| hertz(&[m.mode.refresh]).remove(0), |i| texts[i].clone());
         let f = ask.clone();
         let options = move || texts.iter().enumerate().map(|(i, t)| (t.clone(), Some(i) == at)).collect();
-        card.add(&choice(Some("gauge"), "Taxa de atualização", &shown, options, move |i| f(&|w| w.mode.refresh = rates[i])));
+        card.add(&choice(Some("gauge"), tr("Taxa de atualização"), &shown, options, move |i| f(&|w| w.mode.refresh = rates[i])));
     }
     let mut scales: Vec<f64> = SCALES.into_iter().filter(|s| fits(m, *s)).collect();
     if !scales.iter().any(|s| (s - m.scale).abs() < 0.01) {
@@ -152,11 +153,11 @@ fn monitor(root: &gtk::Box, app: &Rc<App>, all: &Rc<Vec<Monitor>>, m: &Monitor) 
     }
     let (list, now, f) = (scales.clone(), m.scale, ask.clone());
     let options = move || list.iter().map(|s| (percent(*s), (s - now).abs() < 0.01)).collect();
-    card.add(&choice(Some("scale"), "Tamanho de tudo", &percent(m.scale), options, move |i| f(&|w| w.scale = scales[i])));
+    card.add(&choice(Some("scale"), tr("Tamanho de tudo"), &percent(m.scale), options, move |i| f(&|w| w.scale = scales[i])));
     let now = m.turn;
-    let shown = Turn::ALL.iter().find(|t| t.0 == now).map_or("", |t| t.2);
-    let options = move || Turn::ALL.iter().map(|t| (t.2.to_string(), t.0 == now)).collect();
-    card.add(&choice(Some("restart"), "Rotação", shown, options, move |i| ask(&|w| w.turn = Turn::ALL[i].0)));
+    let shown = Turn::ALL.iter().find(|t| t.0 == now).map_or("", |t| tr(t.2));
+    let options = move || Turn::ALL.iter().map(|t| (tr(t.2).to_string(), t.0 == now)).collect();
+    card.add(&choice(Some("restart"), tr("Rotação"), shown, options, move |i| ask(&|w| w.turn = Turn::ALL[i].0)));
     card.0
 }
 
@@ -206,16 +207,16 @@ fn night(app: &Rc<App>) -> gtk::Box {
             },
         )
     };
-    let from = time("Começa às", n.from, "comeco");
-    let to = time("Termina às", n.to, "fim");
+    let from = time(tr("Começa às"), n.from, "comeco");
+    let to = time(tr("Termina às"), n.to, "fim");
     let show = |v: i32| format!("{v} K");
-    let warm = super::range(app, "sun", "Cor", n.warmth, Night::WARMTH, 100, show, "luz_noturna", "cor");
+    let warm = super::range(app, "sun", tr("Cor"), n.warmth, Night::WARMTH, 100, show, "luz_noturna", "cor");
     let more: [gtk::Widget; 3] = [from.upcast(), to.upcast(), warm.upcast()];
     more.iter().for_each(|w| w.set_visible(n.on));
 
     let shown = more.clone();
-    let hint = "Deixa a tela mais quente à noite.";
-    card.add(&super::extra(app, "moon", "Luz noturna", hint, n.on, crate::night::PROGRAM, "luz", "luz_noturna", "ligada", move |on| {
+    let hint = tr("Deixa a tela mais quente à noite.");
+    card.add(&super::extra(app, "moon", tr("Luz noturna"), hint, n.on, crate::night::PROGRAM, "luz", "luz_noturna", "ligada", move |on| {
         shown.iter().for_each(|w| w.set_visible(on));
     }));
     more.iter().for_each(|w| card.add(w));
@@ -228,9 +229,9 @@ fn half_hours_options(now: i32) -> super::Options {
 
 async fn keep() -> bool {
     let (tx, rx) = async_channel::bounded(1);
-    let line = |n: u32| format!("Volta como estava em {n} {}.", if n == 1 { "segundo" } else { "segundos" });
-    let d = Dialog::new("wind-tela", "monitor", "Manter a tela assim?", &[line(PATIENCE)], None, "Manter");
-    d.no.set_label("Voltar");
+    let line = |n: u32| tf!("Volta como estava em {} {}.", n, if n == 1 { tr("segundo") } else { tr("segundos") });
+    let d = Dialog::new("wind-tela", "monitor", tr("Manter a tela assim?"), &[line(PATIENCE)], None, tr("Manter"));
+    d.no.set_label(tr("Voltar"));
     let t = tx.clone();
     d.yes.connect_clicked(move |_| {
         let _ = t.try_send(true);
@@ -282,7 +283,7 @@ fn hertz(rates: &[i32]) -> Vec<String> {
         .map(|r| {
             let twin = rates.iter().filter(|o| round(**o) == round(*r)).count() > 1;
             if *r == 0 {
-                return "Automática".into();
+                return tr("Automática").into();
             }
             if twin { format!("{:.2} Hz", *r as f64 / 1000.0).replace('.', ",") } else { format!("{} Hz", round(*r)) }
         })

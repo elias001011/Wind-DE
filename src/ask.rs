@@ -2,6 +2,7 @@
 
 use crate::config;
 use crate::dialog::Dialog;
+use crate::i18n::tr;
 use crate::pam;
 use crate::secret::{self, Secret};
 use crate::ui;
@@ -113,13 +114,13 @@ pub fn window() -> glib::ExitCode {
     let who = pam::account(request.uid).map(|(_, name)| name).unwrap_or_else(|| request.uid.to_string());
     let mut lines = vec![crate::markup::cut(&request.message, 300)];
     if !request.program.is_empty() {
-        lines.push(format!("Pedido por: {}", crate::markup::cut(&request.program, 80)));
+        lines.push(tf!("Pedido por: {}", crate::markup::cut(&request.program, 80)));
     }
-    lines.push(format!("Usuário: {who}"));
+    lines.push(tf!("Usuário: {}", who));
     let pill = gtk::Box::builder().css_classes(["ask-field"]).build();
-    let field = secret::field("Senha");
+    let field = secret::field(tr("Senha"));
     pill.append(&field);
-    let dialog = Dialog::new("wind-senha", "lock", "Senha de administrador", &lines, Some(pill.upcast_ref()), "Autorizar");
+    let dialog = Dialog::new("wind-senha", "lock", tr("Senha de administrador"), &lines, Some(pill.upcast_ref()), tr("Autorizar"));
 
     let me = Rc::new(Ask {
         request,
@@ -144,7 +145,7 @@ pub fn window() -> glib::ExitCode {
     let m = me.clone();
     keys.connect_key_pressed(move |_, key, _, _| {
         if key.to_unicode().is_some_and(|c| !c.is_control()) && m.ok.is_sensitive() {
-            m.note.set_label(if secret::caps_lock() { "O Caps Lock está ligado" } else { "" });
+            m.note.set_label(if secret::caps_lock() { tr("O Caps Lock está ligado") } else { "" });
         }
         glib::Propagation::Proceed
     });
@@ -220,7 +221,7 @@ impl Ask {
         if !tried || self.tries.get() >= 5 {
             return self.finish(if tried { REFUSED } else { 1 });
         }
-        self.note.set_label("Senha errada. Tente de novo.");
+        self.note.set_label(tr("Senha errada. Tente de novo."));
         self.field.grab_focus();
         self.begin();
     }

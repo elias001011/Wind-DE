@@ -168,6 +168,10 @@ Se você editar o arquivo à mão, `wind-shell recarregar` aplica. Janelas e ata
 
 A Wind não muda as preferências do GNOME nem de outro ambiente: o tema, a cor e o teclado escolhidos aqui só valem na sessão da Wind.
 
+## Idiomas
+
+Português e inglês, conforme o idioma do sistema. Quem usa outro idioma vê o inglês. Os textos em inglês ficam em `idiomas/en.po`, e um dos testes avisa quando falta algum.
+
 ## O que roda parado
 
 Nada além da interface. Ela dorme até chegar um evento e acorda uma vez por minuto para o relógio. O som avisa quando muda, sem ninguém perguntar; o Bluetooth só é consultado com o painel aberto e só procura aparelhos na página dele, e a busca de arquivos lê o disco só enquanto você digita, sem índice. As notificações ficam na memória e somem ao sair da sessão. As senhas dos aplicativos ficam no chaveiro do sistema (gnome-keyring), que só abre se um aplicativo pedir. O desenho da interface é feito pelo processador, então ela não ocupa a placa de vídeo.
@@ -231,6 +235,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/weather.rs`, `src/weather_view.rs`, `src/keyring.rs` | Clima e a chave no chaveiro |
 | `src/accounts.rs`, `src/store.rs`, `src/system.rs` | Contas e Nextcloud, a loja do GNOME e o que é baixado sob demanda |
 | `src/programs.rs`, `src/space.rs` | Aplicativos instalados e espaço em disco |
+| `src/i18n.rs`, `idiomas/` | Tradução |
 | `src/files.rs`, `src/apps.rs` | Busca de arquivos e aplicativos |
 | `data/labwc/`, `data/themes/` | Configuração e moldura das janelas |
 | `testes/` | Sessão sem monitor com Wi-Fi, Bluetooth e bateria simulados, e os testes de bloqueio, avisos e tela parada |

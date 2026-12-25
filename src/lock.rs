@@ -8,6 +8,7 @@
 //! mostrando uma tela vazia até outra tela de bloqueio assumir e liberar com a senha certa.
 
 use crate::clock::{self, Clock};
+use crate::i18n::tr;
 use crate::icon::{self, Icon};
 use crate::pam::{self, Answer};
 use crate::secret::{self, Secret};
@@ -325,9 +326,9 @@ impl Screen {
             .build();
         form.append(&gtk::Label::builder().label(&self.name).css_classes(["lock-name"]).build());
         let pill = gtk::Box::builder().css_classes(["lock-field"]).halign(gtk::Align::Center).build();
-        let field = secret::field("Senha");
+        let field = secret::field(tr("Senha"));
         field.set_buffer(&self.buffer);
-        let go = ui::icon_button("next", px(18), "Entrar", "lock-go");
+        let go = ui::icon_button("next", px(18), tr("Entrar"), "lock-go");
         pill.append(&field);
         pill.append(&go);
         form.append(&pill);
@@ -389,7 +390,7 @@ impl Screen {
             // Começou a digitar: o recado da tentativa anterior sai.
             if key.to_unicode().is_some_and(|c| !c.is_control()) && !m.busy.get() {
                 m.empty_once.set(false);
-                m.say(if secret::caps_lock() { "O Caps Lock está ligado" } else { "" });
+                m.say(if secret::caps_lock() { tr("O Caps Lock está ligado") } else { "" });
             }
             glib::Propagation::Proceed
         });
@@ -400,7 +401,7 @@ impl Screen {
                 if let Some(m) = m.upgrade()
                     && !m.busy.get()
                 {
-                    m.say(if k.is_caps_locked() { "O Caps Lock está ligado" } else { "" });
+                    m.say(if k.is_caps_locked() { tr("O Caps Lock está ligado") } else { "" });
                 }
             });
         }
@@ -431,11 +432,11 @@ impl Screen {
         }
         let password = Secret::take(field);
         if password.is_empty() && !self.empty_once.replace(true) {
-            return self.say("Digite a senha. Se a conta não tem senha, aperte Enter de novo.");
+            return self.say(tr("Digite a senha. Se a conta não tem senha, aperte Enter de novo."));
         }
         self.empty_once.set(false);
         self.set_busy(true);
-        self.say("Conferindo…");
+        self.say(tr("Conferindo…"));
         let (tx, rx) = async_channel::unbounded::<Result<Answer, String>>();
         let (login, me) = (self.login.clone(), self.clone());
         let started = std::thread::Builder::new().spawn(move || {
@@ -448,7 +449,7 @@ impl Screen {
         });
         if started.is_err() {
             self.set_busy(false);
-            return self.say("Não consegui conferir a senha. Tente de novo.");
+            return self.say(tr("Não consegui conferir a senha. Tente de novo."));
         }
         glib::spawn_future_local(async move {
             let mut from_system = String::new();
@@ -471,9 +472,9 @@ impl Screen {
             me.set_busy(false);
             me.say(match answer {
                 _ if !from_system.is_empty() => &from_system,
-                Answer::Wait => "Muitas tentativas. Espere um pouco.",
-                Answer::Broken => "Não consegui conferir a senha. Tente de novo.",
-                _ => "Senha errada",
+                Answer::Wait => tr("Muitas tentativas. Espere um pouco."),
+                Answer::Broken => tr("Não consegui conferir a senha. Tente de novo."),
+                _ => tr("Senha errada"),
             });
             for f in me.faces.borrow().iter().filter(|f| f.window.is_active()) {
                 f.field.grab_focus();

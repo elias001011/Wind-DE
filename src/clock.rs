@@ -1,5 +1,6 @@
-//! Hora e data em português. O relógio acorda uma vez por minuto, na virada.
+//! Hora e data por extenso. O relógio acorda uma vez por minuto, na virada.
 
+use crate::i18n::{portuguese, tr};
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -19,12 +20,14 @@ pub fn time() -> String {
 
 pub fn date() -> String {
     let n = now();
-    format!("{}, {} de {}", DAYS[n.day_of_week() as usize - 1], n.day_of_month(), MONTHS[n.month() as usize - 1])
+    let day = tr(DAYS[n.day_of_week() as usize - 1]);
+    tf!("{}, {} de {}", day, n.day_of_month(), tr(MONTHS[n.month() as usize - 1]))
 }
 
 /// "25 de dezembro, 07:10".
 pub fn day_and_time(d: &glib::DateTime) -> String {
-    format!("{} de {}, {:02}:{:02}", d.day_of_month(), MONTHS[d.month() as usize - 1], d.hour(), d.minute())
+    let time = format!("{:02}:{:02}", d.hour(), d.minute());
+    tf!("{} de {}, {}", d.day_of_month(), tr(MONTHS[d.month() as usize - 1]), time)
 }
 
 /// "agora", "5 min", "23:10", "ontem" ou "24/12".
@@ -36,12 +39,21 @@ fn ago_from(at: &glib::DateTime, now: &glib::DateTime) -> String {
     let minutes = now.difference(at).as_minutes();
     let day = |d: &glib::DateTime| (d.year(), d.day_of_year());
     match minutes {
-        ..1 => "agora".into(),
+        ..1 => tr("agora").into(),
         1..60 => format!("{minutes} min"),
         _ if day(at) == day(now) => format!("{:02}:{:02}", at.hour(), at.minute()),
-        _ if now.add_days(-1).is_ok_and(|y| day(&y) == day(at)) => "ontem".into(),
-        _ => format!("{:02}/{:02}", at.day_of_month(), at.month()),
+        _ if now.add_days(-1).is_ok_and(|y| day(&y) == day(at)) => tr("ontem").into(),
+        _ => day_and_month(at),
     }
+}
+
+/// "25/12", ou "Dec 25" em inglês, onde a ordem dos números muda de país para país.
+pub fn day_and_month(d: &glib::DateTime) -> String {
+    if portuguese() {
+        return format!("{:02}/{:02}", d.day_of_month(), d.month());
+    }
+    let month = tr(MONTHS[d.month() as usize - 1]);
+    format!("{} {}", &month[..3], d.day_of_month())
 }
 
 /// "Sexta, 25 de dezembro", para lugares estreitos.

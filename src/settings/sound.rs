@@ -2,6 +2,7 @@
 
 use super::{App, Card, choice, head, page, row};
 use crate::audio::{Audio, State};
+use crate::i18n::tr;
 use crate::ui::{self, px};
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -111,43 +112,47 @@ impl Page {
     fn show_devices(self: &Rc<Self>, s: &State, values: &[f64]) {
         ui::clear(&self.out);
         ui::clear(&self.mic);
-        self.out.append(&head("Saída"));
+        self.out.append(&head(tr("Saída")));
         let card = Card::new();
         if let Some(now) = s.current() {
             let all: Vec<_> = s.sinks.iter().map(|k| (k.name.clone(), k.label.clone(), k.default)).collect();
-            card.add(&self.device("volume", "Tocar em", &now.label, all, |a, name| a.set_default(name)));
-            card.add(&self.slider(&self.devices, "volume-low", "Volume", values[0], |a, v| a.set_volume(v)));
-            let b = gtk::Button::builder().label("Tocar").css_classes(["pill-button"]).valign(gtk::Align::Center).build();
-            b.update_property(&[gtk::accessible::Property::Label("Tocar um som de teste")]);
+            card.add(&self.device("volume", tr("Tocar em"), &now.label, all, |a, name| a.set_default(name)));
+            card.add(&self.slider(&self.devices, "volume-low", tr("Volume"), values[0], |a, v| a.set_volume(v)));
+            let b = gtk::Button::builder().label(tr("Tocar")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
+            b.update_property(&[gtk::accessible::Property::Label(tr("Tocar um som de teste"))]);
             let me = Rc::downgrade(self);
             b.connect_clicked(move |_| {
                 if let Some(a) = me.upgrade().and_then(|m| m.audio()) {
                     a.test();
                 }
             });
-            card.add(&row(Some("music"), "Testar", "Primeiro o lado esquerdo, depois o direito.", Some(b.upcast_ref())));
+            card.add(&row(Some("music"), tr("Testar"), tr("Primeiro o lado esquerdo, depois o direito."), Some(b.upcast_ref())));
         } else {
-            card.add(&row(Some("volume-mute"), "Nenhuma saída de som encontrada", "", None));
+            card.add(&row(Some("volume-mute"), tr("Nenhuma saída de som encontrada"), "", None));
         }
         self.out.append(&card.0);
 
-        self.mic.append(&head("Microfone"));
+        self.mic.append(&head(tr("Microfone")));
         let card = Card::new();
         if let Some((_, label, _)) = s.sources.iter().find(|k| k.2) {
-            card.add(&self.device("mic", "Usar", label, s.sources.clone(), |a, name| a.set_default_source(name)));
-            card.add(&self.slider(&self.devices, "volume-low", "Volume", if s.mic == Some(true) { 0.0 } else { s.mic_volume }, |a, v| {
-                a.set_mic_volume(v)
-            }));
+            card.add(&self.device("mic", tr("Usar"), label, s.sources.clone(), |a, name| a.set_default_source(name)));
+            card.add(&self.slider(
+                &self.devices,
+                "volume-low",
+                tr("Volume"),
+                if s.mic == Some(true) { 0.0 } else { s.mic_volume },
+                |a, v| a.set_mic_volume(v),
+            ));
             card.add(&self.listen());
         } else {
-            card.add(&row(Some("mic-off"), "Nenhum microfone encontrado", "", None));
+            card.add(&row(Some("mic-off"), tr("Nenhum microfone encontrado"), "", None));
         }
         self.mic.append(&card.0);
     }
 
     fn show_apps(self: &Rc<Self>, s: &State) {
         ui::clear(&self.apps);
-        self.apps.append(&head("Volume por aplicativo"));
+        self.apps.append(&head(tr("Volume por aplicativo")));
         let card = Card::new();
         for p in &s.playing {
             let i = p.index;
@@ -163,7 +168,7 @@ impl Page {
             card.add(&line);
         }
         if s.playing.is_empty() {
-            card.add(&row(Some("app"), "Nenhum aplicativo está tocando agora", "", None));
+            card.add(&row(Some("app"), tr("Nenhum aplicativo está tocando agora"), "", None));
         }
         self.apps.append(&card.0);
     }
@@ -235,13 +240,13 @@ impl Page {
             b.remove(&self.level);
         }
         self.level.set_visible(false);
-        let b = gtk::ToggleButton::builder().label("Testar").css_classes(["pill-button"]).valign(gtk::Align::Center).build();
-        b.update_property(&[gtk::accessible::Property::Label("Testar o microfone")]);
+        let b = gtk::ToggleButton::builder().label(tr("Testar")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
+        b.update_property(&[gtk::accessible::Property::Label(tr("Testar o microfone"))]);
         let me = Rc::downgrade(self);
         b.connect_toggled(move |b| {
             let Some(m) = me.upgrade() else { return };
             let Some(a) = m.audio() else { return };
-            b.set_label(if b.is_active() { "Parar" } else { "Testar" });
+            b.set_label(if b.is_active() { tr("Parar") } else { tr("Testar") });
             m.level.set_visible(b.is_active());
             if !b.is_active() {
                 return a.quiet();
@@ -252,6 +257,6 @@ impl Page {
         let end = gtk::Box::builder().spacing(px(12)).valign(gtk::Align::Center).build();
         end.append(&self.level);
         end.append(&b);
-        row(Some("mic"), "Testar o microfone", "", Some(end.upcast_ref()))
+        row(Some("mic"), tr("Testar o microfone"), "", Some(end.upcast_ref()))
     }
 }

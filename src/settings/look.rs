@@ -3,6 +3,7 @@
 use super::{App, Card, head, page, switch};
 use crate::colors::{ACCENTS, Theme, hex};
 use crate::config;
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::images;
 use crate::ui::px;
@@ -17,10 +18,10 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     let root = page();
     let look = app.config.get().look.clone();
 
-    root.append(&head("Tema"));
+    root.append(&head(tr("Tema")));
     let themes = gtk::Box::builder().spacing(px(14)).homogeneous(true).build();
-    let (light, light_picture) = theme("Claro", "light");
-    let (dark, dark_picture) = theme("Escuro", "dark");
+    let (light, light_picture) = theme(tr("Claro"), "light");
+    let (dark, dark_picture) = theme(tr("Escuro"), "dark");
     dark.set_group(Some(&light));
     themes.append(&light);
     themes.append(&dark);
@@ -30,8 +31,8 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     let a = app.clone();
     let is_black = look.theme != Theme::Dark { black: false };
     black.add(&switch(
-        "Usar fundo preto absoluto onde suportado",
-        "Vale para a Wind. Cada app continua com o tema dele.",
+        tr("Usar fundo preto absoluto onde suportado"),
+        tr("Vale para a Wind. Cada app continua com o tema dele."),
         is_black,
         move |on| a.save("aparencia", "preto_absoluto", if on { "true" } else { "false" }),
     ));
@@ -60,7 +61,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     let mut first: Option<gtk::ToggleButton> = None;
     for c in ACCENTS {
         let dot = gtk::Box::builder().css_classes(["set-dot", c.id]).build();
-        let b = gtk::ToggleButton::builder().child(&dot).css_classes(["set-accent"]).tooltip_text(c.name).build();
+        let b = gtk::ToggleButton::builder().child(&dot).css_classes(["set-accent"]).tooltip_text(tr(c.name)).build();
         b.update_property(&[gtk::accessible::Property::Label(c.name)]);
         match &first {
             Some(f) => b.set_group(Some(f)),
@@ -72,7 +73,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         accents.append(&b);
     }
     let card = Card::new();
-    card.add(&super::row(None, "Cor de destaque", "", Some(accents.upcast_ref())));
+    card.add(&super::row(None, tr("Cor de destaque"), "", Some(accents.upcast_ref())));
     card.0.add_css_class("set-gap");
     root.append(&card.0);
 
@@ -83,21 +84,21 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     fonts.sort_by_key(|f| crate::apps::fold(f));
     fonts.dedup();
     fonts.insert(0, String::new());
-    let shown = |f: &str| if f.is_empty() { format!("{} (da Wind)", config::FONT) } else { f.to_string() };
+    let shown = |f: &str| if f.is_empty() { tf!("{} (da Wind)", config::FONT) } else { f.to_string() };
     let now = Rc::new(std::cell::RefCell::new(look.font.clone()));
     let (list, n) = (fonts.clone(), now.clone());
     let options = move || list.iter().map(|f| (shown(f), *f == *n.borrow())).collect();
     let a = app.clone();
     let card = Card::new();
-    card.add(&super::choice(Some("font"), "Fonte", &shown(&look.font), options, move |i| {
+    card.add(&super::choice(Some("font"), tr("Fonte"), &shown(&look.font), options, move |i| {
         *now.borrow_mut() = fonts[i].clone();
         a.save("aparencia", "fonte", &fonts[i]);
     }));
-    card.add(&super::pick(app, "text", "Tamanho do texto", &config::TEXT, look.text, "aparencia", "texto"));
-    root.append(&head("Texto"));
+    card.add(&super::pick(app, "text", tr("Tamanho do texto"), &config::TEXT, look.text, "aparencia", "texto"));
+    root.append(&head(tr("Texto")));
     root.append(&card.0);
 
-    root.append(&head("Plano de fundo"));
+    root.append(&head(tr("Plano de fundo")));
     let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(12)).column_spacing(px(12)).build();
     root.append(&grid);
     wallpapers(app, &grid, vec![light_picture, dark_picture]);
@@ -201,7 +202,7 @@ fn wallpapers(app: &Rc<App>, grid: &gtk::Grid, previews: Vec<gtk::Picture>) {
 
     let plus = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).valign(gtk::Align::Center).build();
     plus.append(&Icon::new("plus", px(23)));
-    plus.append(&gtk::Label::builder().label("Escolher imagem").ellipsize(gtk::pango::EllipsizeMode::End).build());
+    plus.append(&gtk::Label::builder().label(tr("Escolher imagem")).ellipsize(gtk::pango::EllipsizeMode::End).build());
     let b = gtk::Button::builder().child(&plus).css_classes(["set-plus"]).height_request(px(94)).build();
     let (a, g) = (app.clone(), grid.clone());
     b.connect_clicked(move |_| {
@@ -232,13 +233,13 @@ fn wallpapers(app: &Rc<App>, grid: &gtk::Grid, previews: Vec<gtk::Picture>) {
 
 async fn ask_file(parent: &gtk::ApplicationWindow) -> Option<PathBuf> {
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some("Imagens"));
+    filter.set_name(Some(tr("Imagens")));
     for t in ["image/png", "image/jpeg", "image/tiff"] {
         filter.add_mime_type(t);
     }
     let list = gio::ListStore::new::<gtk::FileFilter>();
     list.append(&filter);
-    let d = gtk::FileDialog::builder().title("Escolher imagem").accept_label("Usar").filters(&list).modal(true).build();
+    let d = gtk::FileDialog::builder().title(tr("Escolher imagem")).accept_label(tr("Usar")).filters(&list).modal(true).build();
     if let Some(p) = glib::user_special_dir(glib::UserDirectory::Pictures) {
         d.set_initial_folder(Some(&gio::File::for_path(p)));
     }

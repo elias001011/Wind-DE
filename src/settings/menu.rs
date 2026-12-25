@@ -2,6 +2,7 @@
 
 use super::{App, Card, choice, head, page, pick, row, switch_with, toggle};
 use crate::config::{self, Opens};
+use crate::i18n::tr;
 use crate::ui::{self, px};
 use crate::weather::{self, Place, Source};
 use gtk::prelude::*;
@@ -13,49 +14,51 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     let root = page();
     let (m, by_category) = (app.config.get().menu.clone(), app.config.get().by_category);
 
-    root.append(&head("O que mostrar"));
+    root.append(&head(tr("O que mostrar")));
     let card = Card::new();
     let two = |names: [&'static str; 2], now: Rc<std::cell::Cell<bool>>| {
         move || names.iter().enumerate().map(|(i, n)| (n.to_string(), now.get() == (i == 1))).collect()
     };
-    let clock = toggle(app, "clock", "Relógio e data", "", m.clock, "menu", "relogio");
+    let clock = toggle(app, "clock", tr("Relógio e data"), "", m.clock, "menu", "relogio");
     clock.set_sensitive(m.side_panel);
 
-    let names = ["Favoritos e lista", "Só a lista"];
+    let names = [tr("Favoritos e lista"), tr("Só a lista")];
     let now = Rc::new(std::cell::Cell::new(!m.side_panel));
     let (a, n, c) = (app.clone(), now.clone(), clock.clone());
-    card.add(&choice(Some("grid"), "Formato", names[now.get() as usize], two(names, now), move |i| {
+    card.add(&choice(Some("grid"), tr("Formato"), names[now.get() as usize], two(names, now), move |i| {
         n.set(i == 1);
         c.set_sensitive(i == 0);
         a.save("menu", "painel_favoritos", if i == 0 { "true" } else { "false" });
     }));
-    let names = ["A a Z", "Categorias"];
+    let names = [tr("A a Z"), tr("Categorias")];
     let now = Rc::new(std::cell::Cell::new(by_category));
     let (a, n) = (app.clone(), now.clone());
-    card.add(&choice(Some("sort"), "Ordem dos aplicativos", names[now.get() as usize], two(names, now), move |i| {
+    card.add(&choice(Some("sort"), tr("Ordem dos aplicativos"), names[now.get() as usize], two(names, now), move |i| {
         n.set(i == 1);
         a.save("menu", "ordem", if i == 1 { "categoria" } else { "alfabetica" });
     }));
     card.add(&clock);
     root.append(&card.0);
 
-    root.append(&head("A pesquisa procura em"));
+    root.append(&head(tr("A pesquisa procura em")));
     let card = Card::new();
-    card.add(&toggle(app, "grid", "Aplicativos", "", m.find_apps, "busca", "aplicativos"));
-    card.add(&toggle(app, "folder", "Arquivos", "", m.find_files, "busca", "arquivos"));
-    card.add(&toggle(app, "globe", "Web", "", m.find_web, "busca", "internet"));
+    card.add(&toggle(app, "grid", tr("Aplicativos"), "", m.find_apps, "busca", "aplicativos"));
+    card.add(&toggle(app, "folder", tr("Arquivos"), "", m.find_files, "busca", "arquivos"));
+    card.add(&toggle(app, "globe", tr("Web"), "", m.find_web, "busca", "internet"));
     root.append(&card.0);
 
-    root.append(&head("O que abre"));
+    root.append(&head(tr("O que abre")));
     let card = Card::new();
-    card.add(&pick(app, "wind", "Botão da Wind", &Opens::ALL, m.button, "menu", "botao"));
-    card.add(&pick(app, "super", "Tecla Super", &Opens::ALL, m.super_key, "menu", "tecla_super"));
+    card.add(&pick(app, "wind", tr("Botão da Wind"), &Opens::ALL, m.button, "menu", "botao"));
+    card.add(&pick(app, "super", tr("Tecla Super"), &Opens::ALL, m.super_key, "menu", "tecla_super"));
     root.append(&card.0);
 
-    root.append(&head("Clima"));
+    root.append(&head(tr("Clima")));
     root.append(&sky(app, m.weather, m.place, m.source));
-    let note =
-        ui::label("Só busca quando você abre o menu, e guarda a resposta por meia hora. A Wind não descobre onde você está.", "set-note");
+    let note = ui::label(
+        tr("Só busca quando você abre o menu, e guarda a resposta por meia hora. A Wind não descobre onde você está."),
+        "set-note",
+    );
     note.set_wrap(true);
     note.set_ellipsize(gtk::pango::EllipsizeMode::None);
     root.append(&note);
@@ -65,24 +68,25 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 /// Chave do clima e a cidade, que a pessoa digita.
 fn sky(app: &Rc<App>, on: bool, place: Option<Place>, source: Source) -> gtk::Box {
     let card = Card::new();
-    let entry = gtk::Entry::builder().placeholder_text("Digite e aperte Enter").css_classes(["set-entry"]).width_request(px(250)).build();
+    let entry =
+        gtk::Entry::builder().placeholder_text(tr("Digite e aperte Enter")).css_classes(["set-entry"]).width_request(px(250)).build();
     entry.set_valign(gtk::Align::Center);
     if let Some(p) = &place {
         entry.set_text(&p.name);
     }
-    entry.update_property(&[gtk::accessible::Property::Label("Cidade")]);
-    let city = row(Some("pin"), "Cidade", "", Some(entry.upcast_ref()));
+    entry.update_property(&[gtk::accessible::Property::Label(tr("Cidade"))]);
+    let city = row(Some("pin"), tr("Cidade"), "", Some(entry.upcast_ref()));
     city.set_visible(on);
     let results = gtk::Box::builder().orientation(gtk::Orientation::Vertical).visible(false).build();
 
     let key = key_row();
     key.set_visible(on && source.needs_key());
     let current = Rc::new(Cell::new(source));
-    let name = Source::ALL.iter().find(|s| s.0 == source).map_or("", |s| s.2);
+    let name = Source::ALL.iter().find(|s| s.0 == source).map_or("", |s| tr(s.2));
     let (a, k, c) = (app.clone(), key.clone(), current.clone());
-    let options = move || Source::ALL.iter().map(|s| (s.2.to_string(), s.0 == c.get())).collect();
+    let options = move || Source::ALL.iter().map(|s| (tr(s.2).to_string(), s.0 == c.get())).collect();
     let c = current.clone();
-    let from = choice(Some("cloud"), "Fonte dos dados", name, options, move |i| {
+    let from = choice(Some("cloud"), tr("Fonte dos dados"), name, options, move |i| {
         c.set(Source::ALL[i].0);
         a.save("clima", "fonte", Source::ALL[i].1);
         k.set_visible(Source::ALL[i].0.needs_key());
@@ -91,7 +95,7 @@ fn sky(app: &Rc<App>, on: bool, place: Option<Place>, source: Source) -> gtk::Bo
 
     let (a, c, e, r) = (app.clone(), city.clone(), entry.clone(), results.clone());
     let (f, k) = (from.clone(), key.clone());
-    card.add(&switch_with(Some("cloud-sun"), "Mostrar ao lado do relógio", "", on, move |on| {
+    card.add(&switch_with(Some("cloud-sun"), tr("Mostrar ao lado do relógio"), "", on, move |on| {
         a.save("clima", "mostrar", if on { "true" } else { "false" });
         c.set_visible(on);
         f.set_visible(on);
@@ -115,17 +119,17 @@ fn sky(app: &Rc<App>, on: bool, place: Option<Place>, source: Source) -> gtk::Bo
         }
         *round.borrow_mut() += 1;
         let (mine, round, a, r, e) = (*round.borrow(), round.clone(), a.clone(), r.clone(), e.clone());
-        say(&r, "Procurando…");
+        say(&r, tr("Procurando…"));
         glib::spawn_future_local(async move {
             // O serviço procura pelo nome da cidade, sem o estado e o país.
             let q = name.split(',').next().unwrap_or(&name).to_string();
-            let found = gio::spawn_blocking(move || weather::find(&q)).await.unwrap_or_else(|_| Err("A busca falhou.".into()));
+            let found = gio::spawn_blocking(move || weather::find(&q)).await.unwrap_or_else(|_| Err(tr("A busca falhou.").into()));
             if *round.borrow() != mine {
                 return;
             }
             match found {
                 Err(e) => say(&r, &e),
-                Ok(all) if all.is_empty() => say(&r, "Nenhuma cidade com esse nome."),
+                Ok(all) if all.is_empty() => say(&r, tr("Nenhuma cidade com esse nome.")),
                 Ok(all) => {
                     ui::clear(&r);
                     r.set_visible(true);
@@ -154,25 +158,25 @@ fn sky(app: &Rc<App>, on: bool, place: Option<Place>, source: Source) -> gtk::Bo
 fn key_row() -> gtk::Box {
     let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
     let entry = gtk::PasswordEntry::builder()
-        .placeholder_text("Cole a chave e aperte Enter")
+        .placeholder_text(tr("Cole a chave e aperte Enter"))
         .css_classes(["set-entry"])
         .width_request(px(250))
         .build();
     entry.set_valign(gtk::Align::Center);
-    entry.update_property(&[gtk::accessible::Property::Label("Chave do OpenWeather")]);
-    let clear = ui::icon_button("trash", px(18), "Apagar a chave guardada", "round");
+    entry.update_property(&[gtk::accessible::Property::Label(tr("Chave do OpenWeather"))]);
+    let clear = ui::icon_button("trash", px(18), tr("Apagar a chave guardada"), "round");
     clear.set_visible(false);
     let end = gtk::Box::builder().spacing(px(6)).build();
     end.append(&entry);
     end.append(&clear);
-    let line = row(Some("lock"), "Chave do OpenWeather", "Fica no chaveiro, com as senhas.", Some(end.upcast_ref()));
+    let line = row(Some("lock"), tr("Chave do OpenWeather"), tr("Fica no chaveiro, com as senhas."), Some(end.upcast_ref()));
     col.append(&line);
 
     let have = {
         let (entry, clear) = (entry.downgrade(), clear.downgrade());
         Rc::new(move |yes: bool| {
             if let (Some(e), Some(c)) = (entry.upgrade(), clear.upgrade()) {
-                e.set_placeholder_text(Some(if yes { "Chave guardada" } else { "Cole a chave e aperte Enter" }));
+                e.set_placeholder_text(Some(if yes { tr("Chave guardada") } else { tr("Cole a chave e aperte Enter") }));
                 c.set_visible(yes);
             }
         })
@@ -193,11 +197,11 @@ fn key_row() -> gtk::Box {
         let (h, l, e) = (h.clone(), l.clone(), e.clone());
         e.set_sensitive(false);
         glib::spawn_future_local(async move {
-            let r = gio::spawn_blocking(move || weather::save_key(&key)).await.unwrap_or_else(|_| Err("Não deu certo.".into()));
+            let r = gio::spawn_blocking(move || weather::save_key(&key)).await.unwrap_or_else(|_| Err(tr("Não deu certo.").into()));
             e.set_sensitive(true);
             match r {
                 Ok(()) => {
-                    super::say(&l, "Guardada. Abra o menu iniciar para ver o tempo.");
+                    super::say(&l, tr("Guardada. Abra o menu iniciar para ver o tempo."));
                     h(true);
                 }
                 Err(why) => super::say(&l, &why),
@@ -207,9 +211,9 @@ fn key_row() -> gtk::Box {
     clear.connect_clicked(move |_| {
         let (h, l) = (have.clone(), line.clone());
         glib::spawn_future_local(async move {
-            match gio::spawn_blocking(weather::remove_key).await.unwrap_or_else(|_| Err("Não deu certo.".into())) {
+            match gio::spawn_blocking(weather::remove_key).await.unwrap_or_else(|_| Err(tr("Não deu certo.").into())) {
                 Ok(()) => {
-                    super::say(&l, "Chave apagada.");
+                    super::say(&l, tr("Chave apagada."));
                     h(false);
                 }
                 Err(why) => super::say(&l, &why),

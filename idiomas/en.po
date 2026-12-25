@@ -1,0 +1,2028 @@
+# Tradução da Wind para o inglês. O texto original é o português que está no código.
+# "{}" é trocado por um valor. Se a ordem mudar na tradução, use {1}, {2}...
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "A conta não pôde ser removida."
+msgstr "The account couldn't be removed."
+
+msgid "Jogos"
+msgstr "Games"
+
+msgid "Programação"
+msgstr "Development"
+
+msgid "Gráficos"
+msgstr "Graphics"
+
+msgid "Áudio e vídeo"
+msgstr "Audio and video"
+
+msgid "Escritório"
+msgstr "Office"
+
+msgid "Educação"
+msgstr "Education"
+
+msgid "Sistema"
+msgstr "System"
+
+msgid "Acessórios"
+msgstr "Accessories"
+
+msgid "Outros"
+msgstr "Other"
+
+msgid "Internet"
+msgstr "Internet"
+
+msgid "Pesquisar"
+msgstr "Search"
+
+msgid "Nenhuma janela aberta aqui"
+msgstr "No open windows here"
+
+msgid "Fechar"
+msgstr "Close"
+
+msgid "Pedido por: {}"
+msgstr "Requested by: {}"
+
+msgid "Usuário: {}"
+msgstr "User: {}"
+
+msgid "Senha"
+msgstr "Password"
+
+msgid "Senha de administrador"
+msgstr "Administrator password"
+
+msgid "Autorizar"
+msgstr "Authorize"
+
+msgid "O Caps Lock está ligado"
+msgstr "Caps Lock is on"
+
+msgid "Senha errada. Tente de novo."
+msgstr "Wrong password. Try again."
+
+msgid "Aplicativo"
+msgstr "App"
+
+msgid "Teste de som"
+msgstr "Sound test"
+
+msgid "Nível do microfone"
+msgstr "Microphone level"
+
+msgid "O código não foi aceito."
+msgstr "The code wasn't accepted."
+
+msgid "O pareamento foi cancelado."
+msgstr "Pairing was canceled."
+
+msgid "O aparelho demorou para responder. Coloque-o no modo de parear e tente de novo."
+msgstr "The device took too long to answer. Put it in pairing mode and try again."
+
+msgid "O aparelho não respondeu. Veja se está ligado e por perto."
+msgstr "The device didn't answer. Check that it's on and nearby."
+
+msgid "Não deu certo: {}"
+msgstr "It didn't work: {}"
+
+msgid "Copiar e colar"
+msgstr "Copy and paste"
+
+msgid "Limpar"
+msgstr "Clear"
+
+msgid "Ligar"
+msgstr "Turn on"
+
+msgid "Nada copiado ainda"
+msgstr "Nothing copied yet"
+
+msgid "O histórico está desligado.\nLigado, ele guarda na memória o que você copiar e esquece tudo ao sair."
+msgstr "History is off.\nWhen it's on, it keeps what you copy in memory and forgets everything when you log out."
+
+msgid "Imagem"
+msgstr "Image"
+
+msgid "Conteúdo de aplicativo"
+msgstr "App content"
+
+msgid "Tirar da lista"
+msgstr "Remove from the list"
+
+msgid "Neutro"
+msgstr "Neutral"
+
+msgid "Vermelho"
+msgstr "Red"
+
+msgid "Laranja"
+msgstr "Orange"
+
+msgid "Amarelo"
+msgstr "Yellow"
+
+msgid "Verde"
+msgstr "Green"
+
+msgid "Turquesa"
+msgstr "Teal"
+
+msgid "Azul"
+msgstr "Blue"
+
+msgid "Roxo"
+msgstr "Purple"
+
+msgid "Rosa"
+msgstr "Pink"
+
+msgid "Médio"
+msgstr "Medium"
+
+msgid "Pequeno"
+msgstr "Small"
+
+msgid "Grande"
+msgstr "Large"
+
+msgid "Menu iniciar"
+msgstr "Start menu"
+
+msgid "Áreas de trabalho"
+msgstr "Workspaces"
+
+msgid "Nada"
+msgstr "Nothing"
+
+msgid "Embaixo"
+msgstr "Bottom"
+
+msgid "Em cima"
+msgstr "Top"
+
+msgid "Esquerda"
+msgstr "Left"
+
+msgid "Direita"
+msgstr "Right"
+
+msgid "Suspender"
+msgstr "Sleep"
+
+msgid "Só apagar a tela"
+msgstr "Only turn off the screen"
+
+msgid "Bloquear"
+msgstr "Lock"
+
+msgid "Não fazer nada"
+msgstr "Do nothing"
+
+msgid "Perguntar"
+msgstr "Ask"
+
+msgid "Desligar"
+msgstr "Shut down"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Maior"
+msgstr "Larger"
+
+msgid "Abrir"
+msgstr "Open"
+
+msgid "Mover para a lixeira"
+msgstr "Move to trash"
+
+msgid "Lixeira"
+msgstr "Trash"
+
+msgid "Cancelar"
+msgstr "Cancel"
+
+msgid "Desligar o computador?"
+msgstr "Shut down the computer?"
+
+msgid "Reiniciar o computador?"
+msgstr "Restart the computer?"
+
+msgid "Reiniciar"
+msgstr "Restart"
+
+msgid "Sair da sessão?"
+msgstr "Log out?"
+
+msgid "Sair"
+msgstr "Log out"
+
+msgid "Salve o que estiver aberto."
+msgstr "Save anything you have open."
+
+msgid "O sistema não aceitou o pedido."
+msgstr "The system didn't accept the request."
+
+msgid "O sistema não aceitou o pedido"
+msgstr "The system didn't accept the request"
+
+msgid "Janela"
+msgstr "Window"
+
+msgid "Nova janela"
+msgstr "New window"
+
+msgid "Tirar da dock"
+msgstr "Unpin from the dock"
+
+msgid "Fixar na dock"
+msgstr "Pin to the dock"
+
+msgid "Fechar todas"
+msgstr "Close all"
+
+msgid "Cartão de memória"
+msgstr "Memory card"
+
+msgid "Pendrive"
+msgstr "USB drive"
+
+msgid "Disco externo"
+msgstr "External drive"
+
+msgid "Ejetar"
+msgstr "Eject"
+
+msgid "Sem aplicativo de arquivos"
+msgstr "No file manager"
+
+msgid "O conteúdo está em {}"
+msgstr "The contents are in {}"
+
+msgid "Não consegui abrir {}"
+msgstr "Couldn't open {}"
+
+msgid "O formato pode não ser reconhecido ou estar com defeito."
+msgstr "The format may be unknown or damaged."
+
+msgid "{} pode ser retirado"
+msgstr "{} can be removed"
+
+msgid "{} ainda está em uso"
+msgstr "{} is still in use"
+
+msgid "Feche os arquivos abertos dele e tente de novo."
+msgstr "Close the files you have open on it and try again."
+
+msgid "Tampa do notebook"
+msgstr "Laptop lid"
+
+msgid "Botão de ligar"
+msgstr "Power button"
+
+msgid "Ligue na tomada agora para não perder nada."
+msgstr "Plug in now so you don't lose anything."
+
+msgid "Ligue na tomada quando puder."
+msgstr "Plug in when you can."
+
+msgid "Bateria em {}%"
+msgstr "Battery at {}%"
+
+msgid "Opções de {}"
+msgstr "{} options"
+
+msgid "Opções de som"
+msgstr "Sound options"
+
+msgid "Voltar"
+msgstr "Back"
+
+msgid "Em uso: feche os arquivos dele"
+msgstr "In use: close its files"
+
+msgid "Ejetar {}"
+msgstr "Eject {}"
+
+msgid "Aplicativos em segundo plano"
+msgstr "Background apps"
+
+msgid "Notificações"
+msgstr "Notifications"
+
+msgid "Notificações novas"
+msgstr "New notifications"
+
+msgid "Notificações: não perturbe"
+msgstr "Notifications: do not disturb"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Brilho"
+msgstr "Brightness"
+
+msgid "Energia"
+msgstr "Power"
+
+msgid "Microfone"
+msgstr "Microphone"
+
+msgid "Capturar"
+msgstr "Capture"
+
+msgid "Modo avião"
+msgstr "Airplane mode"
+
+msgid "Som"
+msgstr "Sound"
+
+msgid "Salva uma imagem da tela inteira"
+msgstr "Saves a picture of the whole screen"
+
+msgid "Carregando, "
+msgstr "Charging, "
+
+msgid "Bateria "
+msgstr "Battery "
+
+msgid "Desligado"
+msgstr "Off"
+
+msgid "Ligado"
+msgstr "On"
+
+msgid "Sem conexão"
+msgstr "Not connected"
+
+msgid "Conectado"
+msgstr "Connected"
+
+msgid "Conectado por cabo: {}"
+msgstr "Wired connection: {}"
+
+msgid "Conectado a {}"
+msgstr "Connected to {}"
+
+msgid "{}: o sistema não aceitou o pedido."
+msgstr "{}: the system didn't accept the request."
+
+msgid "Desliga o Wi-Fi e o Bluetooth"
+msgstr "Turns off Wi-Fi and Bluetooth"
+
+msgid "Saída"
+msgstr "Output"
+
+msgid "Nenhuma saída de som encontrada."
+msgstr "No sound output found."
+
+msgid "Modo atual: {}"
+msgstr "Current mode: {}"
+
+msgid "Para jogos e trabalho pesado"
+msgstr "For games and heavy work"
+
+msgid "Ajusta conforme o uso"
+msgstr "Adjusts to what you're doing"
+
+msgid "Gasta menos, com desempenho menor"
+msgstr "Uses less power, with lower performance"
+
+msgid "Vários conectados"
+msgstr "Several connected"
+
+msgid "Seus aparelhos"
+msgstr "Your devices"
+
+msgid "Conectado, bateria em {}%"
+msgstr "Connected, battery at {}%"
+
+msgid "Desconectando"
+msgstr "Disconnecting"
+
+msgid "Conectando"
+msgstr "Connecting"
+
+msgid "Esquecer aparelho"
+msgstr "Forget device"
+
+msgid "Procurando aparelhos por perto…"
+msgstr "Looking for nearby devices…"
+
+msgid "Por perto"
+msgstr "Nearby"
+
+msgid "O Bluetooth está desligado."
+msgstr "Bluetooth is off."
+
+msgid "Pareando com {}…"
+msgstr "Pairing with {}…"
+
+msgid "O aparelho mostra este mesmo código?"
+msgstr "Does the device show this same code?"
+
+msgid "Digite este código no aparelho e aperte Enter nele."
+msgstr "Type this code on the device and press Enter there."
+
+msgid "Digite o código que aparece no aparelho ou no manual dele."
+msgstr "Type the code shown on the device or in its manual."
+
+msgid "Pareando…"
+msgstr "Pairing…"
+
+msgid "Confirmar"
+msgstr "Confirm"
+
+msgid "Procurando redes…"
+msgstr "Looking for networks…"
+
+msgid "Rede corporativa ou antiga: ainda não aceita aqui"
+msgstr "Corporate or old network: not supported here yet"
+
+msgid "Salva"
+msgstr "Saved"
+
+msgid "Aberta, sem senha"
+msgstr "Open, no password"
+
+msgid "Com senha"
+msgstr "Needs a password"
+
+msgid "Esquecer rede"
+msgstr "Forget network"
+
+msgid "O Wi-Fi está desligado."
+msgstr "Wi-Fi is off."
+
+msgid "Nenhuma rede por perto."
+msgstr "No networks nearby."
+
+msgid "Senha da rede e Enter"
+msgstr "Network password, then Enter"
+
+msgid "A senha tem pelo menos 8 caracteres."
+msgstr "The password has at least 8 characters."
+
+msgid "Desconectando de"
+msgstr "Disconnecting from"
+
+msgid "Conectando a"
+msgstr "Connecting to"
+
+msgid "Capturas de tela"
+msgstr "Screenshots"
+
+msgid "Captura de %Y-%m-%d %H-%M-%S.png"
+msgstr "Screenshot %Y-%m-%d %H-%M-%S.png"
+
+msgid "Captura.png"
+msgstr "Screenshot.png"
+
+msgid "Captura de tela"
+msgstr "Screenshot"
+
+msgid "Salva em Imagens"
+msgstr "Saved in Pictures"
+
+msgid "Não consegui salvar a imagem."
+msgstr "Couldn't save the picture."
+
+msgid "Entrar"
+msgstr "Unlock"
+
+msgid "Digite a senha. Se a conta não tem senha, aperte Enter de novo."
+msgstr "Type the password. If the account has none, press Enter again."
+
+msgid "Conferindo…"
+msgstr "Checking…"
+
+msgid "Não consegui conferir a senha. Tente de novo."
+msgstr "Couldn't check the password. Try again."
+
+msgid "Muitas tentativas. Espere um pouco."
+msgstr "Too many attempts. Wait a moment."
+
+msgid "Senha errada"
+msgstr "Wrong password"
+
+msgid "Nenhum monitor do sistema"
+msgstr "No system monitor"
+
+msgid "Instale um pela loja, como o Recursos, e este atalho abre ele."
+msgstr "Install one from the store, such as Resources, and this shortcut will open it."
+
+msgid "Anterior"
+msgstr "Previous"
+
+msgid "Tocar"
+msgstr "Play"
+
+msgid "Próxima"
+msgstr "Next"
+
+msgid "Pausar"
+msgstr "Pause"
+
+msgid "Favoritos"
+msgstr "Favorites"
+
+msgid "Clique com o botão direito em um aplicativo para trazê-lo para cá."
+msgstr "Right-click an app to bring it here."
+
+msgid "Mudar a ordem"
+msgstr "Change the order"
+
+msgid "Pasta pessoal"
+msgstr "Home folder"
+
+msgid "Na nuvem"
+msgstr "In the cloud"
+
+msgid "Pesquisar “{}” na web"
+msgstr "Search the web for “{}”"
+
+msgid "Tirar dos favoritos"
+msgstr "Remove from favorites"
+
+msgid "Adicionar aos favoritos"
+msgstr "Add to favorites"
+
+msgid "Aplicativos"
+msgstr "Apps"
+
+msgid "Arquivos"
+msgstr "Files"
+
+msgid "Web"
+msgstr "Web"
+
+msgid "Nada encontrado"
+msgstr "Nothing found"
+
+msgid "Categorias"
+msgstr "Categories"
+
+msgid "A a Z"
+msgstr "A to Z"
+
+msgid "A senha salva não serve mais. Esqueça a rede com o botão direito e entre de novo."
+msgstr "The saved password no longer works. Right-click the network to forget it, then connect again."
+
+msgid "A rede não respondeu."
+msgstr "The network didn't answer."
+
+msgid "Não conectou. Confira a senha."
+msgstr "Couldn't connect. Check the password."
+
+msgid "Nenhuma notificação"
+msgstr "No notifications"
+
+msgid "Não perturbe"
+msgstr "Do not disturb"
+
+msgid "Em pé, girado para a esquerda"
+msgstr "Portrait, turned left"
+
+msgid "Em pé, girado para a direita"
+msgstr "Portrait, turned right"
+
+msgid "De cabeça para baixo"
+msgstr "Upside down"
+
+msgid "Pelo menos um monitor precisa ficar ligado."
+msgstr "At least one monitor has to stay on."
+
+msgid "Tela do notebook"
+msgstr "Laptop screen"
+
+msgid "O monitor não aceitou."
+msgstr "The monitor didn't accept it."
+
+msgid "Os monitores estão mudando. Tente de novo."
+msgstr "The monitors are changing. Try again."
+
+msgid "Desempenho"
+msgstr "Performance"
+
+msgid "Equilibrado"
+msgstr "Balanced"
+
+msgid "Economia"
+msgstr "Power saver"
+
+msgid "Este não pode ser desinstalado por aqui."
+msgstr "This one can't be uninstalled from here."
+
+msgid "O sistema está ocupado instalando algo ou precisa de reparo. Tente de novo mais tarde."
+msgstr "The system is busy installing something or needs repair. Try again later."
+
+msgid "A Wind precisa dele para funcionar."
+msgstr "Wind needs it to work."
+
+msgid "O Flatpak não conseguiu desinstalar."
+msgstr "Flatpak couldn't uninstall it."
+
+msgid "O Flatpak não abriu."
+msgstr "Flatpak didn't start."
+
+msgid "Área"
+msgstr "Workspace"
+
+msgid "Versão {}"
+msgstr "Version {}"
+
+msgid "Copiar"
+msgstr "Copy"
+
+msgid "Copia esta lista, para mandar a alguém que esteja ajudando"
+msgstr "Copies this list, to send to someone who's helping you"
+
+msgid "Copiado"
+msgstr "Copied"
+
+msgid "Distribuição"
+msgstr "Distribution"
+
+msgid "Compositor"
+msgstr "Compositor"
+
+msgid "Computador"
+msgstr "Computer"
+
+msgid "Modelo"
+msgstr "Model"
+
+msgid "Processador"
+msgstr "Processor"
+
+msgid "Memória"
+msgstr "Memory"
+
+msgid "Vídeo"
+msgstr "Graphics"
+
+msgid "Enxergar"
+msgstr "Seeing"
+
+msgid "Super com + aproxima, com - afasta e com 0 fecha."
+msgstr "Super with + zooms in, with - zooms out and with 0 closes it."
+
+msgid "Lupa"
+msgstr "Magnifier"
+
+msgid "Instalados"
+msgstr "Installed"
+
+msgid "Padrões"
+msgstr "Defaults"
+
+msgid "Ao iniciar"
+msgstr "Startup"
+
+msgid "Navegador"
+msgstr "Browser"
+
+msgid "Email"
+msgstr "Email"
+
+msgid "Fotos"
+msgstr "Photos"
+
+msgid "Vídeos"
+msgstr "Videos"
+
+msgid "Música"
+msgstr "Music"
+
+msgid "Textos"
+msgstr "Text files"
+
+msgid "Nenhum"
+msgstr "None"
+
+msgid "Nada instalado para: {}."
+msgstr "Nothing installed for: {}."
+
+msgid "Pesquisar aplicativo"
+msgstr "Search apps"
+
+msgid "Nenhum aplicativo com esse nome."
+msgstr "No app with that name."
+
+msgid "Pacote do sistema"
+msgstr "System package"
+
+msgid "Atalho"
+msgstr "Shortcut"
+
+msgid "Desinstalar {}"
+msgstr "Uninstall {}"
+
+msgid "A conta falhou."
+msgstr "Couldn't add it up."
+
+msgid "Desinstalar {}?"
+msgstr "Uninstall {}?"
+
+msgid "Suas preferências nele ficam guardadas."
+msgstr "Your settings in it are kept."
+
+msgid "Libera {}. Suas preferências nele ficam guardadas."
+msgstr "Frees {}. Your settings in it are kept."
+
+msgid "Junto com ele saem:"
+msgstr "These go with it:"
+
+msgid "Desinstalar"
+msgstr "Uninstall"
+
+msgid "Desinstalando {}…"
+msgstr "Uninstalling {}…"
+
+msgid "{} foi desinstalado."
+msgstr "{} was uninstalled."
+
+msgid "Estilo"
+msgstr "Style"
+
+msgid "Flutuante"
+msgstr "Floating"
+
+msgid "Largura toda"
+msgstr "Full width"
+
+msgid "Tamanho e lugar"
+msgstr "Size and place"
+
+msgid "Posição"
+msgstr "Position"
+
+msgid "Tamanho"
+msgstr "Size"
+
+msgid "Transparência"
+msgstr "Transparency"
+
+msgid "Comportamento"
+msgstr "Behavior"
+
+msgid "Ocultar sozinha"
+msgstr "Hide automatically"
+
+msgid "Aparece ao encostar o mouse na borda da tela."
+msgstr "Shows up when the mouse touches the screen edge."
+
+msgid "Mostrar o botão da Wind"
+msgstr "Show the Wind button"
+
+msgid "Modo de desempenho"
+msgstr "Performance mode"
+
+msgid "Na bateria"
+msgstr "On battery"
+
+msgid "Na tomada"
+msgstr "Plugged in"
+
+msgid "Apagar a tela"
+msgstr "Turn off the screen"
+
+msgid "Depois de"
+msgstr "After"
+
+msgid "Ao fechar a tampa"
+msgstr "When the lid closes"
+
+msgid "Ao apertar"
+msgstr "When pressed"
+
+msgid "Nunca"
+msgstr "Never"
+
+msgid "O máximo do computador. Esquenta e gasta mais."
+msgstr "Everything the computer can do. Runs hotter and uses more power."
+
+msgid "Gasta menos, com desempenho menor."
+msgstr "Uses less power, with lower performance."
+
+msgid "Bom para o dia a dia. Em jogos, use o Desempenho."
+msgstr "Good for everyday use. For games, use Performance."
+
+msgid "Português (Brasil, ABNT2)"
+msgstr "Portuguese (Brazil, ABNT2)"
+
+msgid "Português (Brasil, sem teclas mortas)"
+msgstr "Portuguese (Brazil, no dead keys)"
+
+msgid "Português (Brasil, ThinkPad)"
+msgstr "Portuguese (Brazil, ThinkPad)"
+
+msgid "Português (Portugal)"
+msgstr "Portuguese (Portugal)"
+
+msgid "Inglês (EUA)"
+msgstr "English (US)"
+
+msgid "Inglês (EUA, internacional)"
+msgstr "English (US, international)"
+
+msgid "Inglês (EUA, internacional com AltGr)"
+msgstr "English (US, international with AltGr)"
+
+msgid "Inglês (Dvorak)"
+msgstr "English (Dvorak)"
+
+msgid "Inglês (Colemak)"
+msgstr "English (Colemak)"
+
+msgid "Inglês (Reino Unido)"
+msgstr "English (UK)"
+
+msgid "Espanhol (América Latina)"
+msgstr "Spanish (Latin America)"
+
+msgid "Espanhol (Espanha)"
+msgstr "Spanish (Spain)"
+
+msgid "Francês"
+msgstr "French"
+
+msgid "Alemão"
+msgstr "German"
+
+msgid "Super"
+msgstr "Super"
+
+msgid "Super + 1 a 9"
+msgstr "Super + 1 to 9"
+
+msgid "Aplicativo daquele lugar da dock"
+msgstr "The app in that place of the dock"
+
+msgid "Dock pelo teclado"
+msgstr "Dock from the keyboard"
+
+msgid "Ilha e bandeja pelo teclado"
+msgstr "Island and tray from the keyboard"
+
+msgid "Painel do sistema"
+msgstr "System panel"
+
+msgid "Configurações"
+msgstr "Settings"
+
+msgid "Bloquear a tela"
+msgstr "Lock the screen"
+
+msgid "Trocar de janela"
+msgstr "Switch windows"
+
+msgid "Super + setas"
+msgstr "Super + arrows"
+
+msgid "Encaixar, maximizar e restaurar"
+msgstr "Snap, maximize and restore"
+
+msgid "Ctrl + Super + setas"
+msgstr "Ctrl + Super + arrows"
+
+msgid "Trocar de área"
+msgstr "Switch workspaces"
+
+msgid "Super + Shift + setas"
+msgstr "Super + Shift + arrows"
+
+msgid "Levar a janela para outra área"
+msgstr "Take the window to another workspace"
+
+msgid "Mostrar a área de trabalho"
+msgstr "Show the desktop"
+
+msgid "Histórico do copiar e colar"
+msgstr "Copy and paste history"
+
+msgid "Tela cheia"
+msgstr "Full screen"
+
+msgid "Super + Q ou Alt + F4"
+msgstr "Super + Q or Alt + F4"
+
+msgid "Fechar a janela"
+msgstr "Close the window"
+
+msgid "Capturar a tela"
+msgstr "Capture the screen"
+
+msgid "Capturar uma área"
+msgstr "Capture an area"
+
+msgid "Tecla de menu"
+msgstr "Menu key"
+
+msgid "Opções do item em foco"
+msgstr "Options for the focused item"
+
+msgid "Tab e setas"
+msgstr "Tab and arrows"
+
+msgid "Andar pelos itens"
+msgstr "Move between items"
+
+msgid "Fechar ou voltar"
+msgstr "Close or go back"
+
+msgid "Monitor do sistema"
+msgstr "System monitor"
+
+msgid "Teclado"
+msgstr "Keyboard"
+
+msgid "O do sistema: {}"
+msgstr "The system's: {}"
+
+msgid "O do sistema"
+msgstr "The system's"
+
+msgid "Tipo de teclado"
+msgstr "Keyboard layout"
+
+msgid "Mouse"
+msgstr "Mouse"
+
+msgid "Velocidade do ponteiro"
+msgstr "Pointer speed"
+
+msgid "Aceleração"
+msgstr "Acceleration"
+
+msgid "Desligue para jogos de mira."
+msgstr "Turn it off for aiming games."
+
+msgid "Rolagem natural"
+msgstr "Natural scrolling"
+
+msgid "A página segue o movimento da mão."
+msgstr "The page follows your hand."
+
+msgid "Canhoto"
+msgstr "Left-handed"
+
+msgid "Troca o botão esquerdo pelo direito."
+msgstr "Swaps the left and right buttons."
+
+msgid "Touchpad"
+msgstr "Touchpad"
+
+msgid "Tocar para clicar"
+msgstr "Tap to click"
+
+msgid "A página segue o movimento dos dedos."
+msgstr "The page follows your fingers."
+
+msgid "Super + V mostra o que você copiou. Fica só na memória, e senhas não entram."
+msgstr "Super + V shows what you copied. It stays in memory only, and passwords are left out."
+
+msgid "Guardar o histórico"
+msgstr "Keep the history"
+
+msgid "Atalhos"
+msgstr "Shortcuts"
+
+msgid "Tema"
+msgstr "Theme"
+
+msgid "Claro"
+msgstr "Light"
+
+msgid "Escuro"
+msgstr "Dark"
+
+msgid "Usar fundo preto absoluto onde suportado"
+msgstr "Use pure black where supported"
+
+msgid "Vale para a Wind. Cada app continua com o tema dele."
+msgstr "Applies to Wind. Each app keeps its own theme."
+
+msgid "Cor de destaque"
+msgstr "Accent color"
+
+msgid "{} (da Wind)"
+msgstr "{} (Wind's own)"
+
+msgid "Fonte"
+msgstr "Font"
+
+msgid "Tamanho do texto"
+msgstr "Text size"
+
+msgid "Texto"
+msgstr "Text"
+
+msgid "Plano de fundo"
+msgstr "Background"
+
+msgid "Escolher imagem"
+msgstr "Choose a picture"
+
+msgid "Imagens"
+msgstr "Pictures"
+
+msgid "Usar"
+msgstr "Use"
+
+msgid "O que mostrar"
+msgstr "What to show"
+
+msgid "Relógio e data"
+msgstr "Clock and date"
+
+msgid "Favoritos e lista"
+msgstr "Favorites and list"
+
+msgid "Só a lista"
+msgstr "Only the list"
+
+msgid "Formato"
+msgstr "Layout"
+
+msgid "Ordem dos aplicativos"
+msgstr "App order"
+
+msgid "A pesquisa procura em"
+msgstr "Search looks in"
+
+msgid "O que abre"
+msgstr "What opens"
+
+msgid "Botão da Wind"
+msgstr "Wind button"
+
+msgid "Tecla Super"
+msgstr "Super key"
+
+msgid "Clima"
+msgstr "Weather"
+
+msgid "Só busca quando você abre o menu, e guarda a resposta por meia hora. A Wind não descobre onde você está."
+msgstr "Only checks when you open the menu, and keeps the answer for half an hour. Wind doesn't find out where you are."
+
+msgid "Digite e aperte Enter"
+msgstr "Type and press Enter"
+
+msgid "Cidade"
+msgstr "City"
+
+msgid "Fonte dos dados"
+msgstr "Data source"
+
+msgid "Mostrar ao lado do relógio"
+msgstr "Show next to the clock"
+
+msgid "Procurando…"
+msgstr "Searching…"
+
+msgid "A busca falhou."
+msgstr "The search failed."
+
+msgid "Nenhuma cidade com esse nome."
+msgstr "No city with that name."
+
+msgid "Cole a chave e aperte Enter"
+msgstr "Paste the key and press Enter"
+
+msgid "Chave do OpenWeather"
+msgstr "OpenWeather key"
+
+msgid "Apagar a chave guardada"
+msgstr "Delete the saved key"
+
+msgid "Fica no chaveiro, com as senhas."
+msgstr "Kept in the keyring, with your passwords."
+
+msgid "Chave guardada"
+msgstr "Key saved"
+
+msgid "Não deu certo."
+msgstr "It didn't work."
+
+msgid "Guardada. Abra o menu iniciar para ver o tempo."
+msgstr "Saved. Open the start menu to see the weather."
+
+msgid "Chave apagada."
+msgstr "Key deleted."
+
+msgid "Aparência"
+msgstr "Appearance"
+
+msgid "Dock"
+msgstr "Dock"
+
+msgid "Janelas e áreas"
+msgstr "Windows"
+
+msgid "Tela"
+msgstr "Display"
+
+msgid "Teclado e mouse"
+msgstr "Keyboard & mouse"
+
+msgid "Acessibilidade"
+msgstr "Accessibility"
+
+msgid "Contas"
+msgstr "Accounts"
+
+msgid "Armazenamento"
+msgstr "Storage"
+
+msgid "Restauração"
+msgstr "Restore"
+
+msgid "Atualizações"
+msgstr "Updates"
+
+msgid "Sobre"
+msgstr "About"
+
+msgid "Minimizar"
+msgstr "Minimize"
+
+msgid "Maximizar"
+msgstr "Maximize"
+
+msgid "Baixando o que falta. A senha é pedida uma vez."
+msgstr "Downloading what's missing. You're asked for the password once."
+
+msgid "Adicionar"
+msgstr "Add"
+
+msgid "Nextcloud, Google, Microsoft e outras."
+msgstr "Nextcloud, Google, Microsoft and others."
+
+msgid "Conta na internet"
+msgstr "Online account"
+
+msgid "Os arquivos do Nextcloud aparecem no aplicativo de arquivos e só baixam quando você abre. O Google Drive ainda não funciona por aqui."
+msgstr "Nextcloud files show up in the file manager and only download when you open them. Google Drive doesn't work here yet."
+
+msgid "Suas contas"
+msgstr "Your accounts"
+
+msgid "Pesquisa"
+msgstr "Search"
+
+msgid "O menu iniciar pergunta ao seu servidor enquanto você digita."
+msgstr "The start menu asks your server as you type."
+
+msgid "Procurar no Nextcloud"
+msgstr "Search Nextcloud"
+
+msgid "Remover a conta {}"
+msgstr "Remove the account {}"
+
+msgid "{}: entre de novo pelo botão Adicionar"
+msgstr "{}: sign in again with the Add button"
+
+msgid "{}. Os arquivos continuam no servidor."
+msgstr "{}. The files stay on the server."
+
+msgid "Remover a conta do {}?"
+msgstr "Remove the {} account?"
+
+msgid "Remover"
+msgstr "Remove"
+
+msgid "Se uma atualização quebrar algo, você volta ao que era."
+msgstr "If an update breaks something, you can go back."
+
+msgid "Criar um ponto antes de atualizar"
+msgstr "Create a restore point before updating"
+
+msgid "Baixando o Timeshift. A senha é pedida uma vez."
+msgstr "Downloading Timeshift. You're asked for the password once."
+
+msgid "Ligando."
+msgstr "Turning on."
+
+msgid "Desligando."
+msgstr "Turning off."
+
+msgid "Criar"
+msgstr "Create"
+
+msgid "Criar um ponto agora"
+msgstr "Create a restore point now"
+
+msgid "Pode levar alguns minutos na primeira vez."
+msgstr "The first time can take a few minutes."
+
+msgid "Criando. Você pode continuar usando o computador."
+msgstr "Creating. You can keep using the computer."
+
+msgid "Guarda o sistema e os programas, não os seus arquivos. Fica no mesmo disco, então não substitui um backup."
+msgstr "Keeps the system and the programs, not your files. It stays on the same disk, so it doesn't replace a backup."
+
+msgid "Pontos guardados"
+msgstr "Saved restore points"
+
+msgid "Nenhum ainda."
+msgstr "None yet."
+
+msgid "Restaurar"
+msgstr "Restore"
+
+msgid "Apagar o ponto de {}"
+msgstr "Delete the restore point from {}"
+
+msgid "Apagar este ponto?"
+msgstr "Delete this restore point?"
+
+msgid "{}. Depois disso não dá para voltar a ele."
+msgstr "{}. After this you can't go back to it."
+
+msgid "Apagar"
+msgstr "Delete"
+
+msgid "Apagando…"
+msgstr "Deleting…"
+
+msgid "Restaurar abre o Timeshift, onde você escolhe o ponto e confirma. O computador reinicia no fim."
+msgstr "Restore opens Timeshift, where you choose the point and confirm. The computer restarts at the end."
+
+msgid "Nada mudou."
+msgstr "Nothing changed."
+
+msgid "falha ao ler os monitores"
+msgstr "couldn't read the monitors"
+
+msgid "este compositor não deixa mudar os monitores"
+msgstr "this compositor doesn't let the monitors be changed"
+
+msgid "Monitores"
+msgstr "Monitors"
+
+msgid "Não consegui ler os monitores: {}"
+msgstr "Couldn't read the monitors: {}"
+
+msgid "Luz noturna"
+msgstr "Night light"
+
+msgid "Dock e ilha neste monitor"
+msgstr "Dock and island on this monitor"
+
+msgid "Usar este monitor"
+msgstr "Use this monitor"
+
+msgid "{}º da esquerda para a direita"
+msgstr "Number {} from left to right"
+
+msgid "Lugar na mesa"
+msgstr "Place on the desk"
+
+msgid "Só um modo"
+msgstr "Only one mode"
+
+msgid "Resolução"
+msgstr "Resolution"
+
+msgid "Taxa de atualização"
+msgstr "Refresh rate"
+
+msgid "Tamanho de tudo"
+msgstr "Size of everything"
+
+msgid "Rotação"
+msgstr "Rotation"
+
+msgid "Começa às"
+msgstr "Starts at"
+
+msgid "Termina às"
+msgstr "Ends at"
+
+msgid "Cor"
+msgstr "Color"
+
+msgid "Deixa a tela mais quente à noite."
+msgstr "Makes the screen warmer at night."
+
+msgid "Volta como estava em {} {}."
+msgstr "Goes back to how it was in {} {}."
+
+msgid "Manter a tela assim?"
+msgstr "Keep the screen like this?"
+
+msgid "Manter"
+msgstr "Keep"
+
+msgid "Automática"
+msgstr "Automatic"
+
+msgid "Tocar em"
+msgstr "Play on"
+
+msgid "Tocar um som de teste"
+msgstr "Play a test sound"
+
+msgid "Testar"
+msgstr "Test"
+
+msgid "Primeiro o lado esquerdo, depois o direito."
+msgstr "First the left side, then the right."
+
+msgid "Nenhuma saída de som encontrada"
+msgstr "No sound output found"
+
+msgid "Nenhum microfone encontrado"
+msgstr "No microphone found"
+
+msgid "Volume por aplicativo"
+msgstr "Volume per app"
+
+msgid "Nenhum aplicativo está tocando agora"
+msgstr "No app is playing now"
+
+msgid "Testar o microfone"
+msgstr "Test the microphone"
+
+msgid "Parar"
+msgstr "Stop"
+
+msgid "Nada abre junto com a sessão."
+msgstr "Nothing opens with the session."
+
+msgid "Seus aplicativos"
+msgstr "Your apps"
+
+msgid "Eles mesmos pediram para abrir, ou você os colocou aqui."
+msgstr "They asked to open, or you put them here."
+
+msgid "Do sistema"
+msgstr "From the system"
+
+msgid "Vieram com algum pacote. A Wind não precisa deles."
+msgstr "They came with some package. Wind doesn't need them."
+
+msgid "{} livres de {}"
+msgstr "{} free of {}"
+
+msgid "O que ocupa"
+msgstr "What takes up space"
+
+msgid "Somando…"
+msgstr "Adding up…"
+
+msgid "Pacotes do sistema e Flatpak"
+msgstr "System packages and Flatpak"
+
+msgid "Steam e a pasta Games"
+msgstr "Steam and the Games folder"
+
+msgid "Seus arquivos"
+msgstr "Your files"
+
+msgid "O que está à vista na pasta pessoal"
+msgstr "What you can see in your home folder"
+
+msgid "Dados de aplicativos"
+msgstr "App data"
+
+msgid "Pastas ocultas: preferências, contas e temporários"
+msgstr "Hidden folders: settings, accounts and temporary files"
+
+msgid "Nada para limpar agora."
+msgstr "Nothing to clean up now."
+
+msgid "Esvaziar a lixeira?"
+msgstr "Empty the trash?"
+
+msgid "Isto apaga de vez e não dá para desfazer."
+msgstr "This deletes for good and can't be undone."
+
+msgid "Pacotes já instalados"
+msgstr "Packages already installed"
+
+msgid "arquivo guardado"
+msgstr "saved file"
+
+msgid "arquivos guardados"
+msgstr "saved files"
+
+msgid "Apagar os pacotes guardados?"
+msgstr "Delete the saved packages?"
+
+msgid "Os programas continuam instalados. O sistema baixa de novo se precisar."
+msgstr "The programs stay installed. The system downloads the packages again if it needs them."
+
+msgid "Pacotes sem uso"
+msgstr "Unused packages"
+
+msgid "pacote que nada mais usa"
+msgstr "package nothing else uses"
+
+msgid "pacotes que nada mais usa"
+msgstr "packages nothing else uses"
+
+msgid "Remover os pacotes sem uso?"
+msgstr "Remove the unused packages?"
+
+msgid "Vieram junto com programas que já saíram ou mudaram."
+msgstr "They came with programs that are gone or have changed."
+
+msgid "Peças do Flatpak sem uso"
+msgstr "Unused Flatpak parts"
+
+msgid "peça que nenhum aplicativo usa"
+msgstr "part no app uses"
+
+msgid "peças que nenhum aplicativo usa"
+msgstr "parts no app uses"
+
+msgid "Remover as peças sem uso?"
+msgstr "Remove the unused parts?"
+
+msgid "Nenhum aplicativo instalado depende delas."
+msgstr "No installed app depends on them."
+
+msgid "Limpar: {}"
+msgstr "Clean up: {}"
+
+msgid "Abrir a lixeira"
+msgstr "Open the trash"
+
+msgid "Limpando…"
+msgstr "Cleaning up…"
+
+msgid "Verificar"
+msgstr "Check"
+
+msgid "Atualizar tudo"
+msgstr "Update everything"
+
+msgid "Verificação"
+msgstr "Checking"
+
+msgid "Procurar atualizações sozinho"
+msgstr "Check for updates automatically"
+
+msgid "Uma vez por dia, só avisa. Desligado, a Wind só procura quando você tocar em Verificar."
+msgstr "Once a day, and it only tells you. When off, Wind only checks when you press Check."
+
+msgid "Ainda não verificado"
+msgstr "Not checked yet"
+
+msgid "Verifique de novo"
+msgstr "Check again"
+
+msgid "Tudo em dia"
+msgstr "Everything is up to date"
+
+msgid "1 atualização"
+msgstr "1 update"
+
+msgid "{} atualizações"
+msgstr "{} updates"
+
+msgid "Verificado {}."
+msgstr "Checked {}."
+
+msgid "Toque em Verificar para procurar."
+msgstr "Press Check to look for updates."
+
+msgid "Algo foi instalado depois da última verificação."
+msgstr "Something was installed after the last check."
+
+msgid "Toque para ver"
+msgstr "Press to see"
+
+msgid "1 pacote espera"
+msgstr "1 package is waiting"
+
+msgid "{} pacotes esperam"
+msgstr "{} packages are waiting"
+
+msgid "{}: para atualizar, o sistema teria que remover outros. A Wind não faz isso sozinha."
+msgstr "{}: to update, the system would have to remove others. Wind doesn't do that on its own."
+
+msgid "Isso pode levar um minuto."
+msgstr "This can take a minute."
+
+msgid "Não consegui verificar"
+msgstr "Couldn't check"
+
+msgid "Não consegui começar: {}"
+msgstr "Couldn't start: {}"
+
+msgid "Atualizando"
+msgstr "Updating"
+
+msgid "Começando"
+msgstr "Starting"
+
+msgid "A atualização parou no meio. Tente de novo."
+msgstr "The update stopped halfway. Try again."
+
+msgid "Reinicie para usar o kernel novo."
+msgstr "Restart to use the new kernel."
+
+msgid "Organizar"
+msgstr "Arrange"
+
+msgid "Encaixar ao arrastar para o canto"
+msgstr "Snap when dragged to the edge"
+
+msgid "Maximizar ao arrastar para cima"
+msgstr "Maximize when dragged to the top"
+
+msgid "Espaço entre janelas"
+msgstr "Space between windows"
+
+msgid "Quantidade"
+msgstr "How many"
+
+msgid "Super + Tab mostra todas. Ctrl + Super + setas troca de área."
+msgstr "Super + Tab shows them all. Ctrl + Super + arrows switches."
+
+msgid "Usar áreas de trabalho"
+msgstr "Use workspaces"
+
+msgid "Área de trabalho"
+msgstr "Desktop"
+
+msgid "Tamanho dos ícones"
+msgstr "Icon size"
+
+msgid "Arquivos da pasta Área de Trabalho e a lixeira."
+msgstr "Files in the Desktop folder and the trash."
+
+msgid "Mostrar ícones"
+msgstr "Show icons"
+
+msgid "1 item da lixeira não pôde ser apagado."
+msgstr "1 item in the trash couldn't be deleted."
+
+msgid "{} itens da lixeira não puderam ser apagados."
+msgstr "{} items in the trash couldn't be deleted."
+
+msgid "O Flatpak não conseguiu limpar."
+msgstr "Flatpak couldn't clean up."
+
+msgid "Falta o programa pkexec para pedir a senha."
+msgstr "The pkexec program, which asks for the password, is missing."
+
+msgid "A senha de administrador não foi confirmada."
+msgstr "The administrator password wasn't confirmed."
+
+msgid "O pedido falhou."
+msgstr "The request failed."
+
+msgid "Outro programa está instalando pacotes. Tente de novo quando ele terminar."
+msgstr "Another program is installing packages. Try again when it's done."
+
+msgid "Não consegui baixar. Confira a internet."
+msgstr "Couldn't download. Check the internet connection."
+
+msgid "Não deu certo: {}."
+msgstr "It didn't work: {}."
+
+msgid "Não consegui preparar o apt: {}"
+msgstr "Couldn't prepare apt: {}"
+
+msgid "O apt não abriu."
+msgstr "apt didn't start."
+
+msgid "Não consegui falar com os servidores. Confira a internet."
+msgstr "Couldn't reach the servers. Check the internet connection."
+
+msgid "Uma das fontes do apt falhou."
+msgstr "One of the apt sources failed."
+
+msgid "Sem resposta de {}."
+msgstr "No answer from {}."
+
+msgid "O apt encontrou um problema: {}"
+msgstr "apt ran into a problem: {}"
+
+msgid "sem detalhes"
+msgstr "no details"
+
+msgid "Novo, {}"
+msgstr "New, {}"
+
+msgid "{}, correção"
+msgstr "{}, fix"
+
+msgid "Kernel do Linux"
+msgstr "Linux kernel"
+
+msgid "Mesa (placa de vídeo)"
+msgstr "Mesa (graphics)"
+
+msgid ", pede para reiniciar"
+msgstr ", needs a restart"
+
+msgid "O Flatpak não conseguiu falar com o servidor."
+msgstr "Flatpak couldn't reach the server."
+
+msgid "Esperando a senha de administrador"
+msgstr "Waiting for the administrator password"
+
+msgid "Nada foi instalado."
+msgstr "Nothing was installed."
+
+msgid "Atualizando os Flatpaks"
+msgstr "Updating the Flatpaks"
+
+msgid "O Flatpak não conseguiu atualizar tudo."
+msgstr "Flatpak couldn't update everything."
+
+msgid "Pronto"
+msgstr "Done"
+
+msgid "Nem tudo foi instalado. Veja em Configurações."
+msgstr "Not everything was installed. See Settings."
+
+msgid "Reinicie quando puder para usar o kernel novo."
+msgstr "Restart when you can to use the new kernel."
+
+msgid "Tudo em dia."
+msgstr "Everything is up to date."
+
+msgid "Atualizações instaladas"
+msgstr "Updates installed"
+
+msgid "Não consegui criar o ponto de restauração, então não atualizei nada. Veja a página Restauração."
+msgstr "Couldn't create the restore point, so nothing was updated. See the Restore page."
+
+msgid "O apt parou: {}."
+msgstr "apt stopped: {}."
+
+msgid "Criando um ponto de restauração"
+msgstr "Creating a restore point"
+
+msgid "Esperando outro programa terminar de instalar"
+msgstr "Waiting for another program to finish installing"
+
+msgid "Instalando {}"
+msgstr "Installing {}"
+
+msgid "Baixando"
+msgstr "Downloading"
+
+msgid "Conferindo as versões"
+msgstr "Checking the versions"
+
+msgid "Clique para ver."
+msgstr "Click to see."
+
+msgid "{} para baixar. Clique para ver."
+msgstr "{} to download. Click to see."
+
+msgid "Open-Meteo, sem chave"
+msgstr "Open-Meteo, no key"
+
+msgid "OpenWeather grátis"
+msgstr "OpenWeather free"
+
+msgid "Dados de Open-Meteo.com"
+msgstr "Weather data by Open-Meteo.com"
+
+msgid "Céu limpo"
+msgstr "Clear sky"
+
+msgid "Poucas nuvens"
+msgstr "Few clouds"
+
+msgid "Nublado"
+msgstr "Cloudy"
+
+msgid "Neblina"
+msgstr "Fog"
+
+msgid "Garoa"
+msgstr "Drizzle"
+
+msgid "Chuva"
+msgstr "Rain"
+
+msgid "Neve"
+msgstr "Snow"
+
+msgid "Trovoada"
+msgstr "Thunderstorm"
+
+msgid "Sem descrição"
+msgstr "No description"
+
+msgid "A chuva para em uns {} minutos"
+msgstr "The rain stops in about {} minutes"
+
+msgid "Chove durante a próxima hora"
+msgstr "Rain for the next hour"
+
+msgid "Chove em 1 minuto"
+msgstr "Rain in 1 minute"
+
+msgid "Chove em uns {} minutos"
+msgstr "Rain in about {} minutes"
+
+msgid "Sem resposta do serviço de clima."
+msgstr "No answer from the weather service."
+
+msgid "Falta o programa curl."
+msgstr "The curl program is missing."
+
+msgid "O serviço de clima respondeu algo estranho."
+msgstr "The weather service gave a strange answer."
+
+msgid "Sua conta chegou ao limite de pedidos. Tento de novo em uma hora."
+msgstr "Your account reached its request limit. I'll try again in an hour."
+
+msgid "Falta a chave do OpenWeather. Ela vai em Configurações, Menu iniciar."
+msgstr "The OpenWeather key is missing. It goes in Settings, Start menu."
+
+msgid "O chaveiro está trancado, e a chave do clima está nele."
+msgstr "The keyring is locked, and the weather key is in it."
+
+msgid "O chaveiro não respondeu, e a chave do clima está nele."
+msgstr "The keyring didn't answer, and the weather key is in it."
+
+msgid "Esta chave não tem acesso à One Call. Assine a One Call no site deles ou escolha OpenWeather grátis."
+msgstr "This key has no access to One Call. Subscribe to One Call on their site or choose OpenWeather free."
+
+msgid "O OpenWeather recusou a chave. Uma chave nova pode levar até duas horas para funcionar."
+msgstr "OpenWeather refused the key. A new key can take up to two hours to work."
+
+msgid "Alerta do tempo"
+msgstr "Weather alert"
+
+msgid "Não parece uma chave do OpenWeather."
+msgstr "That doesn't look like an OpenWeather key."
+
+msgid "Chave do OpenWeather (clima da Wind)"
+msgstr "OpenWeather key (Wind weather)"
+
+msgid "Não há chaveiro nesta sessão, e a chave não foi guardada. Instale o gnome-keyring e entre de novo."
+msgstr "There's no keyring in this session, and the key wasn't saved. Install gnome-keyring and log in again."
+
+msgid "O chaveiro continuou trancado, e a chave não foi guardada."
+msgstr "The keyring stayed locked, and the key wasn't saved."
+
+msgid "O chaveiro não aceitou a chave, e ela não foi guardada."
+msgstr "The keyring didn't accept the key, and it wasn't saved."
+
+msgid "O chaveiro não respondeu."
+msgstr "The keyring didn't answer."
+
+msgid "Segunda"
+msgstr "Monday"
+
+msgid "Terça"
+msgstr "Tuesday"
+
+msgid "Quarta"
+msgstr "Wednesday"
+
+msgid "Quinta"
+msgstr "Thursday"
+
+msgid "Sexta"
+msgstr "Friday"
+
+msgid "Sábado"
+msgstr "Saturday"
+
+msgid "Domingo"
+msgstr "Sunday"
+
+msgid "Buscando…"
+msgstr "Loading…"
+
+msgid "Ver o motivo"
+msgstr "See why"
+
+msgid "Visto {}"
+msgstr "Seen {}"
+
+msgid "Sensação {}"
+msgstr "Feels like {}"
+
+msgid "Alerta do tempo. {}"
+msgstr "Weather alert. {}"
+
+msgid "{}. Ver detalhes"
+msgstr "{}. See details"
+
+msgid "Configurar"
+msgstr "Set up"
+
+msgid "Chuva hoje"
+msgstr "Rain today"
+
+msgid "Umidade"
+msgstr "Humidity"
+
+msgid "Vento"
+msgstr "Wind"
+
+msgid "Próximas horas"
+msgstr "Next hours"
+
+msgid "Chance de chuva e vento em km/h"
+msgstr "Chance of rain and wind in km/h"
+
+msgid "Próximos dias"
+msgstr "Next days"
+
+msgid "Hoje"
+msgstr "Today"
+
+msgid "Buscando a previsão…"
+msgstr "Loading the forecast…"
+
+msgid "Alerta: {}"
+msgstr "Alert: {}"
+
+msgid "1 janela"
+msgstr "1 window"
+
+msgid "{} janelas"
+msgstr "{} windows"
+
+msgid "{} a {}"
+msgstr "{} to {}"
+
+msgid "De {} até {}."
+msgstr "From {} to {}."
+
+msgid "hoje"
+msgstr "today"
+
+msgid "ontem"
+msgstr "yesterday"
+
+msgid "agora"
+msgstr "now"
+
+msgid "em {}"
+msgstr "on {}"
+
+msgid "{} às {}"
+msgstr "{} at {}"
+
+msgid "1 minuto"
+msgstr "1 minute"
+
+msgid "1 hora"
+msgstr "1 hour"
+
+msgid "{} horas"
+msgstr "{} hours"
+
+msgid "{} minutos"
+msgstr "{} minutes"
+
+msgid "segundo"
+msgstr "second"
+
+msgid "segundos"
+msgstr "seconds"
+
+msgid "{}, em {}"
+msgstr "{}, in {}"
+
+msgid "{} conectado"
+msgstr "{} connected"
+
+msgid "{} conectado: {}"
+msgstr "{} connected: {}"
+
+msgid "{}, aberto"
+msgstr "{}, open"
+
+msgid "{} e {}"
+msgstr "{} and {}"
+
+msgid "Mais {} do sistema"
+msgstr "{} more from the system"
+
+msgid "{} do sistema"
+msgstr "{} from the system"
+
+msgid "{}, {} de {}"
+msgstr "{}, {3} {2}"
+
+msgid "{} de {}, {}"
+msgstr "{2} {1}, {3}"
+
+msgid "Sempre no topo"
+msgstr "Always on top"
+
+msgid "Capturar tela"
+msgstr "Take a screenshot"
+
+msgid "Segunda-feira"
+msgstr "Monday"
+
+msgid "Terça-feira"
+msgstr "Tuesday"
+
+msgid "Quarta-feira"
+msgstr "Wednesday"
+
+msgid "Quinta-feira"
+msgstr "Thursday"
+
+msgid "Sexta-feira"
+msgstr "Friday"
+
+msgid "janeiro"
+msgstr "January"
+
+msgid "fevereiro"
+msgstr "February"
+
+msgid "março"
+msgstr "March"
+
+msgid "abril"
+msgstr "April"
+
+msgid "maio"
+msgstr "May"
+
+msgid "junho"
+msgstr "June"
+
+msgid "julho"
+msgstr "July"
+
+msgid "agosto"
+msgstr "August"
+
+msgid "setembro"
+msgstr "September"
+
+msgid "outubro"
+msgstr "October"
+
+msgid "novembro"
+msgstr "November"
+
+msgid "dezembro"
+msgstr "December"
+
+msgid "nenhum pacote"
+msgstr "no package"
+
+msgid "nome de pacote inválido"
+msgstr "invalid package name"
+
+msgid "a Wind não se remove por aqui"
+msgstr "Wind can't remove itself from here"
+
+msgid "o apt não conseguiu calcular"
+msgstr "apt couldn't work it out"
+
+msgid "isso removeria a Wind"
+msgstr "this would remove Wind"
+
+msgid "não sei limpar isso"
+msgstr "can't clean that"
+
+msgid "o Timeshift não está instalado"
+msgstr "Timeshift isn't installed"
+
+msgid "o Timeshift não conseguiu criar o ponto"
+msgstr "Timeshift couldn't create the restore point"
+
+msgid "o Timeshift não conseguiu apagar o ponto"
+msgstr "Timeshift couldn't delete the restore point"
+
+msgid "ponto de restauração inválido"
+msgstr "invalid restore point"
+
+msgid "função desconhecida"
+msgstr "unknown feature"
+
+msgid "não sei fazer isso"
+msgstr "can't do that"
+
+msgid "pedido desconhecido"
+msgstr "unknown request"
+
+msgid "Antes de atualizar"
+msgstr "Before updating"
+
+msgid "Criado por você"
+msgstr "Created by you"
+
+msgid "Limpeza"
+msgstr "Clean up"

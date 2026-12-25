@@ -1,6 +1,7 @@
 //! Página Sobre: versões e peças do computador. É tudo lido na hora, só para mostrar.
 
 use super::{App, Card, head, page, row};
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
 use gtk::prelude::*;
@@ -20,10 +21,10 @@ pub fn build(_: &Rc<App>) -> gtk::Widget {
     brand.append(&mark);
     let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
     texts.append(&ui::label("Wind", "set-big"));
-    texts.append(&ui::label(&format!("Versão {}", env!("CARGO_PKG_VERSION")), "set-detail"));
+    texts.append(&ui::label(&tf!("Versão {}", env!("CARGO_PKG_VERSION")), "set-detail"));
     brand.append(&texts);
-    let copy = gtk::Button::builder().label("Copiar").css_classes(["pill-button"]).valign(gtk::Align::Center).sensitive(false).build();
-    copy.set_tooltip_text(Some("Copia esta lista, para mandar a alguém que esteja ajudando"));
+    let copy = gtk::Button::builder().label(tr("Copiar")).css_classes(["pill-button"]).valign(gtk::Align::Center).sensitive(false).build();
+    copy.set_tooltip_text(Some(tr("Copia esta lista, para mandar a alguém que esteja ajudando")));
     brand.append(&copy);
     root.append(&brand);
 
@@ -48,7 +49,7 @@ pub fn build(_: &Rc<App>) -> gtk::Widget {
         copy.set_sensitive(true);
         copy.connect_clicked(move |b| {
             b.clipboard().set_text(&text);
-            b.set_label("Copiado");
+            b.set_label(tr("Copiado"));
         });
     });
     root.upcast()
@@ -65,22 +66,22 @@ fn facts() -> Facts {
     let memory = field(&read("/proc/meminfo"), "MemTotal", ':').and_then(|m| m.split_whitespace().next()?.parse::<f64>().ok());
     vec![
         (
-            "Sistema",
+            tr("Sistema"),
             known(vec![
-                ("Distribuição", field(&read("/etc/os-release"), "PRETTY_NAME", '=')),
+                (tr("Distribuição"), field(&read("/etc/os-release"), "PRETTY_NAME", '=')),
                 ("Kernel", Some(read("/proc/sys/kernel/osrelease").trim().to_string())),
                 ("Mesa", package("libgl1-mesa-dri")),
-                ("Compositor", package("labwc").map(|v| format!("labwc {v}"))),
+                (tr("Compositor"), package("labwc").map(|v| format!("labwc {v}"))),
             ]),
         ),
         (
-            "Computador",
+            tr("Computador"),
             known(vec![
-                ("Modelo", Some(model(&read("/sys/class/dmi/id/sys_vendor"), &read("/sys/class/dmi/id/product_name")))),
-                ("Processador", cpu.map(|c| c.split_whitespace().collect::<Vec<_>>().join(" "))),
+                (tr("Modelo"), Some(model(&read("/sys/class/dmi/id/sys_vendor"), &read("/sys/class/dmi/id/product_name")))),
+                (tr("Processador"), cpu.map(|c| c.split_whitespace().collect::<Vec<_>>().join(" "))),
                 // O núcleo reserva uma parte: 15,5 GB visíveis são 16 instalados.
-                ("Memória", memory.map(|kb| format!("{:.0} GB", (kb / 1024.0 / 1024.0).ceil()))),
-                ("Vídeo", Some(cards().join("\n"))),
+                (tr("Memória"), memory.map(|kb| format!("{:.0} GB", (kb / 1024.0 / 1024.0).ceil()))),
+                (tr("Vídeo"), Some(cards().join("\n"))),
             ]),
         ),
     ]

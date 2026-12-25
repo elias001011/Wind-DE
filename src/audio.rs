@@ -1,6 +1,7 @@
 //! Som pelo PipeWire (interface compatível com PulseAudio).
 //! A conexão fica aberta sem consultar nada: o PipeWire avisa quando algo muda.
 
+use crate::i18n::tr;
 use libpulse_binding as pulse;
 use libpulse_glib_binding::Mainloop;
 use pulse::callbacks::ListResult;
@@ -216,7 +217,7 @@ impl Audio {
                         let name = of(properties::APPLICATION_NAME).or_else(|| s.name.as_deref().map(String::from));
                         n.borrow_mut().playing.push(Playing {
                             index: s.index,
-                            name: name.unwrap_or_else(|| "Aplicativo".into()),
+                            name: name.unwrap_or_else(|| tr("Aplicativo").into()),
                             program,
                             volume: share(s.volume.avg()),
                             muted: s.mute,
@@ -303,7 +304,7 @@ impl Audio {
     /// Um toque curto na caixa esquerda e outro na direita.
     pub fn test(self: &Rc<Self>) {
         const RATE: u32 = 48_000;
-        let Some(mut p) = self.pipe("Teste de som", &Spec { format: Format::S16le, rate: RATE, channels: 2 }) else { return };
+        let Some(mut p) = self.pipe(tr("Teste de som"), &Spec { format: Format::S16le, rate: RATE, channels: 2 }) else { return };
         let me = Rc::downgrade(self);
         p.set_state_callback(Some(Box::new(move || {
             let me = me.clone();
@@ -332,7 +333,7 @@ impl Audio {
     /// Chama `f` com o volume que o microfone está captando, de 0 a 1, até `quiet`.
     pub fn meter(self: &Rc<Self>, f: impl Fn(f64) + 'static) {
         // O servidor manda só o pico de cada pedaço: 20 números por segundo.
-        let Some(mut p) = self.pipe("Nível do microfone", &Spec { format: Format::F32le, rate: 20, channels: 1 }) else { return };
+        let Some(mut p) = self.pipe(tr("Nível do microfone"), &Spec { format: Format::F32le, rate: 20, channels: 1 }) else { return };
         let me = Rc::downgrade(self);
         p.set_read_callback(Some(Box::new(move |_| {
             let Some(me) = me.upgrade() else { return };

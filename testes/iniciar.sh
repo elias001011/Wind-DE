@@ -4,7 +4,7 @@
 kind=${1:-notebook}; size=${2:-1920x1080}
 here=$(cd "$(dirname "$0")" && pwd)
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/tmp/wind-run}; mkdir -p -m700 "$XDG_RUNTIME_DIR"
-cd "$HOME"; export LANG=pt_BR.UTF-8 DCONF_PROFILE=/usr/share/wind/dconf-profile XDG_CURRENT_DESKTOP=Wind:wlroots
+cd "$HOME"; export LANG=${IDIOMA:-pt_BR.UTF-8} DCONF_PROFILE=/usr/share/wind/dconf-profile XDG_CURRENT_DESKTOP=Wind:wlroots
 # BARRAMENTO=endereço usa um sistema de verdade (polkit, por exemplo) no lugar do falso.
 if [ -z "$BARRAMENTO" ]; then
     sys=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)

@@ -24,6 +24,7 @@ pub use look::dots;
 
 use crate::clamp::Clamp;
 use crate::config::{self, Config};
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
 use gtk::prelude::*;
@@ -91,7 +92,7 @@ impl App {
     fn new(app: &gtk::Application) -> Rc<Self> {
         let config = Config::load();
         let window = gtk::ApplicationWindow::builder().application(app).css_classes(["wind-popup", "wind-settings"]).build();
-        window.set_title(Some("Configurações"));
+        window.set_title(Some(tr("Configurações")));
         ui::style(&WidgetExt::display(&window), &config.get().look);
         let (w, h) = ui::screen().unwrap_or((1920, 1080));
         // O tamanho inclui a margem da sombra: 40 px em cada sentido.
@@ -101,14 +102,14 @@ impl App {
 
         let root = gtk::Box::builder().build();
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-side"]).width_request(px(241)).build();
-        let name = gtk::WindowHandle::builder().child(&ui::label("Configurações", "set-name")).build();
+        let name = gtk::WindowHandle::builder().child(&ui::label(tr("Configurações"), "set-name")).build();
         side.append(&name);
         let nav = gtk::ListBox::builder().css_classes(["set-nav"]).selection_mode(gtk::SelectionMode::Browse).build();
         let badge = gtk::Label::builder().css_classes(["set-badge"]).valign(gtk::Align::Center).visible(false).build();
         for p in &PAGES {
             let line = gtk::Box::builder().spacing(px(12)).build();
             line.append(&Icon::new(p.icon, px(20)));
-            let l = ui::label(p.title, "set-nav-text");
+            let l = ui::label(tr(p.title), "set-nav-text");
             l.set_hexpand(true);
             line.append(&l);
             if p.id == "atualizacoes" {
@@ -178,7 +179,7 @@ impl App {
             self.stack.add_named(&scroll, Some(p.id));
         }
         self.stack.set_visible_child_name(p.id);
-        self.title.set_label(p.title);
+        self.title.set_label(tr(p.title));
     }
 
     pub fn set_badge(&self, n: usize) {
@@ -237,9 +238,9 @@ fn window_buttons(w: &gtk::ApplicationWindow) -> gtk::Box {
         });
         b.append(&button);
     };
-    add("minus", "Minimizar", |w| w.minimize());
-    add("square", "Maximizar", |w| if w.is_maximized() { w.unmaximize() } else { w.maximize() });
-    add("close", "Fechar", |w| w.close());
+    add("minus", tr("Minimizar"), |w| w.minimize());
+    add("square", tr("Maximizar"), |w| if w.is_maximized() { w.unmaximize() } else { w.maximize() });
+    add("close", tr("Fechar"), |w| w.close());
     b
 }
 
@@ -383,7 +384,7 @@ pub fn extra(
         let (a, changed, normal) = (a.clone(), changed.clone(), normal.clone());
         glib::spawn_future_local(async move {
             line.set_sensitive(false);
-            say(&line, "Baixando o que falta. A senha é pedida uma vez.");
+            say(&line, tr("Baixando o que falta. A senha é pedida uma vez."));
             let done = crate::system::run(&["instalar", package]).await;
             line.set_sensitive(true);
             match done {
@@ -449,13 +450,13 @@ pub fn pick<T: Copy + PartialEq + 'static>(
     key: &'static str,
 ) -> gtk::Button {
     let current = Rc::new(Cell::new(now));
-    let name = all.iter().find(|a| a.0 == now).map_or("", |a| a.2);
+    let name = all.iter().find(|a| a.0 == now).map_or("", |a| tr(a.2));
     let (a, c) = (app.clone(), current.clone());
     choice(
         Some(icon),
         title,
         name,
-        move || all.iter().map(|(v, _, text)| (text.to_string(), *v == c.get())).collect(),
+        move || all.iter().map(|(v, _, text)| (tr(text).to_string(), *v == c.get())).collect(),
         move |i| {
             current.set(all[i].0);
             a.save(group, key, all[i].1);

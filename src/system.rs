@@ -1,6 +1,7 @@
 //! Mudanças no sistema que precisam da senha de administrador: baixar o programa de uma função opcional,
 //! desinstalar um aplicativo, liberar espaço e cuidar dos pontos de restauração.
 
+use crate::i18n::{known, tr};
 use gtk::gio;
 use std::process::{Command, Stdio};
 
@@ -21,28 +22,28 @@ pub async fn run(args: &[&str]) -> Result<(), String> {
             .args(args)
             .stdin(Stdio::null())
             .status()
-            .map_err(|_| "Falta o programa pkexec para pedir a senha.".to_string())?;
+            .map_err(|_| tr("Falta o programa pkexec para pedir a senha.").to_string())?;
         match status.code() {
             Some(0) => Ok(()),
             // 126 é cancelado e 127 é sem autorização (senha errada até o fim, por exemplo).
             Some(126) => Err(String::new()),
-            Some(127) => Err("A senha de administrador não foi confirmada.".into()),
+            Some(127) => Err(tr("A senha de administrador não foi confirmada.").into()),
             _ => Err(reason(&std::fs::read_to_string(LOG).unwrap_or_default())),
         }
     })
     .await
-    .unwrap_or_else(|_| Err("O pedido falhou.".into()))
+    .unwrap_or_else(|_| Err(tr("O pedido falhou.").into()))
 }
 
 fn reason(log: &str) -> String {
     let line = log.lines().rev().find_map(|l| l.strip_prefix("E: ")).unwrap_or_default();
     if line.to_lowercase().contains("lock") {
-        return "Outro programa está instalando pacotes. Tente de novo quando ele terminar.".into();
+        return tr("Outro programa está instalando pacotes. Tente de novo quando ele terminar.").into();
     }
     if line.contains("Unable to locate package") || line.contains("Failed to fetch") {
-        return "Não consegui baixar. Confira a internet.".into();
+        return tr("Não consegui baixar. Confira a internet.").into();
     }
-    if line.is_empty() { "Não deu certo.".into() } else { format!("Não deu certo: {}.", line.trim_end_matches('.')) }
+    if line.is_empty() { tr("Não deu certo.").into() } else { tf!("Não deu certo: {}.", known(line.trim_end_matches('.'))) }
 }
 
 #[cfg(test)]

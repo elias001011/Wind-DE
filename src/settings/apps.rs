@@ -1,6 +1,7 @@
 //! Página Aplicativos: o que está instalado, qual abre cada coisa e o que abre junto com a sessão.
 
 use super::{App, Card, choice, page, parts, startup};
+use crate::i18n::tr;
 use crate::programs::{self, Installed, Origin};
 use crate::ui::{self, px};
 use crate::{apps, dialog, space};
@@ -11,8 +12,12 @@ use std::rc::Rc;
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
     let a = app.clone();
-    parts(vec![("Instalados", Box::new(installed)), ("Padrões", Box::new(defaults)), ("Ao iniciar", Box::new(move || startup::build(&a)))])
-        .upcast()
+    parts(vec![
+        (tr("Instalados"), Box::new(installed)),
+        (tr("Padrões"), Box::new(defaults)),
+        (tr("Ao iniciar"), Box::new(move || startup::build(&a))),
+    ])
+    .upcast()
 }
 
 // Qual aplicativo abre cada coisa.
@@ -40,17 +45,17 @@ fn defaults() -> gtk::Widget {
     for (name, icon, types) in KINDS {
         let all: Vec<gio::AppInfo> = gio::AppInfo::all_for_type(types[0]).into_iter().filter(|a| a.should_show()).collect();
         if all.is_empty() {
-            missing.push(if name == "PDF" { name.into() } else { name.to_lowercase() });
+            missing.push(if name == "PDF" { name.into() } else { tr(name).to_lowercase() });
             continue;
         }
         let now = Rc::new(RefCell::new(gio::AppInfo::default_for_type(types[0], false)));
-        let text = now.borrow().as_ref().map_or("Nenhum".into(), |a| a.display_name().to_string());
+        let text = now.borrow().as_ref().map_or(tr("Nenhum").into(), |a| a.display_name().to_string());
         let (list, at) = (all.clone(), now.clone());
         let options = move || {
             let at = at.borrow().as_ref().and_then(|a| a.id());
             list.iter().map(|a| (a.display_name().to_string(), a.id() == at)).collect()
         };
-        card.add(&choice(Some(icon), name, &text, options, move |i| {
+        card.add(&choice(Some(icon), tr(name), &text, options, move |i| {
             let app = &all[i];
             let supported = app.supported_types();
             // Só os tipos que ele diz abrir: um visualizador de PNG pode não saber abrir SVG.
@@ -67,8 +72,8 @@ fn defaults() -> gtk::Widget {
     }
     if !missing.is_empty() {
         let (last, first) = (missing.pop().unwrap_or_default(), missing.join(", "));
-        let list = if first.is_empty() { last } else { format!("{first} e {last}") };
-        root.append(&ui::note(&format!("Nada instalado para: {list}.")));
+        let list = if first.is_empty() { last } else { tf!("{} e {}", first, last) };
+        root.append(&ui::note(&tf!("Nada instalado para: {}.", list)));
     }
     root.upcast()
 }
@@ -85,8 +90,8 @@ struct List {
 
 fn installed() -> gtk::Widget {
     let root = page();
-    let entry = gtk::Entry::builder().placeholder_text("Pesquisar aplicativo").css_classes(["set-entry"]).margin_bottom(px(14)).build();
-    entry.update_property(&[gtk::accessible::Property::Label("Pesquisar aplicativo")]);
+    let entry = gtk::Entry::builder().placeholder_text(tr("Pesquisar aplicativo")).css_classes(["set-entry"]).margin_bottom(px(14)).build();
+    entry.update_property(&[gtk::accessible::Property::Label(tr("Pesquisar aplicativo"))]);
     root.append(&entry);
     let rows = page();
     root.append(&rows);
@@ -118,7 +123,7 @@ impl List {
         let q = self.query.borrow().clone();
         let shown: Vec<&apps::App> = if q.trim().is_empty() { all.iter().collect() } else { apps::search(&all, &q, 200) };
         if shown.is_empty() {
-            return self.rows.append(&ui::note("Nenhum aplicativo com esse nome."));
+            return self.rows.append(&ui::note(tr("Nenhum aplicativo com esse nome.")));
         }
         let known = self.known.borrow().clone();
         let card = Card::new();
@@ -126,15 +131,15 @@ impl List {
             let origin =
                 a.info.downcast_ref::<gio_unix::DesktopAppInfo>().and_then(|d| d.filename()).map_or(Origin::Fixed, |f| known.origin(&f));
             let from = match &origin {
-                Origin::Apt(_) => "Pacote do sistema",
+                Origin::Apt(_) => tr("Pacote do sistema"),
                 Origin::Flatpak { .. } => "Flatpak",
-                Origin::Shortcut => "Atalho",
+                Origin::Shortcut => tr("Atalho"),
                 Origin::Fixed => "",
             };
             let size = space::size(known.bytes(&origin));
             let detail = [from, &size].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
             let end = matches!(origin, Origin::Apt(_) | Origin::Flatpak { .. }).then(|| {
-                let b = ui::icon_button("trash", px(18), &format!("Desinstalar {}", a.name), "round");
+                let b = ui::icon_button("trash", px(18), &tf!("Desinstalar {}", a.name), "round");
                 b.set_valign(gtk::Align::Center);
                 let (me, name, origin) = (self.clone(), a.name.clone(), origin.clone());
                 b.connect_clicked(move |_| {
@@ -171,8 +176,8 @@ impl List {
     async fn try_remove(self: &Rc<Self>, name: &str, origin: Origin) -> Result<(), String> {
         self.say("");
         let (known, o) = (Installed::clone(&self.known.borrow()), origin.clone());
-        let plan = gio::spawn_blocking(move || programs::plan(&known, &o)).await.map_err(|_| "A conta falhou.".to_string());
-        let title = format!("Desinstalar {name}?");
+        let plan = gio::spawn_blocking(move || programs::plan(&known, &o)).await.map_err(|_| tr("A conta falhou.").to_string());
+        let title = tf!("Desinstalar {}?", name);
         let plan = match plan.and_then(|p| p) {
             Ok(p) => p,
             Err(e) => return Err(format!("{name}: {e}")),
@@ -180,21 +185,21 @@ impl List {
         let mut lines = Vec::new();
         let freed = space::size(plan.bytes);
         lines.push(if freed.is_empty() {
-            "Suas preferências nele ficam guardadas.".into()
+            tr("Suas preferências nele ficam guardadas.").into()
         } else {
-            format!("Libera {freed}. Suas preferências nele ficam guardadas.")
+            tf!("Libera {}. Suas preferências nele ficam guardadas.", freed)
         });
         if !plan.others.is_empty() {
-            lines.push("Junto com ele saem:".into());
+            lines.push(tr("Junto com ele saem:").into());
         }
-        if !dialog::ask("wind-desinstalar", "trash", &title, &lines, &plan.others, "Desinstalar").await {
+        if !dialog::ask("wind-desinstalar", "trash", &title, &lines, &plan.others, tr("Desinstalar")).await {
             return Ok(());
         }
         self.rows.set_sensitive(false);
-        self.say(&format!("Desinstalando {name}…"));
+        self.say(&tf!("Desinstalando {}…", name));
         match programs::remove(&origin).await {
             Ok(()) => {
-                self.say(&format!("{name} foi desinstalado."));
+                self.say(&tf!("{} foi desinstalado.", name));
                 self.read().await;
             }
             Err(e) if e.is_empty() => self.say(""),

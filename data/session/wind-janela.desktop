@@ -1,6 +1,8 @@
 [Desktop Entry]
-Name=Wind em janela
-Comment=Experimenta a Wind sem sair do ambiente atual
+Name=Wind in a window
+Name[pt]=Wind em janela
+Comment=Try Wind without leaving your current desktop
+Comment[pt]=Experimenta a Wind sem sair do ambiente atual
 Exec=wind-janela
 Icon=wind
 Type=Application

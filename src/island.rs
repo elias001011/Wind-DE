@@ -4,6 +4,7 @@
 use crate::audio::{self, Audio};
 use crate::clock::{self, Clock};
 use crate::drives::{Drive, Drives};
+use crate::i18n::tr;
 use crate::icon::{self, Icon};
 use crate::media::Media;
 use crate::notices::Notices;
@@ -41,7 +42,7 @@ impl Tile {
         let main = gtk::Button::builder().child(&inner).css_classes(["tile-main"]).hexpand(true).build();
         root.append(&main);
         let more = more.then(|| {
-            let b = ui::icon_button("next", px(16), &format!("Opções de {title}"), "tile-more");
+            let b = ui::icon_button("next", px(16), &tf!("Opções de {}", title), "tile-more");
             b.set_valign(gtk::Align::Fill);
             root.append(&b);
             b
@@ -83,7 +84,7 @@ impl Slider {
         scale.set_range(0.0, 1.0);
         scale.set_increments(0.05, 0.1);
         scale.update_property(&[gtk::accessible::Property::Label(tip)]);
-        let more = ui::icon_button("next", px(16), "Opções de som", "slider-more");
+        let more = ui::icon_button("next", px(16), tr("Opções de som"), "slider-more");
         root.append(&button);
         root.append(&scale);
         root.append(&more);
@@ -118,7 +119,7 @@ impl Page {
     fn new(stack: &gtk::Stack, id: &str, title: &str) -> Self {
         let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).build();
         let head = gtk::Box::builder().spacing(px(7)).build();
-        let back = ui::icon_button("back", px(16), "Voltar", "round");
+        let back = ui::icon_button("back", px(16), tr("Voltar"), "round");
         let st = stack.downgrade();
         back.connect_clicked(move |_| {
             if let Some(s) = st.upgrade() {
@@ -241,8 +242,8 @@ fn fill_drives(root: &gtk::Box, drives: &Rc<Drives>, list: &[Drive], popup: &Pop
             let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
             texts.append(&ui::label(&p.name, "row-name"));
             let state = match (d.stuck, p.at.is_some()) {
-                (true, _) => "Em uso: feche os arquivos dele".into(),
-                (_, true) => format!("{}, aberto", space::size(p.size)),
+                (true, _) => tr("Em uso: feche os arquivos dele").into(),
+                (_, true) => tf!("{}, aberto", space::size(p.size)),
                 _ => space::size(p.size),
             };
             texts.append(&ui::label(&state, "row-detail"));
@@ -255,7 +256,7 @@ fn fill_drives(root: &gtk::Box, drives: &Rc<Drives>, list: &[Drive], popup: &Pop
             });
             row.append(&open);
             if i == 0 {
-                let eject = ui::icon_button("eject", px(19), &format!("Ejetar {}", p.name), "round");
+                let eject = ui::icon_button("eject", px(19), &tf!("Ejetar {}", p.name), "round");
                 eject.set_valign(gtk::Align::Center);
                 let (me, id) = (drives.clone(), d.id().to_string());
                 eject.connect_clicked(move |b| {
@@ -283,13 +284,13 @@ impl Island {
             pill.append(&b);
             b
         };
-        let arrow = part(ui::bar_icon("up", 22).upcast_ref(), "Aplicativos em segundo plano");
+        let arrow = part(ui::bar_icon("up", 22).upcast_ref(), tr("Aplicativos em segundo plano"));
         arrow.set_visible(false);
         let bell_icon = ui::bar_icon("bell", 22);
         let dot = gtk::Box::builder().css_classes(["news"]).halign(gtk::Align::End).valign(gtk::Align::Start).can_target(false).build();
         let over = gtk::Overlay::builder().child(&bell_icon).build();
         over.add_overlay(&dot);
-        let bell = part(over.upcast_ref(), "Notificações");
+        let bell = part(over.upcast_ref(), tr("Notificações"));
 
         let line = gtk::Box::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).build();
         let net_icon = ui::bar_icon("offline", 22);
@@ -302,7 +303,7 @@ impl Island {
         for w in [net_icon.upcast_ref::<gtk::Widget>(), sound_icon.upcast_ref(), battery.upcast_ref(), time.upcast_ref()] {
             line.append(w);
         }
-        let button = part(line.upcast_ref(), "Sistema");
+        let button = part(line.upcast_ref(), tr("Sistema"));
         button.add_css_class("island-main");
         window.set_child(Some(&shell));
 
@@ -311,9 +312,9 @@ impl Island {
             i.set(if quiet { "bell-off" } else { "bell" });
             dot.set_visible(news);
             b.update_property(&[gtk::accessible::Property::Label(match (news, quiet) {
-                (true, _) => "Notificações novas",
-                (_, true) => "Notificações: não perturbe",
-                _ => "Notificações",
+                (true, _) => tr("Notificações novas"),
+                (_, true) => tr("Notificações: não perturbe"),
+                _ => tr("Notificações"),
             })]);
         });
         for (b, p) in [(&arrow, &tray.popup), (&bell, &notices.popup)] {
@@ -370,8 +371,8 @@ impl Island {
         head.append(&date);
         head.append(&battery_text);
         main.append(&head);
-        let volume = Slider::new("volume", "Volume");
-        let light = Slider::new("sun", "Brilho");
+        let volume = Slider::new("volume", tr("Volume"));
+        let light = Slider::new("sun", tr("Brilho"));
         light.more.set_opacity(0.0);
         light.more.set_can_target(false);
         light.more.set_focusable(false);
@@ -423,16 +424,16 @@ impl Island {
             media,
             _drives: drives,
             note,
-            t_net: Tile::new("wired", "Internet", true),
+            t_net: Tile::new("wired", tr("Internet"), true),
             t_bt: Tile::new("bluetooth", "Bluetooth", true),
-            t_energy: Tile::new("energy", "Energia", true),
-            t_mic: Tile::new("mic", "Microfone", false),
-            t_shot: Tile::new("capture", "Capturar", false),
-            t_plane: Tile::new("plane", "Modo avião", false),
-            p_sound: Page::new(&stack, "sound", "Som"),
+            t_energy: Tile::new("energy", tr("Energia"), true),
+            t_mic: Tile::new("mic", tr("Microfone"), false),
+            t_shot: Tile::new("capture", tr("Capturar"), false),
+            t_plane: Tile::new("plane", tr("Modo avião"), false),
+            p_sound: Page::new(&stack, "sound", tr("Som")),
             p_wifi: Page::new(&stack, "wifi", "Wi-Fi"),
             p_bt: Page::new(&stack, "bluetooth", "Bluetooth"),
-            p_energy: Page::new(&stack, "energy", "Energia"),
+            p_energy: Page::new(&stack, "energy", tr("Energia")),
             stack,
             net: RefCell::default(),
             wifi_error: RefCell::default(),
@@ -454,7 +455,7 @@ impl Island {
             t.set_label(&if ui::look().side.vertical() { now.replace(':', "\n") } else { now });
             date.set_label(&clock::short_date());
         });
-        me.t_shot.set(false, "Salva uma imagem da tela inteira");
+        me.t_shot.set(false, tr("Salva uma imagem da tela inteira"));
         me.wire();
         let weak = Rc::downgrade(&me);
         let sound = Audio::new(false, move |s| {
@@ -513,7 +514,7 @@ impl Island {
         self.battery_text.set_visible(b.is_some());
         if let Some((pct, charging)) = b {
             self.battery.set_shape(&icon::battery(pct, charging));
-            let text = format!("{}{pct:.0}%", if charging { "Carregando, " } else { "Bateria " });
+            let text = format!("{}{pct:.0}%", if charging { tr("Carregando, ") } else { tr("Bateria ") });
             self.battery_text.set_label(&text);
         }
         b.is_some()
@@ -523,19 +524,19 @@ impl Island {
         let s = net::status(c).await;
         let (name, title) = match s.link {
             net::Link::Wifi => ("wifi", "Wi-Fi"),
-            net::Link::Wired => ("wired", "Internet"),
+            net::Link::Wired => ("wired", tr("Internet")),
             net::Link::Offline if s.wifi_device => ("offline", "Wi-Fi"),
-            net::Link::Offline => ("offline", "Internet"),
+            net::Link::Offline => ("offline", tr("Internet")),
         };
         self.net_icon.set(name);
         self.t_net.icon.set(if name == "offline" && s.wifi_device { "wifi" } else { name });
         self.t_net.title.set_label(title);
         let detail = match s.link {
-            net::Link::Offline if s.wifi_device && !s.wifi_on => "Desligado".into(),
-            net::Link::Offline => "Sem conexão".into(),
-            _ if s.name.is_empty() => "Conectado".into(),
-            net::Link::Wired => format!("Conectado por cabo: {}", s.name),
-            _ => format!("Conectado a {}", s.name),
+            net::Link::Offline if s.wifi_device && !s.wifi_on => tr("Desligado").into(),
+            net::Link::Offline => tr("Sem conexão").into(),
+            _ if s.name.is_empty() => tr("Conectado").into(),
+            net::Link::Wired => tf!("Conectado por cabo: {}", s.name),
+            _ => tf!("Conectado a {}", s.name),
         };
         self.t_net.set(s.link != net::Link::Offline, &detail);
         if let Some(m) = &self.t_net.more {
@@ -665,7 +666,7 @@ impl Island {
     fn report(&self, tile: &Tile, r: Result<(), glib::Error>) {
         if let Err(e) = r {
             eprintln!("wind-shell: {}: {}", tile.title.label(), bus::explain(&e));
-            self.note.set_label(&format!("{}: o sistema não aceitou o pedido.", tile.title.label()));
+            self.note.set_label(&tf!("{}: o sistema não aceitou o pedido.", tile.title.label()));
             self.note.set_visible(true);
         }
     }
@@ -726,7 +727,7 @@ impl Island {
     /// Mostra só os botões que têm o que controlar neste computador.
     fn layout(&self) {
         let (wifi, blue) = (self.net.borrow().wifi_device, self.bt.borrow().adapter.is_some());
-        self.t_plane.set((wifi || blue) && !self.radios_on(), "Desliga o Wi-Fi e o Bluetooth");
+        self.t_plane.set((wifi || blue) && !self.radios_on(), tr("Desliga o Wi-Fi e o Bluetooth"));
         let show: Vec<&Tile> = [
             (&self.t_net, true),
             (&self.t_bt, blue),
@@ -778,7 +779,7 @@ impl Island {
         match s.mic {
             Some(muted) => {
                 self.t_mic.icon.set(if muted { "mic-off" } else { "mic" });
-                self.t_mic.set(!muted, if muted { "Desligado" } else { "Ligado" });
+                self.t_mic.set(!muted, if muted { tr("Desligado") } else { tr("Ligado") });
             }
             None => self.t_mic.works.set(false),
         }
@@ -788,7 +789,7 @@ impl Island {
         }
         ui::clear(&self.p_sound.list);
         if !s.sinks.is_empty() {
-            self.p_sound.group("Saída");
+            self.p_sound.group(tr("Saída"));
         }
         for k in &s.sinks {
             let (me, name) = (Rc::downgrade(self), k.name.clone());
@@ -801,7 +802,7 @@ impl Island {
             });
         }
         if !s.sinks.is_empty() && !s.sources.is_empty() {
-            self.p_sound.group("Microfone");
+            self.p_sound.group(tr("Microfone"));
         }
         for (name, label, default) in &s.sources {
             let (me, name) = (Rc::downgrade(self), name.clone());
@@ -813,7 +814,7 @@ impl Island {
                 }
             });
         }
-        self.p_sound.say(if s.sinks.is_empty() { "Nenhuma saída de som encontrada." } else { "" });
+        self.p_sound.say(if s.sinks.is_empty() { tr("Nenhuma saída de som encontrada.") } else { "" });
     }
 
     // Brilho.
@@ -887,14 +888,14 @@ impl Island {
             self.t_energy.works.set(false);
             return self.layout();
         };
-        self.t_energy.set(p.active == "performance", &format!("Modo atual: {}", power::profile_name(&p.active)));
+        self.t_energy.set(p.active == "performance", &tf!("Modo atual: {}", power::profile_name(&p.active)));
         self.layout();
         ui::clear(&self.p_energy.list);
         for id in &p.all {
             let detail = match id.as_str() {
-                "performance" => "Para jogos e trabalho pesado",
-                "balanced" => "Ajusta conforme o uso",
-                "power-saver" => "Gasta menos, com desempenho menor",
+                "performance" => tr("Para jogos e trabalho pesado"),
+                "balanced" => tr("Ajusta conforme o uso"),
+                "power-saver" => tr("Gasta menos, com desempenho menor"),
                 _ => "",
             };
             let (me, id2) = (Rc::downgrade(self), id.clone());
@@ -916,29 +917,29 @@ impl Island {
         let s = bt::status(c).await;
         let linked: Vec<&str> = s.devices.iter().filter(|d| d.connected).map(|d| d.name.as_str()).collect();
         let detail = match linked.as_slice() {
-            _ if !s.on => "Desligado",
-            [] => "Ligado",
+            _ if !s.on => tr("Desligado"),
+            [] => tr("Ligado"),
             [one] => one,
-            _ => "Vários conectados",
+            _ => tr("Vários conectados"),
         };
         self.t_bt.set(s.on, detail);
         ui::clear(&self.p_bt.list);
         let (known, near): (Vec<_>, Vec<_>) = s.devices.iter().filter(|_| s.on).partition(|d| d.paired);
         let searching = self.agent.borrow().is_some();
         if !known.is_empty() && !near.is_empty() {
-            self.p_bt.group("Seus aparelhos");
+            self.p_bt.group(tr("Seus aparelhos"));
         }
         for d in known {
             let detail = match (d.connected, d.battery) {
-                (true, Some(b)) => format!("Conectado, bateria em {b}%"),
-                (true, None) => "Conectado".into(),
+                (true, Some(b)) => tf!("Conectado, bateria em {}%", b),
+                (true, None) => tr("Conectado").into(),
                 _ => String::new(),
             };
             let (me, d2) = (Rc::downgrade(self), d.clone());
             let row = self.p_bt.row(d.icon(), &d.name, &detail, d.connected, move |_| {
                 let d = d2.clone();
                 if let Some(me) = me.upgrade() {
-                    me.p_bt.say(&format!("{} {}…", if d.connected { "Desconectando" } else { "Conectando" }, d.name));
+                    me.p_bt.say(&format!("{} {}…", if d.connected { tr("Desconectando") } else { tr("Conectando") }, d.name));
                     me.spawn(move |me, c| async move {
                         let r = bt::toggle_device(&c, &d).await;
                         me.p_bt.say(&r.err().map(|e| bt::explain(&e)).unwrap_or_default());
@@ -958,12 +959,12 @@ impl Island {
                     });
                 };
                 if let Some(a) = anchor.upgrade() {
-                    ui::menu(&a, gtk::PositionType::Bottom, vec![("Esquecer aparelho".into(), Box::new(forget))]);
+                    ui::menu(&a, gtk::PositionType::Bottom, vec![(tr("Esquecer aparelho").into(), Box::new(forget))]);
                 }
             });
         }
         if searching && s.on {
-            self.p_bt.group(if near.is_empty() { "Procurando aparelhos por perto…" } else { "Por perto" });
+            self.p_bt.group(if near.is_empty() { tr("Procurando aparelhos por perto…") } else { tr("Por perto") });
         }
         for d in near.into_iter().filter(|_| searching).take(30) {
             let (me, d2) = (Rc::downgrade(self), d.clone());
@@ -975,7 +976,7 @@ impl Island {
             row.set_sensitive(self.pairing.borrow().is_none());
         }
         if !s.on {
-            self.p_bt.say("O Bluetooth está desligado.");
+            self.p_bt.say(tr("O Bluetooth está desligado."));
         } else if self.bt.borrow().adapter.is_some() && !self.bt.borrow().on {
             self.p_bt.say("");
         }
@@ -990,7 +991,7 @@ impl Island {
 
     /// Com a página aberta, procura aparelhos novos e responde às perguntas do pareamento.
     fn open_bt(self: &Rc<Self>) {
-        self.p_bt.say(if self.bt.borrow().on { "" } else { "O Bluetooth está desligado." });
+        self.p_bt.say(if self.bt.borrow().on { "" } else { tr("O Bluetooth está desligado.") });
         self.spawn(|me, c| async move {
             let weak = Rc::downgrade(&me);
             let agent = bt::agent(&c, me.pairing.clone(), move |q, reply| {
@@ -1030,7 +1031,7 @@ impl Island {
             return;
         }
         *self.pairing.borrow_mut() = Some(d.path.clone());
-        self.p_bt.say(&format!("Pareando com {}…", d.name));
+        self.p_bt.say(&tf!("Pareando com {}…", d.name));
         self.spawn(move |me, c| async move {
             let adapter = me.bt.borrow().adapter.clone().unwrap_or_default();
             // A procura atrapalha a conexão em alguns adaptadores.
@@ -1056,9 +1057,9 @@ impl Island {
         let ask = &self.p_bt.ask;
         let text = match &q {
             bt::Question::Over => return,
-            bt::Question::Same(_) => "O aparelho mostra este mesmo código?",
-            bt::Question::Type(_) => "Digite este código no aparelho e aperte Enter nele.",
-            bt::Question::Code { .. } => "Digite o código que aparece no aparelho ou no manual dele.",
+            bt::Question::Same(_) => tr("O aparelho mostra este mesmo código?"),
+            bt::Question::Type(_) => tr("Digite este código no aparelho e aperte Enter nele."),
+            bt::Question::Code { .. } => tr("Digite o código que aparece no aparelho ou no manual dele."),
         };
         self.p_bt.say("");
         let l = ui::label(text, "menu-text");
@@ -1074,10 +1075,10 @@ impl Island {
             }
             if let Some(me) = me.upgrade() {
                 me.end_question();
-                me.p_bt.say("Pareando…");
+                me.p_bt.say(tr("Pareando…"));
             }
         });
-        let mut yes = "Confirmar";
+        let mut yes = tr("Confirmar");
         let mut value: Rc<dyn Fn() -> Option<String>> = Rc::new(|| Some(String::new()));
         let mut focus: Option<gtk::Widget> = None;
         match q {
@@ -1101,7 +1102,7 @@ impl Island {
             bt::Question::Over => {}
         }
         let buttons = gtk::Box::builder().spacing(px(10)).homogeneous(true).build();
-        let no = gtk::Button::builder().label("Cancelar").css_classes(["pill-button"]).build();
+        let no = gtk::Button::builder().label(tr("Cancelar")).css_classes(["pill-button"]).build();
         let (a, me) = (answer.clone(), Rc::downgrade(self));
         no.connect_clicked(move |_| {
             a(None);
@@ -1133,7 +1134,7 @@ impl Island {
         self.p_wifi.list.remove_css_class("typing");
         self.wifi_error.borrow_mut().clear();
         ui::clear(&self.p_wifi.list);
-        self.p_wifi.say("Procurando redes…");
+        self.p_wifi.say(tr("Procurando redes…"));
         self.spawn(|me, c| async move {
             me.fill_wifi(&c).await;
             net::scan(&c).await;
@@ -1157,15 +1158,15 @@ impl Island {
         ui::clear(&self.p_wifi.list);
         for n in &all {
             let detail = match (n.active, n.security) {
-                (true, _) => "Conectado",
-                (_, net::Security::Enterprise) => "Rede corporativa ou antiga: ainda não aceita aqui",
-                _ if n.is_saved() => "Salva",
-                (_, net::Security::Open) => "Aberta, sem senha",
+                (true, _) => tr("Conectado"),
+                (_, net::Security::Enterprise) => tr("Rede corporativa ou antiga: ainda não aceita aqui"),
+                _ if n.is_saved() => tr("Salva"),
+                (_, net::Security::Open) => tr("Aberta, sem senha"),
                 _ => "",
             };
             let (me, n2) = (Rc::downgrade(self), n.clone());
             let secure = n.security != net::Security::Open && !n.active && !n.is_saved();
-            let detail = if secure && detail.is_empty() { "Com senha" } else { detail };
+            let detail = if secure && detail.is_empty() { tr("Com senha") } else { detail };
             let icon = n.icon();
             let b = self.p_wifi.row(icon, &n.ssid, detail, n.active, move |b| {
                 if let Some(me) = me.upgrade() {
@@ -1182,12 +1183,12 @@ impl Island {
                             let r = net::forget(&c, &n).await;
                             me.fill_wifi(&c).await;
                             if let Err(e) = r {
-                                me.p_wifi.say(&format!("Não deu certo: {}", bus::explain(&e)));
+                                me.p_wifi.say(&tf!("Não deu certo: {}", bus::explain(&e)));
                             }
                         });
                     };
                     if let Some(a) = anchor.upgrade() {
-                        ui::menu(&a, gtk::PositionType::Bottom, vec![("Esquecer rede".into(), Box::new(forget))]);
+                        ui::menu(&a, gtk::PositionType::Bottom, vec![(tr("Esquecer rede").into(), Box::new(forget))]);
                     }
                 });
             }
@@ -1195,9 +1196,9 @@ impl Island {
         }
         let error = self.wifi_error.borrow().clone();
         self.p_wifi.say(if !self.net.borrow().wifi_on {
-            "O Wi-Fi está desligado."
+            tr("O Wi-Fi está desligado.")
         } else if all.is_empty() {
-            "Nenhuma rede por perto."
+            tr("Nenhuma rede por perto.")
         } else {
             &error
         });
@@ -1218,15 +1219,18 @@ impl Island {
                 }
             }
         }
-        let field =
-            gtk::PasswordEntry::builder().placeholder_text("Senha da rede e Enter").show_peek_icon(true).css_classes(["password"]).build();
+        let field = gtk::PasswordEntry::builder()
+            .placeholder_text(tr("Senha da rede e Enter"))
+            .show_peek_icon(true)
+            .css_classes(["password"])
+            .build();
         let (me, n) = (Rc::downgrade(self), n.clone());
         field.connect_activate(move |f| {
             let Some(me) = me.upgrade() else { return };
             let pw = f.text().to_string();
             // Redes comuns pedem de 8 a 63 letras; as mais novas (WPA3) aceitam qualquer tamanho.
             if pw.is_empty() || (pw.len() < 8 && n.security == net::Security::Personal) {
-                return me.p_wifi.say("A senha tem pelo menos 8 caracteres.");
+                return me.p_wifi.say(tr("A senha tem pelo menos 8 caracteres."));
             }
             me.p_wifi.list.remove_css_class("typing");
             me.join(n.clone(), Some(pw));
@@ -1239,10 +1243,10 @@ impl Island {
 
     fn join(self: &Rc<Self>, n: net::Network, password: Option<String>) {
         self.wifi_error.borrow_mut().clear();
-        self.p_wifi.say(&format!("{} {}…", if n.active { "Desconectando de" } else { "Conectando a" }, n.ssid));
+        self.p_wifi.say(&format!("{} {}…", if n.active { tr("Desconectando de") } else { tr("Conectando a") }, n.ssid));
         self.spawn(move |me, c| async move {
             let r = if n.active {
-                net::disconnect(&c, &n).await.map_err(|e| format!("Não deu certo: {}", bus::explain(&e)))
+                net::disconnect(&c, &n).await.map_err(|e| tf!("Não deu certo: {}", bus::explain(&e)))
             } else {
                 net::connect(&c, &n, password.as_deref()).await
             };
@@ -1262,9 +1266,10 @@ impl Island {
         glib::spawn_future_local(async move {
             // Dá tempo de o painel sair da imagem.
             glib::timeout_future(Duration::from_millis(260)).await;
-            let dir = glib::user_special_dir(glib::UserDirectory::Pictures).unwrap_or_else(glib::home_dir).join("Capturas de tela");
-            let name =
-                glib::DateTime::now_local().and_then(|d| d.format("Captura de %Y-%m-%d %H-%M-%S.png")).unwrap_or("Captura.png".into());
+            let dir = glib::user_special_dir(glib::UserDirectory::Pictures).unwrap_or_else(glib::home_dir).join(tr("Capturas de tela"));
+            let name = glib::DateTime::now_local()
+                .and_then(|d| d.format(tr("Captura de %Y-%m-%d %H-%M-%S.png")))
+                .unwrap_or(tr("Captura.png").into());
             let file = dir.join(name.as_str());
             let shot = file.clone();
             let saved = gio::spawn_blocking(move || {
@@ -1285,10 +1290,10 @@ impl Island {
             match saved {
                 Some(true) => {
                     let uri = gio::File::for_path(&shot).uri();
-                    me.notices.say("capture", "Captura de tela", "Salva em Imagens", Some(Rc::new(move || apps::open_uri(&uri))));
+                    me.notices.say("capture", tr("Captura de tela"), tr("Salva em Imagens"), Some(Rc::new(move || apps::open_uri(&uri))));
                 }
                 Some(false) => {}
-                None => me.notices.say("capture", "Captura de tela", "Não consegui salvar a imagem.", None),
+                None => me.notices.say("capture", tr("Captura de tela"), tr("Não consegui salvar a imagem."), None),
             }
         });
     }

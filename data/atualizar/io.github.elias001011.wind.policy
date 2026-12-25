@@ -3,8 +3,10 @@
 <policyconfig>
   <vendor>Wind</vendor>
   <action id="io.github.elias001011.wind.atualizar">
-    <description>Instalar atualizações do sistema</description>
-    <message>A Wind quer instalar as atualizações dos programas do sistema.</message>
+    <description>Install system updates</description>
+    <description xml:lang="pt">Instalar atualizações do sistema</description>
+    <message>Wind wants to install updates for the system programs.</message>
+    <message xml:lang="pt">A Wind quer instalar as atualizações dos programas do sistema.</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
@@ -13,8 +15,10 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-atualizar</annotate>
   </action>
   <action id="io.github.elias001011.wind.instalar">
-    <description>Instalar uma função opcional</description>
-    <message>A Wind quer instalar o programa que esta função usa.</message>
+    <description>Install an optional feature</description>
+    <description xml:lang="pt">Instalar uma função opcional</description>
+    <message>Wind wants to install the program this feature uses.</message>
+    <message xml:lang="pt">A Wind quer instalar o programa que esta função usa.</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
@@ -24,8 +28,10 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">instalar</annotate>
   </action>
   <action id="io.github.elias001011.wind.remover">
-    <description>Desinstalar um aplicativo</description>
-    <message>A Wind quer desinstalar o aplicativo que você escolheu.</message>
+    <description>Uninstall an app</description>
+    <description xml:lang="pt">Desinstalar um aplicativo</description>
+    <message>Wind wants to uninstall the app you chose.</message>
+    <message xml:lang="pt">A Wind quer desinstalar o aplicativo que você escolheu.</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
@@ -35,8 +41,10 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">remover</annotate>
   </action>
   <action id="io.github.elias001011.wind.limpar">
-    <description>Liberar espaço</description>
-    <message>A Wind quer apagar os arquivos de instalação que você escolheu.</message>
+    <description>Free up space</description>
+    <description xml:lang="pt">Liberar espaço</description>
+    <message>Wind wants to delete the installation files you chose.</message>
+    <message xml:lang="pt">A Wind quer apagar os arquivos de instalação que você escolheu.</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
@@ -46,8 +54,10 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">limpar</annotate>
   </action>
   <action id="io.github.elias001011.wind.restauracao">
-    <description>Mexer nos pontos de restauração</description>
-    <message>A Wind quer criar ou apagar um ponto de restauração.</message>
+    <description>Manage restore points</description>
+    <description xml:lang="pt">Mexer nos pontos de restauração</description>
+    <message>Wind wants to create or delete a restore point.</message>
+    <message xml:lang="pt">A Wind quer criar ou apagar um ponto de restauração.</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

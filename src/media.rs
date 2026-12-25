@@ -1,6 +1,7 @@
 //! Controles de música: conversa com os tocadores pelo padrão MPRIS, só com o painel aberto.
 
 use crate::bus::{Props, PropsExt, Watch};
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
 use crate::{apps, images};
@@ -111,9 +112,9 @@ impl Card {
             root.append(&b);
             b
         };
-        let back = button("skip-back", "Anterior", "Previous");
-        let play = button("play", "Tocar", "PlayPause");
-        let next = button("skip", "Próxima", "Next");
+        let back = button("skip-back", tr("Anterior"), "Previous");
+        let play = button("play", tr("Tocar"), "PlayPause");
+        let next = button("skip", tr("Próxima"), "Next");
         Card { root, art, title, artist, play, back, next, now: Playing::default() }
     }
 
@@ -125,7 +126,7 @@ impl Card {
         if let Some(i) = self.play.child().and_downcast::<Icon>() {
             i.set(if p.on { "pause" } else { "play" });
         }
-        self.play.update_property(&[gtk::accessible::Property::Label(if p.on { "Pausar" } else { "Tocar" })]);
+        self.play.update_property(&[gtk::accessible::Property::Label(if p.on { tr("Pausar") } else { tr("Tocar") })]);
         if self.now.name.is_empty() || self.now.art != p.art {
             ui::clear(&self.art);
             let size = px(46);
@@ -154,7 +155,7 @@ impl Card {
             };
             self.art.append(&w);
         }
-        self.root.update_property(&[gtk::accessible::Property::Label(&format!("{}, em {}", p.title, p.app))]);
+        self.root.update_property(&[gtk::accessible::Property::Label(&tf!("{}, em {}", p.title, p.app))]);
         self.now = p;
     }
 }

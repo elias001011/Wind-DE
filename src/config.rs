@@ -1,6 +1,7 @@
 //! Preferências em ~/.config/wind/wind.conf. Sem o arquivo, valem os padrões.
 
 use crate::colors::{Accent, Theme};
+use crate::i18n::tr;
 use crate::weather::{Place, Source};
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
@@ -296,7 +297,7 @@ fn default_favorites(pinned: &[String]) -> Vec<String> {
     ];
     let mut out = pinned.to_vec();
     let basics = BASICS.iter().map(|b| format!("{b}.desktop")).filter(|id| crate::apps::find(id).is_some());
-    let rest = crate::apps::all().into_iter().filter(|a| a.category != "Sistema").map(|a| a.id);
+    let rest = crate::apps::all().into_iter().filter(|a| a.category != tr("Sistema")).map(|a| a.id);
     for id in basics.chain(rest) {
         if out.len() >= 12 {
             break;

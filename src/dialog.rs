@@ -1,6 +1,7 @@
 //! Janela do meio da tela, com o resto escurecido. É a mesma peça na senha de administrador e nas
 //! perguntas antes de desligar, reiniciar e sair.
 
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::power::{self, Action};
 use crate::ui::{self, px};
@@ -69,7 +70,7 @@ impl Dialog {
         let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(8)).margin_bottom(px(8)).wrap(true).build();
         panel.append(&note);
         let buttons = gtk::Box::builder().spacing(px(12)).homogeneous(true).build();
-        let no = gtk::Button::builder().label("Cancelar").css_classes(["pill-button"]).build();
+        let no = gtk::Button::builder().label(tr("Cancelar")).css_classes(["pill-button"]).build();
         let yes = gtk::Button::builder().label(yes).css_classes(["pill-button", "strong"]).build();
         buttons.append(&no);
         buttons.append(&yes);
@@ -147,14 +148,14 @@ fn close() {
 /// Pergunta antes de desligar, reiniciar ou sair. Enter confirma e Esc cancela.
 pub fn confirm(action: Action) {
     let (icon, title, yes) = match action {
-        Action::PowerOff => ("power", "Desligar o computador?", "Desligar"),
-        Action::Restart => ("restart", "Reiniciar o computador?", "Reiniciar"),
-        Action::Exit => ("exit", "Sair da sessão?", "Sair"),
+        Action::PowerOff => ("power", tr("Desligar o computador?"), tr("Desligar")),
+        Action::Restart => ("restart", tr("Reiniciar o computador?"), tr("Reiniciar")),
+        Action::Exit => ("exit", tr("Sair da sessão?"), tr("Sair")),
         Action::Suspend | Action::Lock => return crate::energy::run(action),
     };
     ui::close_popups();
     close();
-    let d = Dialog::new("wind-confirmar", icon, title, &["Salve o que estiver aberto.".into()], None, yes);
+    let d = Dialog::new("wind-confirmar", icon, title, &[tr("Salve o que estiver aberto.").into()], None, yes);
     d.on_cancel(close);
     let note = d.note.clone();
     d.yes.connect_clicked(move |b| {
@@ -163,7 +164,7 @@ pub fn confirm(action: Action) {
         glib::spawn_future_local(async move {
             if let Err(e) = power::run(action).await {
                 eprintln!("wind-shell: {}: {e}", b.label().unwrap_or_default());
-                note.set_label("O sistema não aceitou o pedido.");
+                note.set_label(tr("O sistema não aceitou o pedido."));
                 b.set_sensitive(true);
             }
         });

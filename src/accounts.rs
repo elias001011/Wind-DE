@@ -2,6 +2,7 @@
 //! Sem conta adicionada nada disto está instalado nem rodando.
 
 use crate::bus::{self, Props, PropsExt, Watch};
+use crate::i18n::tr;
 use gtk::gio::{self, prelude::*};
 use gtk::glib::{self, Variant};
 use std::collections::HashMap;
@@ -83,7 +84,7 @@ pub async fn watch(f: impl Fn() + 'static) -> Vec<Watch> {
 pub async fn remove(a: &Account) -> Result<(), String> {
     call(&a.path, ACCOUNT, "Remove", None).await.map(|_| ()).map_err(|e| {
         eprintln!("wind-shell: contas: {}", bus::explain(&e));
-        "A conta não pôde ser removida.".into()
+        tr("A conta não pôde ser removida.").into()
     })
 }
 

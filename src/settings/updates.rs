@@ -1,6 +1,7 @@
 //! Página Atualizações: a lista encontrada, procurar, instalar e a chave de procurar sozinho.
 
 use super::{App, Card, head, page, row, switch};
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
 use crate::updates::{self, Item, Known, Progress};
@@ -51,20 +52,20 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         line.append(&b);
         b
     };
-    let check = button("Verificar", "plain");
-    let install = button("Atualizar tudo", "strong");
+    let check = button(tr("Verificar"), "plain");
+    let install = button(tr("Atualizar tudo"), "strong");
     card.add(&line);
     root.append(&card.0);
     let lists = page();
     root.append(&lists);
 
-    root.append(&head("Verificação"));
+    root.append(&head(tr("Verificação")));
     let auto = Card::new();
     let on = app.config.get().check_updates;
     let a = app.clone();
     auto.add(&switch(
-        "Procurar atualizações sozinho",
-        "Uma vez por dia, só avisa. Desligado, a Wind só procura quando você tocar em Verificar.",
+        tr("Procurar atualizações sozinho"),
+        tr("Uma vez por dia, só avisa. Desligado, a Wind só procura quando você tocar em Verificar."),
         on,
         move |on| a.save("atualizacoes", "procurar", if on { "true" } else { "false" }),
     ));
@@ -110,19 +111,19 @@ impl Page {
         let n = k.count();
         self.app.set_badge(n);
         self.title.set_label(&match (&k.at, k.stale, n) {
-            (None, ..) => "Ainda não verificado".into(),
-            (_, true, _) => "Verifique de novo".into(),
-            (_, _, 0) => "Tudo em dia".into(),
+            (None, ..) => tr("Ainda não verificado").into(),
+            (_, true, _) => tr("Verifique de novo").into(),
+            (_, _, 0) => tr("Tudo em dia").into(),
             _ => {
                 let size = updates::size(k.bytes());
-                let count = if n == 1 { "1 atualização".into() } else { format!("{n} atualizações") };
+                let count = if n == 1 { tr("1 atualização").into() } else { tf!("{} atualizações", n) };
                 if size.is_empty() { count } else { format!("{count}, {size}") }
             }
         });
-        let when = k.at.map(|t| format!("Verificado {}.", when(t)));
+        let when = k.at.map(|t| tf!("Verificado {}.", when(t)));
         self.note.set_label(&match when {
-            None => "Toque em Verificar para procurar.".into(),
-            Some(_) if k.stale => "Algo foi instalado depois da última verificação.".into(),
+            None => tr("Toque em Verificar para procurar.").into(),
+            Some(_) if k.stale => tr("Algo foi instalado depois da última verificação.").into(),
             Some(w) if k.warning.is_empty() => w,
             Some(w) => format!("{w} {}", k.warning.replace('\n', " ")),
         });
@@ -146,10 +147,13 @@ impl Page {
                     card.add(&item(i));
                 }
             } else if !parts.is_empty() {
-                let more = if card.0.first_child().is_some() { "Mais " } else { "" };
                 let sum = Item {
-                    name: format!("{more}{} do sistema", parts.len()),
-                    detail: "Toque para ver".into(),
+                    name: if card.0.first_child().is_some() {
+                        tf!("Mais {} do sistema", parts.len())
+                    } else {
+                        tf!("{} do sistema", parts.len())
+                    },
+                    detail: tr("Toque para ver").into(),
                     bytes: parts.iter().map(|i| i.bytes).sum(),
                     icon: "package".into(),
                     ..Default::default()
@@ -172,9 +176,9 @@ impl Page {
             self.lists.append(&card.0);
         }
         if k.held > 0 && !k.stale {
-            let text = if k.held == 1 { "1 pacote espera".into() } else { format!("{} pacotes esperam", k.held) };
+            let text = if k.held == 1 { tr("1 pacote espera").into() } else { tf!("{} pacotes esperam", k.held) };
             let n =
-                ui::label(&format!("{text}: para atualizar, o sistema teria que remover outros. A Wind não faz isso sozinha."), "set-note");
+                ui::label(&tf!("{}: para atualizar, o sistema teria que remover outros. A Wind não faz isso sozinha.", text), "set-note");
             n.set_wrap(true);
             n.set_ellipsize(gtk::pango::EllipsizeMode::None);
             self.lists.append(&n);
@@ -192,11 +196,11 @@ impl Page {
             return;
         }
         self.working(true);
-        self.title.set_label("Procurando…");
-        self.note.set_label("Isso pode levar um minuto.");
+        self.title.set_label(tr("Procurando…"));
+        self.note.set_label(tr("Isso pode levar um minuto."));
         let me = self.clone();
         glib::spawn_future_local(async move {
-            let r = gio::spawn_blocking(updates::check).await.unwrap_or_else(|_| Err("A busca falhou.".into()));
+            let r = gio::spawn_blocking(updates::check).await.unwrap_or_else(|_| Err(tr("A busca falhou.").into()));
             me.working(false);
             me.open.set(false);
             match r {
@@ -206,7 +210,7 @@ impl Page {
                 }
                 Err(e) => {
                     me.show();
-                    me.title.set_label("Não consegui verificar");
+                    me.title.set_label(tr("Não consegui verificar"));
                     me.note.set_label(&e);
                 }
             }
@@ -218,7 +222,7 @@ impl Page {
             return;
         }
         if let Err(e) = updates::install() {
-            return self.note.set_label(&format!("Não consegui começar: {e}"));
+            return self.note.set_label(&tf!("Não consegui começar: {}", e));
         }
         self.follow();
     }
@@ -230,8 +234,8 @@ impl Page {
         self.install.set_visible(false);
         self.bar.set_visible(true);
         self.bar.set_fraction(0.0);
-        self.title.set_label("Atualizando");
-        self.note.set_label("Começando");
+        self.title.set_label(tr("Atualizando"));
+        self.note.set_label(tr("Começando"));
         let me = self.clone();
         glib::spawn_future_local(async move {
             let mut quiet = 0;
@@ -248,7 +252,7 @@ impl Page {
                 // O processo sumiu sem dizer como terminou.
                 quiet = if updates::installing() { 0 } else { quiet + 1 };
                 if quiet > 5 {
-                    break "A atualização parou no meio. Tente de novo.".into();
+                    break tr("A atualização parou no meio. Tente de novo.").into();
                 }
             };
             let restart = me.known.borrow().items.iter().any(|i| i.restart);
@@ -258,14 +262,14 @@ impl Page {
             if !end.is_empty() {
                 me.note.set_label(&end);
             } else if restart {
-                me.note.set_label("Reinicie para usar o kernel novo.");
+                me.note.set_label(tr("Reinicie para usar o kernel novo."));
                 me.offer_restart();
             }
         });
     }
 
     fn offer_restart(&self) {
-        let b = gtk::Button::builder().label("Reiniciar").css_classes(["pill-button", "strong"]).valign(gtk::Align::Center).build();
+        let b = gtk::Button::builder().label(tr("Reiniciar")).css_classes(["pill-button", "strong"]).valign(gtk::Align::Center).build();
         // A pergunta é a mesma do menu iniciar.
         b.connect_clicked(|_| crate::tell("reiniciar"));
         if let Some(line) = self.install.parent().and_downcast::<gtk::Box>() {
@@ -291,11 +295,11 @@ fn when(at: i64) -> String {
     let (Ok(at), Ok(now)) = (glib::DateTime::from_unix_local(at), glib::DateTime::now_local()) else { return String::new() };
     let day = |d: &glib::DateTime| (d.year(), d.day_of_year());
     let date = if day(&at) == day(&now) {
-        "hoje".into()
+        tr("hoje").to_string()
     } else if now.add_days(-1).is_ok_and(|y| day(&y) == day(&at)) {
-        "ontem".into()
+        tr("ontem").into()
     } else {
-        format!("em {:02}/{:02}", at.day_of_month(), at.month())
+        tf!("em {}", crate::clock::day_and_month(&at))
     };
-    format!("{date} às {:02}:{:02}", at.hour(), at.minute())
+    tf!("{} às {}", date, format!("{:02}:{:02}", at.hour(), at.minute()))
 }

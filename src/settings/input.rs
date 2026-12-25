@@ -1,6 +1,7 @@
 //! Página Teclado e mouse, com a lista de atalhos.
 
 use super::{App, Card, choice, head, page, slider, switch};
+use crate::i18n::tr;
 use crate::session;
 use crate::ui;
 use gtk::prelude::*;
@@ -54,7 +55,7 @@ const SHORTCUTS: [(&str, &str); 23] = [
 ];
 
 fn name(id: &str) -> String {
-    LAYOUTS.iter().find(|l| l.0 == id).map_or_else(|| id.to_string(), |l| l.1.to_string())
+    LAYOUTS.iter().find(|l| l.0 == id).map_or_else(|| id.to_string(), |l| tr(l.1).to_string())
 }
 
 /// O computador tem touchpad? O núcleo do sistema lista os aparelhos de entrada pelo nome.
@@ -77,7 +78,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         move |v: f64| app.save(GROUP, key, &format!("{v:.2}"))
     };
 
-    root.append(&head("Teclado"));
+    root.append(&head(tr("Teclado")));
     let card = Card::new();
     let system = session::system_layout();
     let mut ids: Vec<Option<String>> = vec![None];
@@ -87,49 +88,54 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     }
     let shown = move |l: &Option<String>| match (l, &system) {
         (Some(l), _) => name(l),
-        (None, Some(s)) => format!("O do sistema: {}", name(s)),
-        (None, None) => "O do sistema".into(),
+        (None, Some(s)) => tf!("O do sistema: {}", name(s)),
+        (None, None) => tr("O do sistema").into(),
     };
     let current = Rc::new(RefCell::new(i.layout.clone()));
     let first = shown(&i.layout);
     let (list, c) = (ids.clone(), current.clone());
     let options = move || list.iter().map(|l| (shown(l), *l == *c.borrow())).collect();
     let a = app.clone();
-    let layout = choice(Some("keyboard"), "Tipo de teclado", &first, options, move |n| {
+    let layout = choice(Some("keyboard"), tr("Tipo de teclado"), &first, options, move |n| {
         *current.borrow_mut() = ids[n].clone();
         a.save(GROUP, "teclado", ids[n].as_deref().unwrap_or_default());
     });
     card.add(&layout);
     root.append(&card.0);
 
-    root.append(&head("Mouse"));
+    root.append(&head(tr("Mouse")));
     let card = Card::new();
-    card.add(&slider("Velocidade do ponteiro", i.mouse_speed, speed("mouse_velocidade")));
-    card.add(&switch("Aceleração", "Desligue para jogos de mira.", i.mouse_acceleration, save("mouse_aceleracao")));
-    card.add(&switch("Rolagem natural", "A página segue o movimento da mão.", i.natural_mouse, save("mouse_rolagem_natural")));
-    card.add(&switch("Canhoto", "Troca o botão esquerdo pelo direito.", i.left_handed, save("canhoto")));
+    card.add(&slider(tr("Velocidade do ponteiro"), i.mouse_speed, speed("mouse_velocidade")));
+    card.add(&switch(tr("Aceleração"), tr("Desligue para jogos de mira."), i.mouse_acceleration, save("mouse_aceleracao")));
+    card.add(&switch(tr("Rolagem natural"), tr("A página segue o movimento da mão."), i.natural_mouse, save("mouse_rolagem_natural")));
+    card.add(&switch(tr("Canhoto"), tr("Troca o botão esquerdo pelo direito."), i.left_handed, save("canhoto")));
     root.append(&card.0);
 
     if has_touchpad(&std::fs::read_to_string("/proc/bus/input/devices").unwrap_or_default()) {
-        root.append(&head("Touchpad"));
+        root.append(&head(tr("Touchpad")));
         let card = Card::new();
-        card.add(&slider("Velocidade do ponteiro", i.touchpad_speed, speed("touchpad_velocidade")));
-        card.add(&switch("Tocar para clicar", "", i.tap, save("touchpad_toque")));
-        card.add(&switch("Rolagem natural", "A página segue o movimento dos dedos.", i.natural_touchpad, save("touchpad_rolagem_natural")));
+        card.add(&slider(tr("Velocidade do ponteiro"), i.touchpad_speed, speed("touchpad_velocidade")));
+        card.add(&switch(tr("Tocar para clicar"), "", i.tap, save("touchpad_toque")));
+        card.add(&switch(
+            tr("Rolagem natural"),
+            tr("A página segue o movimento dos dedos."),
+            i.natural_touchpad,
+            save("touchpad_rolagem_natural"),
+        ));
         root.append(&card.0);
     }
 
-    root.append(&head("Copiar e colar"));
+    root.append(&head(tr("Copiar e colar")));
     let card = Card::new();
-    let hint = "Super + V mostra o que você copiou. Fica só na memória, e senhas não entram.";
+    let hint = tr("Super + V mostra o que você copiou. Fica só na memória, e senhas não entram.");
     let clips = app.config.get().clips;
-    card.add(&super::toggle(app, "text", "Guardar o histórico", hint, clips, "copiar", "historico"));
+    card.add(&super::toggle(app, "text", tr("Guardar o histórico"), hint, clips, "copiar", "historico"));
     root.append(&card.0);
 
-    root.append(&head("Atalhos"));
+    root.append(&head(tr("Atalhos")));
     let card = Card::new();
     for (keys, what) in SHORTCUTS {
-        card.add(&super::row(None, what, "", Some(ui::label(keys, "set-keys").upcast_ref())));
+        card.add(&super::row(None, tr(what), "", Some(ui::label(tr(keys), "set-keys").upcast_ref())));
     }
     card.0.add_css_class("set-tight");
     root.append(&card.0);

@@ -4,6 +4,7 @@
 
 use crate::colors::{self, Accent, Theme};
 use crate::config::{self, Config, Input, Look, Windows};
+use crate::i18n::tr;
 use gtk::glib;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -82,7 +83,7 @@ fn write(config: &Config) -> io::Result<bool> {
         ("rc.xml", insert(&rc, &(windows(&d.windows) + &font(&d.look) + &magnifier(d.magnifier) + &libinput(&d.input)))),
         ("themerc-override", frame),
         ("environment", format!("{keyboard}{}", read("environment"))),
-        ("menu.xml", read("menu.xml")),
+        ("menu.xml", menu(read("menu.xml"))),
         ("autostart", read("autostart")),
         ("shutdown", read("shutdown")),
     ] {
@@ -115,6 +116,22 @@ fn insert(xml: &str, block: &str) -> String {
     }
 }
 
+/// Os menus de botão direito da Wind no idioma da pessoa. Os que ela mesma escreveu ficam como estão.
+fn menu(xml: String) -> String {
+    const LABELS: [&str; 9] = [
+        "Minimizar",
+        "Maximizar",
+        "Tela cheia",
+        "Sempre no topo",
+        "Fechar",
+        "Menu iniciar",
+        "Painel do sistema",
+        "Configurações",
+        "Capturar tela",
+    ];
+    LABELS.iter().fold(xml, |x, l| x.replace(&format!("label=\"{l}\""), &format!("label=\"{}\"", tr(l))))
+}
+
 /// Encaixe, espaço entre janelas e quantidade de áreas de trabalho.
 fn windows(w: &Windows) -> String {
     let yes = |b: bool| if b { "yes" } else { "no" };
@@ -122,10 +139,11 @@ fn windows(w: &Windows) -> String {
     let range = if w.snap { 10 } else { 0 };
     format!(
         "  <core><gap>{}</gap></core>\n  <snapping><range inner=\"{range}\" outer=\"{range}\" /><topMaximize>{}</topMaximize></snapping>\n  \
-         <desktops number=\"{}\" prefix=\"Área\" popupTime=\"700\" />\n",
+         <desktops number=\"{}\" prefix=\"{}\" popupTime=\"700\" />\n",
         w.gap,
         yes(w.maximize),
-        w.count()
+        w.count(),
+        tr("Área")
     )
 }
 

@@ -5,6 +5,7 @@
 //! janela for fechada no meio.
 
 use crate::config::Config;
+use crate::i18n::tr;
 use crate::notices::Notices;
 use crate::{dock, lock};
 use gtk::gio::prelude::*;
@@ -208,8 +209,8 @@ fn private_apt() -> std::io::Result<PathBuf> {
 type Apt = (Vec<Item>, u32, Option<String>);
 
 fn check_apt() -> Result<Apt, String> {
-    let conf = private_apt().map_err(|e| format!("Não consegui preparar o apt: {e}"))?;
-    let apt = |args: &[&str]| output(Command::new("apt-get").args(args).env("APT_CONFIG", &conf)).ok_or("O apt não abriu.".to_string());
+    let conf = private_apt().map_err(|e| tf!("Não consegui preparar o apt: {}", e))?;
+    let apt = |args: &[&str]| output(Command::new("apt-get").args(args).env("APT_CONFIG", &conf)).ok_or(tr("O apt não abriu.").to_string());
     let up = apt(&["update", "-q", "--error-on=any"])?;
     let mut warning = None;
     if !up.status.success() {
@@ -221,14 +222,14 @@ fn check_apt() -> Result<Apt, String> {
             .flatten()
             .any(|f| f.file_name().to_string_lossy().contains("Packages"));
         if !have || !gio::NetworkMonitor::default().is_network_available() {
-            return Err("Não consegui falar com os servidores. Confira a internet.".into());
+            return Err(tr("Não consegui falar com os servidores. Confira a internet.").into());
         }
         warning =
-            Some(if hosts.is_empty() { "Uma das fontes do apt falhou.".into() } else { format!("Sem resposta de {}.", hosts.join(", ")) });
+            Some(if hosts.is_empty() { tr("Uma das fontes do apt falhou.").into() } else { tf!("Sem resposta de {}.", hosts.join(", ")) });
     }
     let plan = apt(&["-s", "--with-new-pkgs", "upgrade"])?;
     if !plan.status.success() {
-        return Err(format!("O apt encontrou um problema: {}", first_error(&String::from_utf8_lossy(&plan.stderr))));
+        return Err(tf!("O apt encontrou um problema: {}", first_error(&String::from_utf8_lossy(&plan.stderr))));
     }
     let plan = String::from_utf8_lossy(&plan.stdout).into_owned();
     let uris = apt(&["--print-uris", "-y", "--with-new-pkgs", "upgrade"])?;
@@ -249,7 +250,7 @@ fn failed_hosts(text: &str) -> Vec<String> {
 }
 
 fn first_error(text: &str) -> String {
-    let line = text.lines().find_map(|l| l.strip_prefix("E: ").or(l.strip_prefix("dpkg: error: "))).unwrap_or("sem detalhes");
+    let line = text.lines().find_map(|l| l.strip_prefix("E: ").or(l.strip_prefix("dpkg: error: "))).unwrap_or(tr("sem detalhes"));
     line.chars().take(160).collect()
 }
 
@@ -296,8 +297,8 @@ fn short(version: &str) -> &str {
 
 fn versions(old: Option<&str>, new: &str) -> String {
     match old {
-        None => format!("Novo, {}", short(new)),
-        Some(old) if short(old) == short(new) => format!("{}, correção", short(new)),
+        None => tf!("Novo, {}", short(new)),
+        Some(old) if short(old) == short(new) => tf!("{}, correção", short(new)),
         Some(old) => format!("{} → {}", short(old), short(new)),
     }
 }
@@ -311,9 +312,9 @@ fn group(all: &[Package], sizes: &HashMap<String, u64>, app: impl Fn(&str) -> Op
     for p in all {
         let is = |list: &[&str]| list.iter().any(|k| p.name.starts_with(k));
         if is(&KERNEL) {
-            groups.entry("Kernel do Linux").or_default().push(p);
+            groups.entry(tr("Kernel do Linux")).or_default().push(p);
         } else if is(&MESA) {
-            groups.entry("Mesa (placa de vídeo)").or_default().push(p);
+            groups.entry(tr("Mesa (placa de vídeo)")).or_default().push(p);
         } else {
             let name = if p.name == "wind" { Some("Wind".into()) } else { app(&p.name) };
             out.push(Item {
@@ -332,7 +333,7 @@ fn group(all: &[Package], sizes: &HashMap<String, u64>, app: impl Fn(&str) -> Op
         let main = list.iter().find(|p| p.old.is_some()).unwrap_or(&list[0]);
         out.push(Item {
             name: name.into(),
-            detail: versions(main.old.as_deref(), &main.new) + if kernel { ", pede para reiniciar" } else { "" },
+            detail: versions(main.old.as_deref(), &main.new) + if kernel { tr(", pede para reiniciar") } else { "" },
             bytes: list.iter().filter_map(|p| sizes.get(&p.name)).sum(),
             icon: if kernel { "chip" } else { "package" }.into(),
             restart: kernel,
@@ -360,14 +361,14 @@ fn app_name(package: &str) -> Option<String> {
 }
 
 fn check_flatpak() -> Result<Vec<Item>, String> {
-    let run = |args: &[&str]| output(Command::new("flatpak").args(args)).ok_or("O Flatpak não abriu.".to_string());
+    let run = |args: &[&str]| output(Command::new("flatpak").args(args)).ok_or(tr("O Flatpak não abriu.").to_string());
     let text = |o: &Output| String::from_utf8_lossy(&o.stdout).into_owned();
     if text(&run(&["remotes", "--columns=name"])?).trim().is_empty() {
         return Ok(Vec::new());
     }
     let new = run(&["remote-ls", "--updates", "--columns=ref,name,version,download-size"])?;
     if !new.status.success() {
-        return Err("O Flatpak não conseguiu falar com o servidor.".into());
+        return Err(tr("O Flatpak não conseguiu falar com o servidor.").into());
     }
     let old = text(&run(&["list", "--columns=ref,version"])?);
     Ok(flatpaks(&text(&new), &old))
@@ -388,7 +389,7 @@ fn flatpaks(new: &str, old: &str) -> Vec<Item> {
             let old = have.get(bare(r)).copied().unwrap_or_default();
             let detail = match (old, version) {
                 (_, "") | ("", _) => "Flatpak".into(),
-                (o, n) if o == n => format!("{n}, correção"),
+                (o, n) if o == n => tf!("{}, correção", n),
                 (o, n) => format!("{o} → {n}"),
             };
             let name = if name.is_empty() { id } else { name };
@@ -480,37 +481,37 @@ pub fn install_now() -> glib::ExitCode {
     let share = if apt && flatpak { 80.0 } else { 100.0 };
     let mut trouble = Vec::new();
     if apt {
-        say(&Progress { text: "Esperando a senha de administrador".into(), ..Default::default() });
+        say(&Progress { text: tr("Esperando a senha de administrador").into(), ..Default::default() });
         match install_apt(share) {
             Ok(()) => {}
             Err(e) if e.is_empty() => {
                 // A pessoa cancelou a senha: não faz mais nada.
-                say(&Progress { end: Some("Nada foi instalado.".into()), ..Default::default() });
+                say(&Progress { end: Some(tr("Nada foi instalado.").into()), ..Default::default() });
                 return glib::ExitCode::SUCCESS;
             }
             Err(e) => trouble.push(e),
         }
     }
     if flatpak {
-        say(&Progress { percent: if apt { share } else { 5.0 }, text: "Atualizando os Flatpaks".into(), end: None });
+        say(&Progress { percent: if apt { share } else { 5.0 }, text: tr("Atualizando os Flatpaks").into(), end: None });
         // O próprio Flatpak pede autorização se o sistema exigir.
         match output(Command::new("flatpak").args(["update", "-y", "--noninteractive"])) {
             Some(o) if o.status.success() => {}
-            _ => trouble.push("O Flatpak não conseguiu atualizar tudo.".into()),
+            _ => trouble.push(tr("O Flatpak não conseguiu atualizar tudo.").into()),
         }
     }
     let rest =
         Known { at: Some(now()), held: k.held, items: if trouble.is_empty() { Vec::new() } else { k.items.clone() }, ..Default::default() };
     store(&rest);
-    say(&Progress { percent: 100.0, text: "Pronto".into(), end: Some(trouble.join(" ")) });
+    say(&Progress { percent: 100.0, text: tr("Pronto").into(), end: Some(trouble.join(" ")) });
     let body = if !trouble.is_empty() {
-        "Nem tudo foi instalado. Veja em Configurações."
+        tr("Nem tudo foi instalado. Veja em Configurações.")
     } else if k.items.iter().any(|i| i.restart) {
-        "Reinicie quando puder para usar o kernel novo."
+        tr("Reinicie quando puder para usar o kernel novo.")
     } else {
-        "Tudo em dia."
+        tr("Tudo em dia.")
     };
-    notify("Atualizações instaladas", body);
+    notify(tr("Atualizações instaladas"), body);
     if trouble.is_empty() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE }
 }
 
@@ -521,7 +522,7 @@ fn install_apt(share: f64) -> Result<(), String> {
         .arg(HELPER)
         .stdin(Stdio::null())
         .spawn()
-        .map_err(|_| "Falta o programa pkexec para pedir a senha.".to_string())?;
+        .map_err(|_| tr("Falta o programa pkexec para pedir a senha.").to_string())?;
     let status = loop {
         if let Ok(Some(s)) = child.try_wait() {
             break s;
@@ -536,17 +537,17 @@ fn install_apt(share: f64) -> Result<(), String> {
         Some(0) => Ok(()),
         // 126 é cancelado e 127 é sem autorização (senha errada até o fim, por exemplo).
         Some(126) => Err(String::new()),
-        Some(127) => Err("A senha de administrador não foi confirmada.".into()),
+        Some(127) => Err(tr("A senha de administrador não foi confirmada.").into()),
         _ => {
             let log = std::fs::read_to_string(HELPER_LOG).unwrap_or_default();
             Err(match first_error(&log) {
                 _ if log.lines().any(|l| l == "E: PONTO") => {
-                    "Não consegui criar o ponto de restauração, então não atualizei nada. Veja a página Restauração.".into()
+                    tr("Não consegui criar o ponto de restauração, então não atualizei nada. Veja a página Restauração.").into()
                 }
                 e if e.to_lowercase().contains("lock") => {
-                    "Outro programa está instalando pacotes. Tente de novo quando ele terminar.".into()
+                    tr("Outro programa está instalando pacotes. Tente de novo quando ele terminar.").into()
                 }
-                e => format!("O apt parou: {e}."),
+                e => tf!("O apt parou: {}.", e),
             })
         }
     }
@@ -560,12 +561,12 @@ fn apt_status(text: &str) -> Option<(f64, String)> {
     // A linha "etapa" separa ler as listas (5% da barra), baixar e instalar.
     let installing = text.lines().any(|l| l == "etapa:instalar");
     Some(match kind {
-        "etapa" if what == "ponto" => (0.0, "Criando um ponto de restauração".into()),
-        "etapa" if what == "esperar" => (0.0, "Esperando outro programa terminar de instalar".into()),
-        "pmstatus" => (55.0 + percent * 0.45, format!("Instalando {}", what.split(':').next().unwrap_or(what))),
-        "dlstatus" if installing => (5.0 + percent * 0.5, "Baixando".into()),
-        _ if installing => (5.0, "Baixando".into()),
-        _ => (percent * 0.05, "Conferindo as versões".into()),
+        "etapa" if what == "ponto" => (0.0, tr("Criando um ponto de restauração").into()),
+        "etapa" if what == "esperar" => (0.0, tr("Esperando outro programa terminar de instalar").into()),
+        "pmstatus" => (55.0 + percent * 0.45, tf!("Instalando {}", what.split(':').next().unwrap_or(what))),
+        "dlstatus" if installing => (5.0 + percent * 0.5, tr("Baixando").into()),
+        _ if installing => (5.0, tr("Baixando").into()),
+        _ => (percent * 0.05, tr("Conferindo as versões").into()),
     })
 }
 
@@ -653,9 +654,9 @@ impl Schedule {
         let k = known();
         if done && k.count() > 0 && k.items != before.items {
             let n = k.count();
-            let title = if n == 1 { "1 atualização".into() } else { format!("{n} atualizações") };
+            let title = if n == 1 { tr("1 atualização").into() } else { tf!("{} atualizações", n) };
             let size = size(k.bytes());
-            let body = if size.is_empty() { "Clique para ver.".into() } else { format!("{size} para baixar. Clique para ver.") };
+            let body = if size.is_empty() { tr("Clique para ver.").into() } else { tf!("{} para baixar. Clique para ver.", size) };
             self.notices.say("restart", &title, &body, Some(Rc::new(|| crate::settings_page("atualizacoes"))));
         }
         self.wait(if done { DAY } else { LATER });

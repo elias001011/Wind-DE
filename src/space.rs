@@ -2,6 +2,7 @@
 //!
 //! As somas leem muitos arquivos: só rodam com a página aberta e param quando ela sai da tela.
 
+use crate::i18n::{portuguese, tr};
 use gtk::glib;
 use std::collections::HashSet;
 use std::ffi::CString;
@@ -22,7 +23,8 @@ pub fn size(bytes: u64) -> String {
     };
     // Uma casa só onde ela diz alguma coisa.
     let small = v < 10.0 && matches!(unit, "GB" | "TB");
-    format!("{} {unit}", if small { format!("{v:.1}") } else { format!("{v:.0}") }.replace('.', ","))
+    let n = if small { format!("{v:.1}") } else { format!("{v:.0}") };
+    format!("{} {unit}", if portuguese() { n.replace('.', ",") } else { n })
 }
 
 /// "412.5 MB", como os programas escrevem.
@@ -52,8 +54,8 @@ pub struct Disk {
 impl Disk {
     pub fn name(&self) -> String {
         match self.at.to_str() {
-            Some("/") => "Sistema".into(),
-            Some("/home") => "Pasta pessoal".into(),
+            Some("/") => tr("Sistema").into(),
+            Some("/home") => tr("Pasta pessoal").into(),
             _ => self.at.file_name().map_or_else(|| self.at.display().to_string(), |n| n.to_string_lossy().into_owned()),
         }
     }
@@ -228,8 +230,8 @@ pub fn empty_trash(items: &[PathBuf]) -> Result<(), String> {
     }
     match failed {
         0 => Ok(()),
-        1 => Err("1 item da lixeira não pôde ser apagado.".into()),
-        n => Err(format!("{n} itens da lixeira não puderam ser apagados.")),
+        1 => Err(tr("1 item da lixeira não pôde ser apagado.").into()),
+        n => Err(tf!("{} itens da lixeira não puderam ser apagados.", n)),
     }
 }
 
@@ -273,7 +275,7 @@ fn refs(text: &str) -> Vec<String> {
 
 pub fn remove_unused_flatpaks() -> Result<(), String> {
     let out = Command::new("flatpak").args(["uninstall", "--unused", "-y", "--noninteractive"]).stdin(Stdio::null()).output();
-    if out.is_ok_and(|o| o.status.success()) { Ok(()) } else { Err("O Flatpak não conseguiu limpar.".into()) }
+    if out.is_ok_and(|o| o.status.success()) { Ok(()) } else { Err(tr("O Flatpak não conseguiu limpar.").into()) }
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! Bluetooth pelo BlueZ.
 
 use crate::bus::{self, Props, PropsExt};
+use crate::i18n::tr;
 use gtk::gio;
 use gtk::glib::{self, prelude::*};
 use std::cell::RefCell;
@@ -126,11 +127,11 @@ pub async fn forget(c: &gio::DBusConnection, adapter: &str, d: &Device) -> Resul
 pub fn explain(e: &glib::Error) -> String {
     let name = gio::DBusError::remote_error(e).map(|n| n.to_string()).unwrap_or_default();
     match name.rsplit('.').next().unwrap_or_default() {
-        "AuthenticationFailed" | "AuthenticationRejected" => "O código não foi aceito.".into(),
-        "AuthenticationCanceled" => "O pareamento foi cancelado.".into(),
-        "AuthenticationTimeout" => "O aparelho demorou para responder. Coloque-o no modo de parear e tente de novo.".into(),
-        "ConnectionAttemptFailed" | "Failed" | "NotAvailable" => "O aparelho não respondeu. Veja se está ligado e por perto.".into(),
-        _ => format!("Não deu certo: {}", bus::explain(e)),
+        "AuthenticationFailed" | "AuthenticationRejected" => tr("O código não foi aceito.").into(),
+        "AuthenticationCanceled" => tr("O pareamento foi cancelado.").into(),
+        "AuthenticationTimeout" => tr("O aparelho demorou para responder. Coloque-o no modo de parear e tente de novo.").into(),
+        "ConnectionAttemptFailed" | "Failed" | "NotAvailable" => tr("O aparelho não respondeu. Veja se está ligado e por perto.").into(),
+        _ => tf!("Não deu certo: {}", bus::explain(e)),
     }
 }
 

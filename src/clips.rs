@@ -3,6 +3,7 @@
 //! Programas de senha marcam o que é secreto, e isso nunca entra na lista.
 
 use crate::config::Config;
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::wl::{self, Inbox};
@@ -336,10 +337,10 @@ impl Clips {
         popup.panel.add_css_class("notices");
         popup.panel.set_size_request(px(460), -1);
         let head = gtk::Box::builder().css_classes(["notices-head"]).build();
-        let title = ui::label("Copiar e colar", "notices-title");
+        let title = ui::label(tr("Copiar e colar"), "notices-title");
         title.set_hexpand(true);
         head.append(&title);
-        let clear = gtk::Button::builder().label("Limpar").css_classes(["text-button"]).build();
+        let clear = gtk::Button::builder().label(tr("Limpar")).css_classes(["text-button"]).build();
         head.append(&clear);
         popup.panel.append(&head);
         let rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).build();
@@ -354,7 +355,7 @@ impl Clips {
         );
         let empty = gtk::Label::builder().css_classes(["empty"]).justify(gtk::Justification::Center).wrap(true).max_width_chars(1).build();
         popup.panel.append(&empty);
-        let turn_on = gtk::Button::builder().label("Ligar").css_classes(["pill-button", "strong"]).halign(gtk::Align::Center).build();
+        let turn_on = gtk::Button::builder().label(tr("Ligar")).css_classes(["pill-button", "strong"]).halign(gtk::Align::Center).build();
         turn_on.set_margin_bottom(px(14));
         popup.panel.append(&turn_on);
 
@@ -401,9 +402,9 @@ impl Clips {
         w.turn_on.set_visible(!on);
         w.empty.set_visible(list.is_empty());
         w.empty.set_label(if on {
-            "Nada copiado ainda"
+            tr("Nada copiado ainda")
         } else {
-            "O histórico está desligado.\nLigado, ele guarda na memória o que você copiar e esquece tudo ao sair."
+            tr("O histórico está desligado.\nLigado, ele guarda na memória o que você copiar e esquece tudo ao sair.")
         });
         let mut first = None;
         for clip in list {
@@ -448,12 +449,12 @@ impl Clips {
                         p.set_paintable(Some(&t));
                     }
                 });
-                "Imagem".into()
+                tr("Imagem").into()
             }
             _ => {
                 line.append(&Icon::new("app", px(20)));
-                line.append(&ui::label("Conteúdo de aplicativo", "clip-text"));
-                "Conteúdo de aplicativo".into()
+                line.append(&ui::label(tr("Conteúdo de aplicativo"), "clip-text"));
+                tr("Conteúdo de aplicativo").into()
             }
         };
         let button = gtk::Button::builder().child(&line).css_classes(["clip"]).build();
@@ -492,7 +493,7 @@ impl Clips {
         });
         button.add_controller(keys);
         let row = gtk::Overlay::builder().child(&button).css_classes(["clip-row"]).build();
-        let x = ui::icon_button("close", px(14), "Tirar da lista", "clip-close");
+        let x = ui::icon_button("close", px(14), tr("Tirar da lista"), "clip-close");
         x.set_halign(gtk::Align::End);
         x.set_valign(gtk::Align::Start);
         x.set_focusable(false);

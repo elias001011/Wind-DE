@@ -1,10 +1,13 @@
 [Desktop Entry]
-Name=Configurações
-Comment=Aparência, tela, energia, teclado e atualizações
+Name=Settings
+Name[pt]=Configurações
+Comment=Appearance, display, power, keyboard and updates
+Comment[pt]=Aparência, tela, energia, teclado e atualizações
 Exec=wind-shell configuracoes
 Icon=wind-configuracoes
 Type=Application
 Categories=Settings;
-Keywords=wind;ajustes;preferências;tema;papel de parede;plano de fundo;resolução;monitor;bateria;suspender;mouse;teclado;atualizar;update;settings;
+Keywords=wind;preferences;theme;wallpaper;background;resolution;monitor;battery;sleep;mouse;keyboard;update;
+Keywords[pt]=wind;ajustes;preferências;tema;papel de parede;plano de fundo;resolução;monitor;bateria;suspender;mouse;teclado;atualizar;update;settings;
 OnlyShowIn=Wind;
 SingleMainWindow=true

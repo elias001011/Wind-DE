@@ -3,6 +3,7 @@
 
 use crate::bus::{self, PropsExt};
 use crate::config::{ByPower, Config, Energy, Lid, PowerButton};
+use crate::i18n::tr;
 use crate::notices::Notices;
 use crate::power::{self, Action};
 use crate::wl::{Command, Commands};
@@ -101,8 +102,8 @@ impl Rules {
             return;
         }
         // Suspender ao fechar a tampa é o que o sistema já faz, inclusive cuidando de monitor externo.
-        hold(&self.lid_hold, new.lid != Lid::Suspend, "handle-lid-switch", "Tampa do notebook").await;
-        hold(&self.button_hold, new.button != PowerButton::PowerOff, "handle-power-key", "Botão de ligar").await;
+        hold(&self.lid_hold, new.lid != Lid::Suspend, "handle-lid-switch", tr("Tampa do notebook")).await;
+        hold(&self.button_hold, new.button != PowerButton::PowerOff, "handle-power-key", tr("Botão de ligar")).await;
         self.lid();
     }
 
@@ -148,8 +149,9 @@ impl Rules {
         }
         if let Some(level) = low(charge, self.warned.get()) {
             self.warned.set(level);
-            let body = if level <= LOW[2] { "Ligue na tomada agora para não perder nada." } else { "Ligue na tomada quando puder." };
-            self.notices.warn("battery-low", &format!("Bateria em {charge:.0}%"), body);
+            let body =
+                if level <= LOW[2] { tr("Ligue na tomada agora para não perder nada.") } else { tr("Ligue na tomada quando puder.") };
+            self.notices.warn("battery-low", &tf!("Bateria em {}%", charge.round()), body);
         }
     }
 

@@ -2,6 +2,7 @@
 
 use crate::clock::{self, Clock};
 use crate::config::Config;
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::weather_view::Sky;
@@ -70,7 +71,7 @@ impl Menu {
 
         // Busca.
         let search = gtk::Box::builder().css_classes(["search"]).spacing(px(14)).build();
-        let entry = gtk::Entry::builder().placeholder_text("Pesquisar").hexpand(true).has_frame(false).build();
+        let entry = gtk::Entry::builder().placeholder_text(tr("Pesquisar")).hexpand(true).has_frame(false).build();
         search.append(&Icon::new("search", px(20)));
         search.append(&entry);
         popup.panel.append(&search);
@@ -82,9 +83,9 @@ impl Menu {
         let home = gtk::Box::builder().spacing(px(22)).build();
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).hexpand(true).build();
         let fav_card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(10)).build();
-        fav_card.append(&ui::label("Favoritos", "section"));
+        fav_card.append(&ui::label(tr("Favoritos"), "section"));
         let favorites = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(4)).valign(gtk::Align::Start).build();
-        let favorites_empty = ui::label("Clique com o botão direito em um aplicativo para trazê-lo para cá.", "dim");
+        let favorites_empty = ui::label(tr("Clique com o botão direito em um aplicativo para trazê-lo para cá."), "dim");
         favorites_empty.set_wrap(true);
         // Quatro linhas à vista; com mais favoritos, a área rola.
         let fav_scroll = gtk::ScrolledWindow::builder()
@@ -143,8 +144,12 @@ impl Menu {
         let order_line = gtk::Box::builder().build();
         order_line.append(&order_text);
         order_line.append(&Icon::new("down", px(17)));
-        let order =
-            gtk::Button::builder().child(&order_line).css_classes(["order"]).tooltip_text("Mudar a ordem").focus_on_click(false).build();
+        let order = gtk::Button::builder()
+            .child(&order_line)
+            .css_classes(["order"])
+            .tooltip_text(tr("Mudar a ordem"))
+            .focus_on_click(false)
+            .build();
         all.append(&order);
         let list = gio::ListStore::new::<glib::BoxedAnyObject>();
         let list_view = gtk::ListView::builder()
@@ -223,11 +228,11 @@ impl Menu {
             }
         });
         for (icon, text, action) in [
-            ("restart", "Reiniciar", power::Action::Restart),
-            ("power", "Desligar", power::Action::PowerOff),
-            ("moon", "Suspender", power::Action::Suspend),
-            ("lock", "Bloquear", power::Action::Lock),
-            ("exit", "Sair", power::Action::Exit),
+            ("restart", tr("Reiniciar"), power::Action::Restart),
+            ("power", tr("Desligar"), power::Action::PowerOff),
+            ("moon", tr("Suspender"), power::Action::Suspend),
+            ("lock", tr("Bloquear"), power::Action::Lock),
+            ("exit", tr("Sair"), power::Action::Exit),
         ] {
             session.append(&me.session_button(icon, text, action));
         }
@@ -345,7 +350,7 @@ impl Menu {
         let mut rows: Vec<Row> = Vec::with_capacity(apps.len() + 12);
         if self.config.get().by_category {
             let mut cats: Vec<&str> = apps.iter().map(|a| a.category).collect();
-            cats.sort_by_key(|c| (*c == "Outros", apps::fold(c)));
+            cats.sort_by_key(|c| (*c == tr("Outros"), apps::fold(c)));
             cats.dedup();
             for c in cats {
                 rows.push(Row::Header(c.into()));
@@ -471,7 +476,7 @@ impl Menu {
                     let home = glib::home_dir();
                     let parent = f.path.parent().unwrap_or(&f.path);
                     let shown = match parent.strip_prefix(&home) {
-                        Ok(p) if p.as_os_str().is_empty() => "Pasta pessoal".to_string(),
+                        Ok(p) if p.as_os_str().is_empty() => tr("Pasta pessoal").to_string(),
                         Ok(p) => p.display().to_string(),
                         Err(_) => parent.display().to_string(),
                     };
@@ -481,12 +486,12 @@ impl Menu {
                 }
                 Row::Cloud(f) => {
                     name.set_label(&f.name);
-                    detail.set_label(if f.folder.is_empty() { "Na nuvem" } else { &f.folder });
+                    detail.set_label(if f.folder.is_empty() { tr("Na nuvem") } else { &f.folder });
                     detail.set_visible(true);
                     image.set_from_gicon(&file_icon(f.name.as_ref(), f.is_dir));
                 }
                 Row::Web(q) => {
-                    name.set_label(&format!("Pesquisar “{q}” na web"));
+                    name.set_label(&tf!("Pesquisar “{}” na web", q));
                     icons.set_visible_child_name("own");
                 }
             }
@@ -506,8 +511,8 @@ impl Menu {
             let fav = me.config.get().favorites.contains(&a.id);
             let pin = me.config.get().pinned.contains(&a.id);
             for (text, favorite) in [
-                (if fav { "Tirar dos favoritos" } else { "Adicionar aos favoritos" }, true),
-                (if pin { "Tirar da dock" } else { "Fixar na dock" }, false),
+                (if fav { tr("Tirar dos favoritos") } else { tr("Adicionar aos favoritos") }, true),
+                (if pin { tr("Tirar da dock") } else { tr("Fixar na dock") }, false),
             ] {
                 let b = gtk::Button::builder().child(&ui::label(text, "menu-text")).css_classes(["menu-row"]).build();
                 let (me, id, p) = (Rc::downgrade(&me), a.id.clone(), pop.downgrade());
@@ -615,8 +620,8 @@ impl Menu {
         let mut rows = Vec::new();
         let kept = found.apps.len();
         for (title, list) in [
-            ("Aplicativos", found.apps.clone()),
-            ("Arquivos", found.files.iter().cloned().map(Row::File).collect()),
+            (tr("Aplicativos"), found.apps.clone()),
+            (tr("Arquivos"), found.files.iter().cloned().map(Row::File).collect()),
             ("Nextcloud", found.cloud.iter().cloned().map(Row::Cloud).collect()),
         ] {
             if !list.is_empty() {
@@ -626,11 +631,11 @@ impl Menu {
         }
         let late = !(found.files.is_empty() && found.cloud.is_empty());
         if self.config.get().menu.find_web {
-            rows.push(Row::Header("Web".into()));
+            rows.push(Row::Header(tr("Web").into()));
             rows.push(Row::Web(query.into()));
         }
         if rows.is_empty() {
-            rows.push(Row::Header("Nada encontrado".into()));
+            rows.push(Row::Header(tr("Nada encontrado").into()));
         }
         replace(&self.results, rows);
         // Quando os arquivos chegam depois, não tira a seleção de um aplicativo já escolhido.
@@ -685,7 +690,7 @@ impl Menu {
                     Ok(()) => me.popup.close(),
                     Err(e) => {
                         eprintln!("wind-shell: {text}: {e}");
-                        me.hint.set_label("O sistema não aceitou o pedido");
+                        me.hint.set_label(tr("O sistema não aceitou o pedido"));
                     }
                 }
             });
@@ -696,7 +701,7 @@ impl Menu {
     // Ordem da lista.
 
     fn show_order(&self) {
-        self.order_text.set_label(if self.config.get().by_category { "Categorias" } else { "A a Z" });
+        self.order_text.set_label(if self.config.get().by_category { tr("Categorias") } else { tr("A a Z") });
     }
 
     fn choose_order(self: &Rc<Self>, anchor: &gtk::Button) {
@@ -704,7 +709,7 @@ impl Menu {
         let pop =
             gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).position(gtk::PositionType::Bottom).build();
         let now = self.config.get().by_category;
-        for (text, by_category) in [("A a Z", false), ("Categorias", true)] {
+        for (text, by_category) in [(tr("A a Z"), false), (tr("Categorias"), true)] {
             let line = gtk::Box::builder().spacing(24).build();
             let label = ui::label(text, "menu-text");
             label.set_hexpand(true);

@@ -2,6 +2,7 @@
 //! Só existe com a opção ligada; desligada, não há janela nem nada olhando a pasta.
 
 use crate::config::{Config, IconSize};
+use crate::i18n::tr;
 use crate::ui::{self, px};
 use crate::{apps, images};
 use gtk::prelude::*;
@@ -178,11 +179,11 @@ impl Desk {
             let (Some(b), Some(me)) = (b.upgrade(), me.upgrade()) else { return };
             b.grab_focus();
             let i = it.clone();
-            let mut entries: Vec<ui::Entry> = vec![("Abrir".into(), Box::new(move || i.open()))];
+            let mut entries: Vec<ui::Entry> = vec![(tr("Abrir").into(), Box::new(move || i.open()))];
             if let Target::File(p) | Target::App(p) = &it.target {
                 let p = p.clone();
                 entries.push((
-                    "Mover para a lixeira".into(),
+                    tr("Mover para a lixeira").into(),
                     Box::new(move || {
                         if let Err(e) = gio::File::for_path(&p).trash(gio::Cancellable::NONE) {
                             eprintln!("wind-shell: não consegui mover para a lixeira: {e}");
@@ -275,7 +276,7 @@ impl From<Found> for Item {
         let themed = |names: &[&str]| Some(gio::ThemedIcon::from_names(names).upcast());
         let Some(path) = f.path else {
             let icon = themed(if f.full { &["user-trash-full", "user-trash"] } else { &["user-trash"] });
-            return Item { name: "Lixeira".into(), icon, picture: None, target: Target::Trash };
+            return Item { name: tr("Lixeira").into(), icon, picture: None, target: Target::Trash };
         };
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         // Um atalho só vale como aplicativo se a pessoa o marcou como executável. Sem isso é um arquivo comum.

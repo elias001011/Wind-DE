@@ -1,5 +1,6 @@
 //! Aplicativos instalados: de onde veio cada um, quanto ocupa e como desinstalar.
 
+use crate::i18n::tr;
 use crate::space;
 use gtk::glib;
 use std::collections::HashMap;
@@ -127,7 +128,7 @@ pub fn plan(installed: &Installed, o: &Origin) -> Result<Plan, String> {
             let text = output("apt-get", &["-s", "-q", "remove", p]).unwrap_or_default();
             removal(&text, p, &installed.apt)
         }
-        _ => Err("Este não pode ser desinstalado por aqui.".into()),
+        _ => Err(tr("Este não pode ser desinstalado por aqui.").into()),
     }
 }
 
@@ -139,10 +140,10 @@ fn removal(text: &str, package: &str, sizes: &HashMap<String, u64>) -> Result<Pl
         .map(|p| p.split(':').next().unwrap_or(p).to_string())
         .collect();
     if out.is_empty() {
-        return Err("O sistema está ocupado instalando algo ou precisa de reparo. Tente de novo mais tarde.".into());
+        return Err(tr("O sistema está ocupado instalando algo ou precisa de reparo. Tente de novo mais tarde.").into());
     }
     if text.contains("WARNING: The following essential packages will be removed") || out.iter().any(|p| p == "wind") {
-        return Err("A Wind precisa dele para funcionar.".into());
+        return Err(tr("A Wind precisa dele para funcionar.").into());
     }
     let bytes = out.iter().filter_map(|p| sizes.get(p)).sum();
     Ok(Plan { others: out.into_iter().filter(|p| p != package).collect(), bytes })
@@ -165,13 +166,13 @@ pub async fn remove(o: &Origin) -> Result<(), String> {
                     Err(if text.contains("not allowed") || text.contains("authorized") {
                         String::new()
                     } else {
-                        "O Flatpak não conseguiu desinstalar.".into()
+                        tr("O Flatpak não conseguiu desinstalar.").into()
                     })
                 }
-                _ => Err("O Flatpak não abriu.".into()),
+                _ => Err(tr("O Flatpak não abriu.").into()),
             }
         }
-        _ => Err("Este não pode ser desinstalado por aqui.".into()),
+        _ => Err(tr("Este não pode ser desinstalado por aqui.").into()),
     }
 }
 

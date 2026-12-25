@@ -1,6 +1,7 @@
 //! Rede pelo NetworkManager.
 
 use crate::bus::{self, Object, Props, PropsExt};
+use crate::i18n::tr;
 use gtk::glib::{Variant, VariantDict, prelude::*};
 use gtk::prelude::NetworkMonitorExt;
 use gtk::{gio, glib};
@@ -205,16 +206,16 @@ fn path(p: &str) -> Variant {
 /// Conecta e espera o resultado. O NetworkManager guarda a senha das redes novas.
 /// O erro já vem pronto para mostrar.
 pub async fn connect(c: &gio::DBusConnection, n: &Network, password: Option<&str>) -> Result<(), String> {
-    let fail = |e: glib::Error| format!("Não deu certo: {}", bus::explain(&e));
+    let fail = |e: glib::Error| tf!("Não deu certo: {}", bus::explain(&e));
     if let (Some(s), None) = (&n.saved, password) {
         let args = Variant::tuple_from_iter([path(s), path(&n.device), path(&n.point)]);
         let v = bus::call(c, &root(), NM, "ActivateConnection", Some(&args)).await.map_err(fail)?;
         let r = settle(c, n, v.child_value(0).str().unwrap_or_default()).await;
         return r.map_err(|wrong| {
             if wrong {
-                "A senha salva não serve mais. Esqueça a rede com o botão direito e entre de novo."
+                tr("A senha salva não serve mais. Esqueça a rede com o botão direito e entre de novo.")
             } else {
-                "A rede não respondeu."
+                tr("A rede não respondeu.")
             }
             .into()
         });
@@ -237,7 +238,7 @@ pub async fn connect(c: &gio::DBusConnection, n: &Network, password: Option<&str
         // Não deixa salva uma rede que nunca conectou.
         let (c, new) = (c.clone(), new.str().unwrap_or_default().to_string());
         glib::spawn_future_local(async move { drop(delete(&c, &new).await) });
-        if wrong || password.is_some() { "Não conectou. Confira a senha." } else { "A rede não respondeu." }.into()
+        if wrong || password.is_some() { tr("Não conectou. Confira a senha.") } else { tr("A rede não respondeu.") }.into()
     })
 }
 

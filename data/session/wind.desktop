@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=Wind
-Comment=Ambiente leve com dock, menu iniciar e ilha do sistema
+Comment=Lightweight desktop with a dock, a start menu and a system island
+Comment[pt]=Ambiente leve com dock, menu iniciar e ilha do sistema
 Exec=/usr/bin/wind-session
 TryExec=/usr/bin/labwc
 Type=Application

@@ -1,6 +1,7 @@
 //! Pendrives, cartões e discos externos, pelo UDisks2. Nada é aberto sozinho: a Wind avisa e espera.
 
 use crate::bus::{self, Props, PropsExt, Watch};
+use crate::i18n::tr;
 use crate::notices::Notices;
 use crate::{apps, space};
 use gtk::glib::{self, Variant};
@@ -53,9 +54,9 @@ fn kind(drive: &Props) -> &'static str {
     let spins = drive.get("RotationRate").and_then(|v| v.get::<i32>()).unwrap_or(0) > 0;
     match () {
         _ if drive.flag("Optical") || media.starts_with("optical") => "CD ou DVD",
-        _ if media.starts_with("flash") => "Cartão de memória",
-        _ if drive.flag("Removable") && !spins => "Pendrive",
-        _ => "Disco externo",
+        _ if media.starts_with("flash") => tr("Cartão de memória"),
+        _ if drive.flag("Removable") && !spins => tr("Pendrive"),
+        _ => tr("Disco externo"),
     }
 }
 
@@ -225,9 +226,9 @@ impl Drives {
 
     fn arrived(self: &Rc<Self>, d: &Drive) {
         let Some(main) = d.parts.iter().max_by_key(|p| p.size) else { return };
-        let title = if main.name == d.kind { format!("{} conectado", d.kind) } else { format!("{} conectado: {}", d.kind, main.name) };
+        let title = if main.name == d.kind { tf!("{} conectado", d.kind) } else { tf!("{} conectado: {}", d.kind, main.name) };
         let (weak, drive, part) = (Rc::downgrade(self), d.path.clone(), main.path.clone());
-        self.tell(&d.path, &title, &space::size(main.size), &[("abrir", "Abrir"), ("ejetar", "Ejetar")], move |key| {
+        self.tell(&d.path, &title, &space::size(main.size), &[("abrir", tr("Abrir")), ("ejetar", tr("Ejetar"))], move |key| {
             let Some(me) = weak.upgrade() else { return };
             if key == "ejetar" { me.eject(&drive) } else { me.open(&part) }
         });
@@ -245,7 +246,7 @@ impl Drives {
             };
             match at {
                 Ok(at) if gio::AppInfo::default_for_type("inode/directory", false).is_none() => {
-                    me.notices.say("folder", "Sem aplicativo de arquivos", &format!("O conteúdo está em {at}"), None);
+                    me.notices.say("folder", tr("Sem aplicativo de arquivos"), &tf!("O conteúdo está em {}", at), None);
                 }
                 Ok(at) => apps::open_uri(&gio::File::for_path(at).uri()),
                 Err(e) if canceled(&e) => {}
@@ -253,8 +254,8 @@ impl Drives {
                     eprintln!("wind-shell: montar {}: {}", p.name, bus::explain(&e));
                     me.notices.say(
                         "usb",
-                        &format!("Não consegui abrir {}", p.name),
-                        "O formato pode não ser reconhecido ou estar com defeito.",
+                        &tf!("Não consegui abrir {}", p.name),
+                        tr("O formato pode não ser reconhecido ou estar com defeito."),
                         None,
                     );
                 }
@@ -288,13 +289,19 @@ impl Drives {
             me.leaving.borrow_mut().retain(|p| *p != d.path);
             match r {
                 Ok(()) => {
-                    me.tell(&d.path, &format!("{name} pode ser retirado"), "", &[], |_| {});
+                    me.tell(&d.path, &tf!("{} pode ser retirado", name), "", &[], |_| {});
                     me.told.borrow_mut().remove(&d.path);
                 }
                 Err(e) if canceled(&e) => me.show(),
                 Err(e) => {
                     eprintln!("wind-shell: ejetar {name}: {}", bus::explain(&e));
-                    me.tell(&d.path, &format!("{name} ainda está em uso"), "Feche os arquivos abertos dele e tente de novo.", &[], |_| {});
+                    me.tell(
+                        &d.path,
+                        &tf!("{} ainda está em uso", name),
+                        tr("Feche os arquivos abertos dele e tente de novo."),
+                        &[],
+                        |_| {},
+                    );
                     me.list.borrow_mut().iter_mut().filter(|x| x.path == d.path).for_each(|x| x.stuck = true);
                     me.show();
                 }

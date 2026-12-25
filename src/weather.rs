@@ -4,6 +4,7 @@
 //! nada aqui descobre onde ela está. Três fontes: Open-Meteo, sem chave, e OpenWeather, com a chave da pessoa,
 //! nos pedidos grátis ou na One Call 4.0.
 
+use crate::i18n::{portuguese, tr};
 use crate::keyring;
 use gtk::glib;
 use serde::{Deserialize, Serialize};
@@ -44,7 +45,7 @@ impl Source {
     /// O crédito que a licença de cada um pede, com o endereço.
     pub fn credit(self) -> (&'static str, &'static str) {
         match self {
-            Source::OpenMeteo => ("Dados de Open-Meteo.com", "https://open-meteo.com/"),
+            Source::OpenMeteo => (tr("Dados de Open-Meteo.com"), "https://open-meteo.com/"),
             _ => ("Weather data provided by OpenWeather", "https://openweathermap.org/"),
         }
     }
@@ -136,17 +137,17 @@ pub struct Report {
 /// Ícone e nome do tempo.
 pub fn sky(code: i64, day: bool) -> (&'static str, &'static str) {
     match code {
-        0 if day => ("sun", "Céu limpo"),
-        0 => ("moon", "Céu limpo"),
-        1 | 2 if day => ("cloud-sun", "Poucas nuvens"),
-        1 | 2 => ("cloud", "Poucas nuvens"),
-        3 => ("cloud", "Nublado"),
-        45 | 48 => ("fog", "Neblina"),
-        51..=57 => ("rain", "Garoa"),
-        61..=67 | 80..=82 => ("rain", "Chuva"),
-        71..=77 | 85 | 86 => ("snow", "Neve"),
-        95..=99 => ("storm", "Trovoada"),
-        _ => ("cloud", "Sem descrição"),
+        0 if day => ("sun", tr("Céu limpo")),
+        0 => ("moon", tr("Céu limpo")),
+        1 | 2 if day => ("cloud-sun", tr("Poucas nuvens")),
+        1 | 2 => ("cloud", tr("Poucas nuvens")),
+        3 => ("cloud", tr("Nublado")),
+        45 | 48 => ("fog", tr("Neblina")),
+        51..=57 => ("rain", tr("Garoa")),
+        61..=67 | 80..=82 => ("rain", tr("Chuva")),
+        71..=77 | 85 | 86 => ("snow", tr("Neve")),
+        95..=99 => ("storm", tr("Trovoada")),
+        _ => ("cloud", tr("Sem descrição")),
     }
 }
 
@@ -236,10 +237,10 @@ impl Report {
         // Uma pausa curta não conta como fim da chuva.
         let hold = if raining { 5 } else { 1 };
         match (raining, (0..next.len()).find(|&i| next[i..].iter().take(hold).all(|r| *r != raining))) {
-            (true, Some(n)) if next.len() - n >= hold => Some(format!("A chuva para em uns {n} minutos")),
-            (true, _) => Some("Chove durante a próxima hora".into()),
-            (false, Some(1)) => Some("Chove em 1 minuto".into()),
-            (false, Some(n)) => Some(format!("Chove em uns {n} minutos")),
+            (true, Some(n)) if next.len() - n >= hold => Some(tf!("A chuva para em uns {} minutos", n)),
+            (true, _) => Some(tr("Chove durante a próxima hora").into()),
+            (false, Some(1)) => Some(tr("Chove em 1 minuto").into()),
+            (false, Some(n)) => Some(tf!("Chove em uns {} minutos", n)),
             (false, None) => None,
         }
     }
@@ -308,7 +309,7 @@ fn get(address: &str, args: &[(&str, &str)]) -> Result<Value, Failure> {
     for (k, v) in args {
         config += &format!("data-urlencode = \"{}={}\"\n", k, quote(v));
     }
-    let gone = || Failure::new("Sem resposta do serviço de clima.", Some(60));
+    let gone = || Failure::new(tr("Sem resposta do serviço de clima."), Some(60));
     let mut child = Command::new("curl")
         .args(["--disable", "--silent", "--compressed", "--max-time", "8", "--max-filesize", "500000", "--user-agent", "Wind"])
         .args(["--get", "--write-out", "\n%{http_code}", "--config", "-"])
@@ -316,7 +317,7 @@ fn get(address: &str, args: &[(&str, &str)]) -> Result<Value, Failure> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| Failure::new("Falta o programa curl.", Some(60)))?;
+        .map_err(|_| Failure::new(tr("Falta o programa curl."), Some(60)))?;
     if let Some(mut i) = child.stdin.take() {
         let _ = i.write_all(config.as_bytes());
     }
@@ -324,9 +325,9 @@ fn get(address: &str, args: &[(&str, &str)]) -> Result<Value, Failure> {
     let text = String::from_utf8_lossy(&out.stdout);
     let (body, status) = text.rsplit_once('\n').ok_or_else(gone)?;
     match status {
-        "200" => serde_json::from_str(body).map_err(|_| Failure::new("O serviço de clima respondeu algo estranho.", Some(600))),
+        "200" => serde_json::from_str(body).map_err(|_| Failure::new(tr("O serviço de clima respondeu algo estranho."), Some(600))),
         "401" => Err(Failure::new("401", None)),
-        "429" => Err(Failure::new("Sua conta chegou ao limite de pedidos. Tento de novo em uma hora.", Some(3600))),
+        "429" => Err(Failure::new(tr("Sua conta chegou ao limite de pedidos. Tento de novo em uma hora."), Some(3600))),
         _ => Err(gone()),
     }
 }
@@ -361,16 +362,16 @@ pub fn refresh(source: Source, p: &Place, more: bool) -> Report {
 fn key() -> Result<String, Failure> {
     match keyring::read(KEY) {
         Ok(Some(k)) => Ok(k),
-        Ok(None) => Err(Failure::new("Falta a chave do OpenWeather. Ela vai em Configurações, Menu iniciar.", None)),
-        Err(keyring::Problem::Locked) => Err(Failure::new("O chaveiro está trancado, e a chave do clima está nele.", Some(60))),
-        Err(_) => Err(Failure::new("O chaveiro não respondeu, e a chave do clima está nele.", Some(60))),
+        Ok(None) => Err(Failure::new(tr("Falta a chave do OpenWeather. Ela vai em Configurações, Menu iniciar."), None)),
+        Err(keyring::Problem::Locked) => Err(Failure::new(tr("O chaveiro está trancado, e a chave do clima está nele."), Some(60))),
+        Err(_) => Err(Failure::new(tr("O chaveiro não respondeu, e a chave do clima está nele."), Some(60))),
     }
 }
 
 fn fetch(r: &mut Report, p: &Place, key: &str, now: bool, more: bool, alerts: bool, t: i64) -> Result<(), Failure> {
     // Duas casas bastam para o clima e não dizem o endereço de ninguém.
     let (lat, lon) = (format!("{:.2}", p.lat), format!("{:.2}", p.lon));
-    let strange = || Failure::new("O serviço de clima respondeu algo estranho.", Some(600));
+    let strange = || Failure::new(tr("O serviço de clima respondeu algo estranho."), Some(600));
     if r.source == Source::OpenMeteo {
         // Aqui tudo vem em um pedido só.
         let args = [
@@ -387,7 +388,13 @@ fn fetch(r: &mut Report, p: &Place, key: &str, now: bool, more: bool, alerts: bo
         return open_meteo(r, &j, t).ok_or_else(strange);
     }
     let ask = |path: &str| {
-        let args = [("lat", lat.as_str()), ("lon", &lon), ("units", "metric"), ("lang", "pt_br"), ("appid", key)];
+        let args = [
+            ("lat", lat.as_str()),
+            ("lon", &lon),
+            ("units", "metric"),
+            ("lang", if portuguese() { "pt_br" } else { "en" }),
+            ("appid", key),
+        ];
         get(&format!("https://api.openweathermap.org/data/{path}"), &args).map_err(|f| refused(f, path.starts_with("4.0")))
     };
     if r.source == Source::Free {
@@ -435,9 +442,9 @@ fn refused(f: Failure, one_call: bool) -> Failure {
     }
     Failure::new(
         if one_call {
-            "Esta chave não tem acesso à One Call. Assine a One Call no site deles ou escolha OpenWeather grátis."
+            tr("Esta chave não tem acesso à One Call. Assine a One Call no site deles ou escolha OpenWeather grátis.")
         } else {
-            "O OpenWeather recusou a chave. Uma chave nova pode levar até duas horas para funcionar."
+            tr("O OpenWeather recusou a chave. Uma chave nova pode levar até duas horas para funcionar.")
         },
         None,
     )
@@ -587,9 +594,10 @@ fn alert(j: &Value, id: &str) -> Option<Alert> {
     let j = list(j).first().unwrap_or(j);
     let texts = j["description"].as_array().cloned().unwrap_or_default();
     let speaks = |t: &Value, l: &str| t["language"].as_str().is_some_and(|x| x.to_lowercase().starts_with(l));
-    let best = texts.iter().find(|t| speaks(t, "pt")).or(texts.iter().find(|t| speaks(t, "en"))).or(texts.first());
+    let mine = if portuguese() { "pt" } else { "en" };
+    let best = texts.iter().find(|t| speaks(t, mine)).or(texts.iter().find(|t| speaks(t, "en"))).or(texts.first());
     let text = best.and_then(|t| t["description"].as_str()).or(j["description"].as_str()).unwrap_or_default();
-    let event = j["event"].as_str().unwrap_or("Alerta do tempo");
+    let event = j["event"].as_str().unwrap_or(tr("Alerta do tempo"));
     Some(Alert {
         id: id.into(),
         event: event.into(),
@@ -606,15 +614,15 @@ fn alert(j: &Value, id: &str) -> Option<Alert> {
 pub fn save_key(key: &str) -> Result<(), String> {
     let key = key.trim();
     if key.len() < 16 || key.len() > 128 || !key.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err("Não parece uma chave do OpenWeather.".into());
+        return Err(tr("Não parece uma chave do OpenWeather.").into());
     }
-    keyring::write(KEY, "Chave do OpenWeather (clima da Wind)", key).map_err(|p| -> String {
+    keyring::write(KEY, tr("Chave do OpenWeather (clima da Wind)"), key).map_err(|p| -> String {
         match p {
             keyring::Problem::Missing => {
-                "Não há chaveiro nesta sessão, e a chave não foi guardada. Instale o gnome-keyring e entre de novo."
+                tr("Não há chaveiro nesta sessão, e a chave não foi guardada. Instale o gnome-keyring e entre de novo.")
             }
-            keyring::Problem::Locked => "O chaveiro continuou trancado, e a chave não foi guardada.",
-            keyring::Problem::Other => "O chaveiro não aceitou a chave, e ela não foi guardada.",
+            keyring::Problem::Locked => tr("O chaveiro continuou trancado, e a chave não foi guardada."),
+            keyring::Problem::Other => tr("O chaveiro não aceitou a chave, e ela não foi guardada."),
         }
         .into()
     })?;
@@ -623,7 +631,7 @@ pub fn save_key(key: &str) -> Result<(), String> {
 }
 
 pub fn remove_key() -> Result<(), String> {
-    keyring::remove(KEY).map_err(|_| "O chaveiro não respondeu.".to_string())?;
+    keyring::remove(KEY).map_err(|_| tr("O chaveiro não respondeu.").to_string())?;
     forget();
     Ok(())
 }
@@ -634,7 +642,7 @@ pub fn has_key() -> bool {
 
 /// Cidades com esse nome. Demora: chame fora da interface.
 pub fn find(name: &str) -> Result<Vec<Place>, String> {
-    let args = [("name", name.trim()), ("count", "8"), ("language", "pt"), ("format", "json")];
+    let args = [("name", name.trim()), ("count", "8"), ("language", if portuguese() { "pt" } else { "en" }), ("format", "json")];
     get("https://geocoding-api.open-meteo.com/v1/search", &args).map(|j| places(&j)).map_err(|f| f.text)
 }
 

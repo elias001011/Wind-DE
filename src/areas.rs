@@ -5,6 +5,7 @@
 
 use crate::config::Config;
 use crate::dock::Dock;
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::{shots, wl};
@@ -110,7 +111,7 @@ impl Areas {
             .build();
         let inner = gtk::Box::builder().spacing(px(14)).build();
         inner.append(&Icon::new("search", px(20)));
-        inner.append(&ui::label("Pesquisar", "dim"));
+        inner.append(&ui::label(tr("Pesquisar"), "dim"));
         let pill = gtk::Button::builder().child(&inner).css_classes(["area-search"]).halign(gtk::Align::Center).build();
         pill.set_width_request(px(460));
         column.append(&strip);
@@ -287,7 +288,7 @@ impl Areas {
         let used = px(50) + foot + if areas.len() > 1 { px(40 + AREA.1) } else { 0 };
         let mine: Vec<_> = all.iter().filter(|w| places.of(w.0) == now).collect();
         if mine.is_empty() {
-            self.middle.append(&ui::label("Nenhuma janela aberta aqui", "area-empty"));
+            self.middle.append(&ui::label(tr("Nenhuma janela aberta aqui"), "area-empty"));
             self.strip.child_focus(gtk::DirectionType::TabForward);
             return;
         }
@@ -338,8 +339,8 @@ impl Areas {
         }
         let count = match windows.len() {
             0 => "vazia".into(),
-            1 => "1 janela".into(),
-            n => format!("{n} janelas"),
+            1 => tr("1 janela").into(),
+            n => tf!("{} janelas", n),
         };
         b.update_property(&[gtk::accessible::Property::Label(&format!("{}, {count}", a.name))]);
         let (area, weak) = (a.clone(), Rc::downgrade(self));
@@ -427,7 +428,7 @@ impl Areas {
         button.add_controller(keys);
 
         let card = gtk::Overlay::builder().child(&button).css_classes(["area-card"]).valign(gtk::Align::Center).build();
-        let close = ui::icon_button("close", px(16), "Fechar", "area-close");
+        let close = ui::icon_button("close", px(16), tr("Fechar"), "area-close");
         close.set_halign(gtk::Align::End);
         close.set_valign(gtk::Align::Start);
         close.set_focusable(false);

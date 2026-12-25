@@ -3,6 +3,7 @@
 use super::{App, Card, choice, head, page, pick};
 use crate::bus;
 use crate::config::{Lid, PowerButton};
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::power;
 use crate::ui::{self, px};
@@ -27,47 +28,47 @@ async fn fill(root: gtk::Box, app: Rc<App>) {
         battery = power::battery(c).await.is_some();
         lid = power::has_lid(c).await;
         if let Some(p) = power::profiles(c).await {
-            root.append(&head("Modo de desempenho"));
+            root.append(&head(tr("Modo de desempenho")));
             root.append(&profiles(c, p));
         }
     }
     let e = app.config.get().energy.clone();
-    let sources = [("Na bateria", "battery", "_bateria", battery), ("Na tomada", "plug", "", true)];
+    let sources = [(tr("Na bateria"), "battery", "_bateria", battery), (tr("Na tomada"), "plug", "", true)];
 
-    root.append(&head("Apagar a tela"));
+    root.append(&head(tr("Apagar a tela")));
     let card = Card::new();
     for (title, icon, end, _) in sources.into_iter().filter(|s| s.3) {
         let now = if end.is_empty() { e.blank.plugged } else { e.blank.battery };
-        let title = if battery { title } else { "Depois de" };
+        let title = if battery { title } else { tr("Depois de") };
         card.add(&wait(&app, icon, title, now, "tela", format!("apagar_minutos{end}")));
     }
     root.append(&card.0);
 
-    root.append(&head("Suspender"));
+    root.append(&head(tr("Suspender")));
     let card = Card::new();
     for (title, icon, end, _) in sources.into_iter().filter(|s| s.3) {
         let now = if end.is_empty() { e.suspend.plugged } else { e.suspend.battery };
-        let title = if battery { title } else { "Depois de" };
+        let title = if battery { title } else { tr("Depois de") };
         card.add(&wait(&app, icon, title, now, "energia", format!("suspender_minutos{end}")));
     }
     if lid {
-        card.add(&pick(&app, "laptop", "Ao fechar a tampa", &Lid::ALL, e.lid, "energia", "tampa"));
+        card.add(&pick(&app, "laptop", tr("Ao fechar a tampa"), &Lid::ALL, e.lid, "energia", "tampa"));
     }
     root.append(&card.0);
 
-    root.append(&head("Botão de ligar"));
+    root.append(&head(tr("Botão de ligar")));
     let card = Card::new();
-    card.add(&pick(&app, "power", "Ao apertar", &PowerButton::ALL, e.button, "energia", "botao_ligar"));
+    card.add(&pick(&app, "power", tr("Ao apertar"), &PowerButton::ALL, e.button, "energia", "botao_ligar"));
     root.append(&card.0);
 }
 
 pub fn minutes(m: u32) -> String {
     match m {
-        0 => "Nunca".into(),
-        1 => "1 minuto".into(),
-        60 => "1 hora".into(),
-        m if m % 60 == 0 => format!("{} horas", m / 60),
-        m => format!("{m} minutos"),
+        0 => tr("Nunca").into(),
+        1 => tr("1 minuto").into(),
+        60 => tr("1 hora").into(),
+        m if m % 60 == 0 => tf!("{} horas", m / 60),
+        m => tf!("{} minutos", m),
     }
 }
 
@@ -123,9 +124,9 @@ fn profiles(c: &gtk::gio::DBusConnection, p: power::Profiles) -> gtk::Box {
                 b.set_active(id == active);
             }
             note.set_label(match active {
-                "performance" => "O máximo do computador. Esquenta e gasta mais.",
-                "power-saver" => "Gasta menos, com desempenho menor.",
-                _ => "Bom para o dia a dia. Em jogos, use o Desempenho.",
+                "performance" => tr("O máximo do computador. Esquenta e gasta mais."),
+                "power-saver" => tr("Gasta menos, com desempenho menor."),
+                _ => tr("Bom para o dia a dia. Em jogos, use o Desempenho."),
             });
         }
     };
@@ -137,7 +138,7 @@ fn profiles(c: &gtk::gio::DBusConnection, p: power::Profiles) -> gtk::Box {
             let (id, c, note) = (id.clone(), c.clone(), note.clone());
             glib::spawn_future_local(async move {
                 if power::set_profile(&c, &id).await.is_err() {
-                    note.set_label("O sistema não aceitou o pedido.");
+                    note.set_label(tr("O sistema não aceitou o pedido."));
                 }
             });
         });

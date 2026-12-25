@@ -4,6 +4,7 @@
 use crate::clock::{self, Clock};
 use crate::config::Config;
 use crate::dock::Dock;
+use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::{apps, bus, images, markup};
@@ -105,10 +106,10 @@ impl Notices {
         popup.panel.set_size_request(px(418), -1);
 
         let head = gtk::Box::builder().css_classes(["notices-head"]).build();
-        let title = ui::label("Notificações", "notices-title");
+        let title = ui::label(tr("Notificações"), "notices-title");
         title.set_hexpand(true);
         head.append(&title);
-        let clear = gtk::Button::builder().label("Limpar").css_classes(["text-button"]).build();
+        let clear = gtk::Button::builder().label(tr("Limpar")).css_classes(["text-button"]).build();
         head.append(&clear);
         popup.panel.append(&head);
 
@@ -122,16 +123,16 @@ impl Notices {
                 .max_content_height((height as f64 * 0.58) as i32)
                 .build(),
         );
-        let empty = gtk::Label::builder().label("Nenhuma notificação").css_classes(["empty"]).build();
+        let empty = gtk::Label::builder().label(tr("Nenhuma notificação")).css_classes(["empty"]).build();
         popup.panel.append(&empty);
 
         let foot = gtk::Box::builder().spacing(px(12)).css_classes(["notices-foot"]).build();
         foot.append(&Icon::new("bell-off", px(21)));
-        let text = ui::label("Não perturbe", "menu-text");
+        let text = ui::label(tr("Não perturbe"), "menu-text");
         text.set_hexpand(true);
         foot.append(&text);
         let quiet = gtk::Switch::builder().active(config.get().quiet).valign(gtk::Align::Center).build();
-        quiet.update_property(&[gtk::accessible::Property::Label("Não perturbe")]);
+        quiet.update_property(&[gtk::accessible::Property::Label(tr("Não perturbe"))]);
         foot.append(&quiet);
         popup.panel.append(&foot);
 
@@ -467,7 +468,7 @@ impl Notices {
         head.append(&title);
         let when = ui::label(&clock::ago(&n.at), "note-time");
         when.set_halign(gtk::Align::End);
-        let close = ui::icon_button("close", px(15), "Fechar", "note-close");
+        let close = ui::icon_button("close", px(15), tr("Fechar"), "note-close");
         close.set_halign(gtk::Align::End);
         let corner = gtk::Overlay::builder().child(&when).build();
         corner.add_overlay(&close);

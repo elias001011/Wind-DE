@@ -2,6 +2,7 @@
 //! Nada é apagado sem mostrar a lista antes.
 
 use super::{App, Card, head, page, row, say};
+use crate::i18n::tr;
 use crate::programs::Installed;
 use crate::ui::{self, px};
 use crate::{apps, dialog, space, system};
@@ -32,7 +33,7 @@ fn fill(root: &gtk::Box, stop: &Arc<AtomicBool>) {
     let disks = Card::new();
     for d in space::disks() {
         let line = row(Some("disk"), &d.name(), " ", None);
-        say(&line, &format!("{} livres de {}", space::size(d.free), space::size(d.total)));
+        say(&line, &tf!("{} livres de {}", space::size(d.free), space::size(d.total)));
         let bar = gtk::ProgressBar::builder().fraction(d.used()).css_classes(["set-progress"]).build();
         if d.used() > 0.9 {
             bar.add_css_class("full");
@@ -46,18 +47,18 @@ fn fill(root: &gtk::Box, stop: &Arc<AtomicBool>) {
     }
     root.append(&disks.0);
 
-    root.append(&head("O que ocupa"));
+    root.append(&head(tr("O que ocupa")));
     let card = Card::new();
     let line = |icon: &str, title: &str, detail: &str| {
-        let value = ui::label("Somando…", "set-fact");
+        let value = ui::label(tr("Somando…"), "set-fact");
         card.add(&row(Some(icon), title, detail, Some(value.upcast_ref())));
         value
     };
     let values = [
-        line("app", "Aplicativos", "Pacotes do sistema e Flatpak"),
-        line("gamepad", "Jogos", "Steam e a pasta Games"),
-        line("folder", "Seus arquivos", "O que está à vista na pasta pessoal"),
-        line("settings", "Dados de aplicativos", "Pastas ocultas: preferências, contas e temporários"),
+        line("app", tr("Aplicativos"), tr("Pacotes do sistema e Flatpak")),
+        line("gamepad", tr("Jogos"), tr("Steam e a pasta Games")),
+        line("folder", tr("Seus arquivos"), tr("O que está à vista na pasta pessoal")),
+        line("settings", tr("Dados de aplicativos"), tr("Pastas ocultas: preferências, contas e temporários")),
     ];
     root.append(&card.0);
     let (tx, rx) = async_channel::unbounded();
@@ -70,13 +71,13 @@ fn fill(root: &gtk::Box, stop: &Arc<AtomicBool>) {
     glib::spawn_future_local(async move {
         while let Ok((i, n)) = rx.recv().await {
             let v: &gtk::Label = &values[i];
-            v.set_label(&if n == 0 { "Nada".into() } else { space::size(n) });
+            v.set_label(&if n == 0 { tr("Nada").into() } else { space::size(n) });
         }
     });
 
-    root.append(&head("Limpar"));
+    root.append(&head(tr("Limpeza")));
     let clean = page();
-    clean.append(&ui::note("Procurando…"));
+    clean.append(&ui::note(tr("Procurando…")));
     root.append(&clean);
     let (root, stop) = (root.downgrade(), stop.clone());
     glib::spawn_future_local(async move {
@@ -84,7 +85,7 @@ fn fill(root: &gtk::Box, stop: &Arc<AtomicBool>) {
         let Ok(found) = gio::spawn_blocking(move || find(&s)).await else { return };
         ui::clear(&clean);
         if found.is_empty() {
-            return clean.append(&ui::note("Nada para limpar agora."));
+            return clean.append(&ui::note(tr("Nada para limpar agora.")));
         }
         let card = Card::new();
         let note = ui::note("");
@@ -170,9 +171,9 @@ fn find(stop: &AtomicBool) -> Vec<Found> {
             list: trash.iter().map(|t| t.0.clone()).collect(),
             what: What::Trash(trash.into_iter().map(|t| t.1).collect()),
             icon: "trash",
-            title: "Lixeira",
-            question: "Esvaziar a lixeira?",
-            warning: "Isto apaga de vez e não dá para desfazer.",
+            title: tr("Lixeira"),
+            question: tr("Esvaziar a lixeira?"),
+            warning: tr("Isto apaga de vez e não dá para desfazer."),
         });
     }
     let cache = space::package_cache();
@@ -180,10 +181,10 @@ fn find(stop: &AtomicBool) -> Vec<Found> {
         out.push(Found {
             what: What::Cache,
             icon: "package",
-            title: "Pacotes já instalados",
-            detail: with_size(count(cache.len(), "arquivo guardado", "arquivos guardados"), cache.iter().map(|c| c.1).sum()),
-            question: "Apagar os pacotes guardados?",
-            warning: "Os programas continuam instalados. O sistema baixa de novo se precisar.",
+            title: tr("Pacotes já instalados"),
+            detail: with_size(count(cache.len(), tr("arquivo guardado"), tr("arquivos guardados")), cache.iter().map(|c| c.1).sum()),
+            question: tr("Apagar os pacotes guardados?"),
+            warning: tr("Os programas continuam instalados. O sistema baixa de novo se precisar."),
             list: cache.into_iter().map(|c| c.0).collect(),
         });
     }
@@ -193,10 +194,10 @@ fn find(stop: &AtomicBool) -> Vec<Found> {
         out.push(Found {
             what: What::Leftovers,
             icon: "layers",
-            title: "Pacotes sem uso",
-            detail: with_size(count(left.len(), "pacote que nada mais usa", "pacotes que nada mais usa"), bytes),
-            question: "Remover os pacotes sem uso?",
-            warning: "Vieram junto com programas que já saíram ou mudaram.",
+            title: tr("Pacotes sem uso"),
+            detail: with_size(count(left.len(), tr("pacote que nada mais usa"), tr("pacotes que nada mais usa")), bytes),
+            question: tr("Remover os pacotes sem uso?"),
+            warning: tr("Vieram junto com programas que já saíram ou mudaram."),
             list: left,
         });
     }
@@ -205,10 +206,10 @@ fn find(stop: &AtomicBool) -> Vec<Found> {
         out.push(Found {
             what: What::Flatpak,
             icon: "layers",
-            title: "Peças do Flatpak sem uso",
-            detail: count(flat.len(), "peça que nenhum aplicativo usa", "peças que nenhum aplicativo usa"),
-            question: "Remover as peças sem uso?",
-            warning: "Nenhum aplicativo instalado depende delas.",
+            title: tr("Peças do Flatpak sem uso"),
+            detail: count(flat.len(), tr("peça que nenhum aplicativo usa"), tr("peças que nenhum aplicativo usa")),
+            question: tr("Remover as peças sem uso?"),
+            warning: tr("Nenhum aplicativo instalado depende delas."),
             list: flat,
         });
     }
@@ -216,11 +217,11 @@ fn find(stop: &AtomicBool) -> Vec<Found> {
 }
 
 fn clean_row(f: Found, note: &gtk::Label, root: &glib::WeakRef<gtk::Box>, stop: &Arc<AtomicBool>) -> gtk::Box {
-    let b = gtk::Button::builder().label("Limpar").css_classes(["pill-button"]).valign(gtk::Align::Center).build();
-    b.update_property(&[gtk::accessible::Property::Label(&format!("Limpar: {}", f.title))]);
+    let b = gtk::Button::builder().label(tr("Limpar")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
+    b.update_property(&[gtk::accessible::Property::Label(&tf!("Limpar: {}", f.title))]);
     let end = gtk::Box::builder().spacing(px(8)).build();
     if matches!(f.what, What::Trash(_)) && gio::AppInfo::default_for_type("inode/directory", false).is_some() {
-        let open = ui::icon_button("folder", px(18), "Abrir a lixeira", "round");
+        let open = ui::icon_button("folder", px(18), tr("Abrir a lixeira"), "round");
         open.connect_clicked(|_| apps::open_uri("trash:///"));
         end.append(&open);
     }
@@ -232,9 +233,9 @@ fn clean_row(f: Found, note: &gtk::Label, root: &glib::WeakRef<gtk::Box>, stop: 
         let (f, l, note, root, stop, b) = (f.clone(), l.clone(), note.clone(), root.clone(), stop.clone(), b.clone());
         glib::spawn_future_local(async move {
             b.set_sensitive(false);
-            let yes = dialog::ask("wind-limpar", f.icon, f.question, &[f.warning.into()], &f.list, "Limpar").await;
+            let yes = dialog::ask("wind-limpar", f.icon, f.question, &[f.warning.into()], &f.list, tr("Limpar")).await;
             if yes {
-                say(&l, "Limpando…");
+                say(&l, tr("Limpando…"));
                 let done = match f.what.clone() {
                     What::Trash(items) => blocking(move || space::empty_trash(&items)).await,
                     What::Cache => system::run(&["limpar", "cache"]).await,
@@ -258,5 +259,5 @@ fn clean_row(f: Found, note: &gtk::Label, root: &glib::WeakRef<gtk::Box>, stop: 
 }
 
 async fn blocking(f: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
-    gio::spawn_blocking(f).await.unwrap_or_else(|_| Err("Não deu certo.".into()))
+    gio::spawn_blocking(f).await.unwrap_or_else(|_| Err(tr("Não deu certo.").into()))
 }
