@@ -66,6 +66,8 @@ def responder(caminho, q):
         base = {"lat": -24.96, "lon": -53.46, "timezone": "America/Sao_Paulo", "timezone_offset": FUSO}
         if parte == "current":
             return 200, base | {"data": [{"dt": agora, "temp": 27.8, "feels_like": 30.6, "humidity": 78, "wind_speed": 6.1, "weather": tempo(3, agora), "alerts": ["inmet-1"]}]}
+        if parte == "timeline/1min":
+            return 200, base | {"data": [{"dt": agora // 60 * 60 + i * 60, "precipitation": 0 if i < 14 else 1.8} for i in range(60)]}
         if parte == "timeline/1h":
             return 200, base | {"next": "https://pagina.invalid/2", "data": [
                 {"dt": hora + (i + 1) * HORA, "temp": onda(hora + i * HORA), "weather": tempo(i // 4, hora + i * HORA), "wind_speed": 3 + i % 5, "pop": i * 17 % 100 / 100, "alerts": []} for i in range(20)]}

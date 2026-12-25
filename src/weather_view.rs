@@ -233,6 +233,9 @@ impl Sky {
         let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         texts.append(&ui::label(name, "weather-sky"));
         texts.append(&ui::label(&format!("Sensação {}", degrees(n.feels)), "weather-dim"));
+        if let Some(rain) = r.soon(t) {
+            texts.append(&ui::label(&rain, "weather-text"));
+        }
         top.append(&texts);
         let facts = gtk::Grid::builder().column_spacing(px(14)).row_spacing(px(4)).valign(gtk::Align::Center).build();
         let rain = r.days_from(t).first().map(|d| d.rain);

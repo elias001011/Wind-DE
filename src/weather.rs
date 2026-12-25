@@ -124,6 +124,9 @@ pub struct Report {
     pub hours: Vec<Hour>,
     pub days: Vec<Day>,
     alerts: Vec<Alert>,
+    /// Chuva em mm/h, minuto a minuto, na próxima hora. Só a One Call diz.
+    #[serde(default)]
+    minutes: Vec<(i64, f64)>,
     /// Nenhum pedido sai antes desta hora.
     wait: i64,
     /// O que deu errado no último pedido.
@@ -224,6 +227,21 @@ impl Report {
 
     pub fn is_today(&self, at: i64, t: i64) -> bool {
         self.date(at) == self.date(t)
+    }
+
+    /// Quando a chuva começa ou para, se for dentro da próxima hora.
+    pub fn soon(&self, t: i64) -> Option<String> {
+        let next: Vec<bool> = self.minutes.iter().filter(|m| m.0 > t - 60 && m.0 <= t + 3600).map(|m| m.1 >= 0.1).collect();
+        let raining = *next.first()?;
+        // Uma pausa curta não conta como fim da chuva.
+        let hold = if raining { 5 } else { 1 };
+        match (raining, (0..next.len()).find(|&i| next[i..].iter().take(hold).all(|r| *r != raining))) {
+            (true, Some(n)) if next.len() - n >= hold => Some(format!("A chuva para em uns {n} minutos")),
+            (true, _) => Some("Chove durante a próxima hora".into()),
+            (false, Some(1)) => Some("Chove em 1 minuto".into()),
+            (false, Some(n)) => Some(format!("Chove em uns {n} minutos")),
+            (false, None) => None,
+        }
     }
 
     pub fn hours_from(&self, t: i64) -> Vec<&Hour> {
@@ -396,6 +414,8 @@ fn fetch(r: &mut Report, p: &Place, key: &str, now: bool, more: bool, alerts: bo
         if r.hours.is_empty() || r.days.is_empty() {
             return Err(strange());
         }
+        // Lugar sem radar não tem essa parte: o resto vale do mesmo jeito.
+        r.minutes = ask("4.0/onecall/timeline/1min").map(|j| list(&j).iter().filter_map(one_call_minute).collect()).unwrap_or_default();
         r.more_at = t;
     }
     if alerts {
@@ -539,6 +559,10 @@ fn one_call_now(j: &Value, t: i64) -> Option<Now> {
     let alerts = alerts.iter().filter_map(|a| a.as_str().or(a["id"].as_str()).map(str::to_string)).collect();
     let feels = c["feels_like"].as_f64().unwrap_or(temp);
     Some(Now { at: t, temp, feels, humidity: at_or(&c["humidity"]), wind: kmh(&c["wind_speed"]), code, day, alerts })
+}
+
+fn one_call_minute(m: &Value) -> Option<(i64, f64)> {
+    Some((m["dt"].as_i64()?, m["precipitation"].as_f64()?))
 }
 
 fn one_call_hour(h: &Value) -> Option<Hour> {
@@ -706,6 +730,18 @@ mod tests {
         assert_eq!(r.alerts(2000)[0].text, "Chuva forte");
         // Vencido some, mesmo com o resto guardado.
         assert!(r.alarm(4999) && !r.alarm(5000));
+    }
+
+    #[test]
+    fn says_when_the_rain_starts_and_stops() {
+        let r = |f: fn(i64) -> f64| Report { minutes: (0..60).map(|i| (i * 60, f(i))).collect(), ..Default::default() };
+        assert_eq!(r(|_| 0.0).soon(0), None);
+        assert_eq!(r(|i| if i < 12 { 0.0 } else { 2.0 }).soon(0).unwrap(), "Chove em uns 12 minutos");
+        assert_eq!(r(|i| if i < 12 { 0.0 } else { 2.0 }).soon(600).unwrap(), "Chove em uns 2 minutos");
+        // A pausa do minuto 5 não conta.
+        assert_eq!(r(|i| if i < 20 && i != 5 { 2.0 } else { 0.0 }).soon(0).unwrap(), "A chuva para em uns 20 minutos");
+        assert_eq!(r(|_| 1.0).soon(0).unwrap(), "Chove durante a próxima hora");
+        assert_eq!(r(|_| 1.0).soon(9000), None);
     }
 
     #[test]
