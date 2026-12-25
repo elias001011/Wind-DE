@@ -22,6 +22,7 @@ pub struct Pointer {
     screen: Commands,
     window: RefCell<Option<gtk::ApplicationWindow>>,
     held: RefCell<Vec<Way>>,
+    pressed: RefCell<Vec<u32>>,
     since: Cell<Option<Instant>>,
     slow: Cell<bool>,
 }
@@ -80,6 +81,7 @@ impl Pointer {
             screen,
             window: RefCell::default(),
             held: RefCell::default(),
+            pressed: RefCell::default(),
             since: Cell::default(),
             slow: Cell::default(),
         })
@@ -89,8 +91,28 @@ impl Pointer {
         if self.window.borrow().is_some() { self.close() } else { self.open() }
     }
 
-    pub fn close(&self) {
+    /// A tecla apertada se repete sozinha, e o botão do mouse não: só a primeira vale.
+    fn press(&self, button: u32, down: bool) {
+        let mut pressed = self.pressed.borrow_mut();
+        if pressed.contains(&button) == down {
+            return;
+        }
+        if down {
+            pressed.push(button)
+        } else {
+            pressed.retain(|b| *b != button)
+        }
+        self.screen.send(Command::Pointer(Point::Button(button, down)));
+    }
+
+    /// Sem o teclado, ninguém avisa que a tecla foi solta.
+    fn let_go(&self) {
         self.held.borrow_mut().clear();
+        [LEFT, RIGHT, MIDDLE].into_iter().for_each(|b| self.press(b, false));
+    }
+
+    pub fn close(&self) {
+        self.let_go();
         self.screen.send(Command::Pointer(Point::Leave));
         if let Some(w) = self.window.take() {
             w.destroy();
@@ -129,7 +151,7 @@ impl Pointer {
             }
             match does(key) {
                 Some(Does::Leave) => me.close(),
-                Some(Does::Press(b)) => me.screen.send(Command::Pointer(Point::Button(b, true))),
+                Some(Does::Press(b)) => me.press(b, true),
                 Some(Does::Go(ways)) => me.go(ways),
                 None => {}
             }
@@ -141,14 +163,22 @@ impl Pointer {
                 me.slow.set(false);
             }
             match does(key) {
-                Some(Does::Press(b)) => me.screen.send(Command::Pointer(Point::Button(b, false))),
+                Some(Does::Press(b)) => me.press(b, false),
                 Some(Does::Go(ways)) => me.held.borrow_mut().retain(|w| !ways.contains(w)),
                 _ => {}
             }
         });
         w.add_controller(keys);
+        let me = Rc::downgrade(self);
+        w.connect_is_active_notify(move |w| {
+            if let Some(me) = me.upgrade().filter(|_| !w.is_active()) {
+                me.let_go();
+            }
+        });
         w.present();
         self.window.replace(Some(w));
+        // Sem um movimento antes, o compositor perde o primeiro clique deste mouse.
+        self.screen.send(Command::Pointer(Point::Move(0.0, 0.0)));
     }
 
     /// Guarda a direção e, se nada se movia, começa a mover.

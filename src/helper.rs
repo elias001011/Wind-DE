@@ -27,13 +27,14 @@ impl Helper {
         }
         if let Some((_, mut child)) = now.take() {
             signal(child.id() as i32, libc::SIGTERM);
-            let _ = child.wait();
+            // O leitor se despede antes de sair, e a interface não pode ficar parada por isso.
+            std::thread::spawn(move || child.wait());
         } else {
             // A interface recomeçou (outro monitor, por exemplo) e o de antes continua rodando.
             for pid in leftover(self.program) {
                 signal(pid, libc::SIGTERM);
                 // Sem isto ele ficaria na lista de processos até a sessão acabar.
-                unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) };
+                std::thread::spawn(move || unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) });
             }
         }
         let Some(args) = args.filter(|_| system::has(self.program)) else { return };

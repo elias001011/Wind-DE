@@ -40,7 +40,7 @@ impl Support {
         if self.started.get() && !was {
             self.show_keyboard();
         }
-        self.reader.set(d.reader.then(Vec::new));
+        self.reader.set(d.reader.then(|| vec!["--replace".into()]));
     }
 
     /// O teclado está ligado e pronto para aparecer.
