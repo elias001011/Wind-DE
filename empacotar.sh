@@ -22,11 +22,11 @@ Maintainer: Wind <wind@localhost>
 Section: x11
 Priority: optional
 Installed-Size: $(du -sk "$root/pkg/usr" | cut -f1)
-Depends: $libs, labwc (>= 0.8), dbus-daemon, dconf-gsettings-backend, gsettings-desktop-schemas, pipewire-pulse, wireplumber, grim, xdg-utils
-Recommends: fonts-inter, slurp, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon, network-manager, bluez, polkitd, gnome-keyring, libpam-gnome-keyring, upower, power-profiles-daemon | tuned-ppd, ddcutil
+Depends: $libs, labwc (>= 0.8), dbus-daemon, dconf-gsettings-backend, gsettings-desktop-schemas, pipewire-pulse, wireplumber, grim, xdg-utils, polkitd, pkexec
+Recommends: fonts-inter, slurp, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon | adwaita-icon-theme, network-manager, bluez, gnome-keyring, libpam-gnome-keyring, upower, power-profiles-daemon | tuned-ppd, ddcutil, flatpak, pci.ids
 Description: ambiente gráfico Wind (protótipo)
- Dock, menu iniciar, ilha do sistema, notificações, bandeja, tela de bloqueio e
- papel de parede sobre o compositor labwc.
+ Dock, menu iniciar, ilha do sistema, notificações, bandeja, tela de bloqueio,
+ papel de parede e configurações com atualizador, sobre o compositor labwc.
  Aparece como uma sessão a mais na tela de login e não altera o ambiente atual.
 C
 echo /etc/pam.d/wind-bloqueio > "$root/pkg/DEBIAN/conffiles"
