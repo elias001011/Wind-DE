@@ -230,7 +230,16 @@ pub fn recolor(look: &crate::config::Look) {
             let shapes = scale_css(&bar_css(include_str!("../data/style.css")));
             // Vale para as janelas prontas do GTK, como a de escolher um arquivo.
             if let Some(s) = gtk::Settings::default() {
-                s.set_gtk_application_prefer_dark_theme(look.theme.is_dark());
+                // Do GTK 4.20 em diante a propriedade é outra, e a antiga só gera aviso.
+                let nick = if look.theme.is_dark() { "dark" } else { "light" };
+                let new = s
+                    .find_property("gtk-interface-color-scheme")
+                    .and_then(|p| glib::EnumClass::with_type(p.value_type())?.to_value_by_nick(nick));
+                if let Some(v) = new {
+                    s.set_property_from_value("gtk-interface-color-scheme", &v);
+                } else {
+                    s.set_gtk_application_prefer_dark_theme(look.theme.is_dark());
+                }
             }
             css.load_from_string(&format!(
                 "{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; --w-font: \"{}\"; }}\n{shapes}{}",

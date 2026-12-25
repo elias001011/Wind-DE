@@ -273,7 +273,11 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .set-name { font-size: 18.5px; font-weight: 600; padding: 24px 12px 24px; }
 .set-divider { min-width: 1px; margin: 20px 0; background-color: var(--w-line); }
 .set-nav { all: unset; }
+/* Avisa que a lista continua, em telas pequenas. */
+.set-side undershoot.top { background: linear-gradient(to bottom, var(--w-bg), alpha(var(--w-bg), 0) 28px); }
+.set-side undershoot.bottom { background: linear-gradient(to top, var(--w-bg), alpha(var(--w-bg), 0) 28px); }
 .set-nav > row { all: unset; min-height: 39px; margin-bottom: 3px; padding: 0 12px 0 16px; border-radius: 99px; color: var(--w-dim); transition: background-color 90ms ease-out; }
+.set-nav > row:last-child { margin-bottom: 0; }
 .set-nav > row:hover { background-color: var(--w-list); }
 .set-nav > row:selected { background-color: var(--w-up); color: var(--w-fg); }
 .set-nav > row:focus-visible { outline: 2px solid var(--w-accent); outline-offset: -2px; }

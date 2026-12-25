@@ -135,6 +135,17 @@ impl App {
         me.nav.connect_row_selected(move |_, row| {
             if let (Some(me), Some(row)) = (weak.upgrade(), row) {
                 me.show(&PAGES[row.index() as usize]);
+                // Em tela pequena a lista rola. Só dá para medir depois que ela aparece.
+                let frames = std::cell::Cell::new(0);
+                row.add_tick_callback(move |row, _| {
+                    frames.set(frames.get() + 1);
+                    let view = row.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>();
+                    if frames.get() < 3 || !row.is_mapped() {
+                        return if frames.get() < 60 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break };
+                    }
+                    view.iter().for_each(|v| v.scroll_to(row, None));
+                    glib::ControlFlow::Break
+                });
             }
         });
         me.window.add_controller(shortcuts(&me));
