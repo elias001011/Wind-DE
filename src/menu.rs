@@ -472,18 +472,15 @@ impl Menu {
         let focus = plan.sky == Some(Shape::Focus);
         // Sem relógio e sem o quadro do clima, os favoritos ficam com a coluna toda.
         let alone = !plan.below();
-        // Com poucos favoritos eles crescem um pouco e o relógio ocupa o meio, para não sobrar um vazio.
+        // Com poucos favoritos eles crescem um pouco, e o relógio também.
         let few = found.len() <= if alone { 16 } else { 8 };
         let icon = px(if few { 64 } else { 54 });
         self.favorites.set_row_spacing(px(if few { 10 } else { 4 }) as u32);
         self.fav_scroll.set_vexpand(!few || alone);
         self.fav_scroll.set_propagate_natural_height(few || focus);
         self.below.set_vexpand(plan.favorites && (few || focus));
-        self.below.set_valign(match (focus, few) {
-            (true, _) => gtk::Align::Fill,
-            (_, true) => gtk::Align::Center,
-            _ => gtk::Align::End,
-        });
+        // O relógio termina na mesma linha que o quadro grande, logo acima dos botões.
+        self.below.set_valign(if focus { gtk::Align::Fill } else { gtk::Align::End });
         self.sky.set_roomy(few);
         if few {
             self.below.add_css_class("few")
