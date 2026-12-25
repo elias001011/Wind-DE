@@ -35,9 +35,14 @@ export WIND_BACKLIGHT=/tmp/wind-backlight WIND_LEDS=/tmp/wind-leds
 export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=${TELAS:-1} WLR_LIBINPUT_NO_DEVICES=1
 [ -n "$SESSAO_INTEIRA" ] && export XDG_SESSION_ID=1 || export WIND_NESTED=1
 wind-session > /tmp/wind-labwc.log 2>&1 &
-sleep 2
+# Numa máquina ocupada o compositor demora: sem esperar, a tela ficaria no tamanho errado e os testes falhariam à toa.
+for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && break; sleep .1; done; sleep 1.5
 export WAYLAND_DISPLAY=wayland-0
 [ -n "$WIND_NESTED" ] && export DCONF_PROFILE=$XDG_RUNTIME_DIR/wind-janela/dconf-profile || export DCONF_PROFILE=$XDG_RUNTIME_DIR/wind/dconf-profile
-wlr-randr --output HEADLESS-1 --custom-mode "$size"
+for _ in $(seq 20); do
+    wlr-randr --output HEADLESS-1 --custom-mode "$size" 2>/dev/null
+    wlr-randr | grep -q "$size px.*current" && break
+    sleep .5
+done
 export -p | grep -E 'DBUS_|XDG_RUNTIME|WAYLAND_DISPLAY|LANG|WIND_|DCONF|XDG_SESSION' > /tmp/wind-env
 echo ok
