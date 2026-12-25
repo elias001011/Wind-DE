@@ -343,3 +343,46 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 
 tooltip { background-color: var(--w-float); color: var(--w-fg); border: 1px solid var(--w-edge); border-radius: 10px; }
 tooltip label { color: var(--w-fg); padding: 1px 3px; }
+
+/* Tela de áreas de trabalho. Fica sobre o papel de parede escurecido, então o texto é sempre claro. */
+.screen { background-color: #0c0c0e; color: #ffffff; }
+.wind-popup button.area { padding: 4px; border-radius: 18px; }
+.wind-popup button.area:hover { background-color: rgba(255, 255, 255, 0.25); }
+.wind-popup button.area.active { background-color: var(--w-accent-dark); }
+.area-desk { border-radius: 14px; }
+.area-mini { border-radius: 4px; }
+.area-plain { background-color: #1c1c20; }
+.wind-popup button.area-window { border-radius: 16px; }
+.area-shot { border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.wind-popup button.area-window:focus-visible { outline: none; }
+.wind-popup button.area-window:focus-visible .area-shot { outline: 3px solid var(--w-accent-dark); outline-offset: 3px; }
+.wind-popup button.area-window:hover .area-shot { outline: 3px solid rgba(255, 255, 255, 0.4); outline-offset: 3px; }
+.area-title { font-size: 14.5px; }
+.area-empty { font-size: 17px; color: rgba(255, 255, 255, 0.75); }
+.wind-popup button.area-close {
+  min-width: 32px;
+  min-height: 32px;
+  margin: 8px;
+  border-radius: 999px;
+  background-color: rgba(20, 20, 22, 0.9);
+  color: #ffffff;
+  opacity: 0;
+}
+.area-card:hover button.area-close, button.area-window:focus-visible ~ button.area-close { opacity: 1; }
+.wind-popup button.area-close:hover { background-color: #d13438; }
+.wind-popup button.area-search {
+  min-height: 50px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background-color: var(--w-bg);
+  color: var(--w-fg);
+}
+.wind-popup button.area-search:hover { background-color: var(--w-up); }
+
+/* Ícones sobre o papel de parede. */
+.wind-desk { background: none; font-family: "Inter", "Inter Variable", "Ubuntu Sans", "Cantarell", sans-serif; }
+.wind-desk button.desk-item { all: unset; padding: 8px 4px 4px; border-radius: 12px; }
+.wind-desk button.desk-item:hover { background-color: rgba(255, 255, 255, 0.12); }
+.wind-desk:not(:backdrop) button.desk-item:focus { background-color: rgba(255, 255, 255, 0.22); }
+.wind-desk button.desk-item:focus-visible { outline: 2px solid var(--w-accent-dark); outline-offset: -2px; }
+.desk-name { font-size: 13.5px; font-weight: 600; color: #ffffff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.6); }

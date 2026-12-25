@@ -156,6 +156,13 @@ impl Bars {
         }
     }
 
+    /// Põe as barras por cima da tela de áreas, que ocupa tudo.
+    pub fn above(&self, on: bool) {
+        for w in [&self.dock.window, &self.island.window, &self.border] {
+            w.set_layer(if on { Layer::Overlay } else { Layer::Top });
+        }
+    }
+
     fn show(&self) {
         self.round.set(self.round.get() + 1);
         if !ui::look().hide || self.shown.replace(true) {

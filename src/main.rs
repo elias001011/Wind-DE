@@ -2,6 +2,7 @@
 //! A tela de bloqueio e a janela de senha rodam à parte, e só enquanto estão na tela.
 
 mod apps;
+mod areas;
 mod ask;
 mod audio;
 mod autostart;
@@ -13,6 +14,7 @@ mod clamp;
 mod clock;
 mod colors;
 mod config;
+mod desk;
 mod dialog;
 mod dock;
 mod energy;
@@ -33,6 +35,7 @@ mod power;
 mod secret;
 mod session;
 mod settings;
+mod shots;
 mod tray;
 mod ui;
 mod updates;
@@ -46,8 +49,9 @@ use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 24] = [
+const COMMANDS: [&str; 25] = [
     "menu",
+    "areas",
     "super",
     "painel",
     "notificacoes",
@@ -76,6 +80,7 @@ const HELP: &str = "Uso: wind-shell [comando]
 
 Sem comando, inicia a interface. Com a interface aberta:
   menu           abre ou fecha o menu iniciar
+  areas          mostra as áreas de trabalho e as janelas abertas
   super          faz o que estiver escolhido para a tecla Super
   painel         abre ou fecha o painel do sistema
   notificacoes   abre ou fecha a lista de notificações
@@ -92,7 +97,7 @@ Sem comando, inicia a interface. Com a interface aberta:
 
 Funciona mesmo com a interface fechada:
   configuracoes [página]
-                 abre as configurações: aparencia, tela, energia, teclado, inicio, atualizacoes, sobre
+                 abre as configurações: aparencia, tela, energia, janelas, teclado, inicio, atualizacoes, sobre
   bloquear       bloqueia a tela até a senha da conta ser digitada";
 
 fn main() -> glib::ExitCode {
@@ -297,18 +302,36 @@ fn start(app: &gtk::Application) {
 
     // O menu nasce no primeiro uso, para a sessão começar mais leve.
     let menu: Rc<RefCell<Option<Rc<menu::Menu>>>> = Rc::default();
-    let toggle_menu = {
+    let get_menu = {
         let (menu, app, dock, config) = (menu.clone(), app.clone(), dock.clone(), config.clone());
         Rc::new(move || {
             let existing = menu.borrow().clone();
-            let m = existing.unwrap_or_else(|| {
+            existing.unwrap_or_else(|| {
                 let m = menu::Menu::new(&app, config.clone(), dock.clone(), &clock);
                 let start = dock.start.clone();
                 m.popup.on_change(move |open| start.set_active(open));
                 *menu.borrow_mut() = Some(m.clone());
                 m
-            });
-            m.popup.toggle();
+            })
+        })
+    };
+    let toggle_menu = {
+        let menu = get_menu.clone();
+        Rc::new(move || menu().popup.toggle())
+    };
+    // A tela de áreas também nasce no primeiro uso.
+    let toggle_areas = {
+        let (app, dock, config, bars) = (app.clone(), dock.clone(), config.clone(), bars.clone());
+        let made = std::cell::OnceCell::<Rc<areas::Areas>>::new();
+        Rc::new(move || {
+            made.get_or_init(|| {
+                let menu = get_menu.clone();
+                let a = areas::Areas::new(&app, config.clone(), dock.clone(), move |text| menu().search_for(text));
+                let bars = bars.clone();
+                a.popup.on_change(move |open| bars.above(open));
+                a
+            })
+            .toggle()
         })
     };
     let toggle_panel = {
@@ -318,10 +341,10 @@ fn start(app: &gtk::Application) {
 
     // O botão da Wind e a tecla Super abrem o que a pessoa escolheu.
     let open = {
-        let menu = toggle_menu.clone();
+        let (menu, areas) = (toggle_menu.clone(), toggle_areas.clone());
         Rc::new(move |what: config::Opens| match what {
             config::Opens::Menu => menu(),
-            config::Opens::Areas => menu(),
+            config::Opens::Areas => areas(),
             config::Opens::Nothing => {}
         })
     };
@@ -339,6 +362,9 @@ fn start(app: &gtk::Application) {
     let b = island.button.clone();
     island.popup.on_change(move |open| b.set_active(open));
 
+    let desk = desk::Desk::new(app, config.clone());
+    desk.apply();
+    let d = desk.clone();
     let reload = {
         let (config, rules, bars, menu) = (config.clone(), rules.clone(), bars.clone(), menu.clone());
         move || {
@@ -374,6 +400,7 @@ fn start(app: &gtk::Application) {
             rules.reload();
             schedule.reload();
             session::update(&config);
+            d.apply();
         }
     };
 
@@ -390,6 +417,7 @@ fn start(app: &gtk::Application) {
     let (d, i, c) = (dock.clone(), island.clone(), config.clone());
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
+        ("areas", Box::new(move || toggle_areas())),
         (
             "super",
             Box::new(move || {
@@ -432,6 +460,7 @@ fn start(app: &gtk::Application) {
             restore_monitors();
         }
         b.present();
+        desk.apply();
     });
 
     autostart::run(&config);

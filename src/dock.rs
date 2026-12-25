@@ -1,5 +1,6 @@
 //! Dock: botão iniciar, aplicativos fixados e aplicativos abertos.
 
+use crate::areas::Places;
 use crate::config::{Config, Side};
 use crate::ui::{self, px};
 use crate::{apps, wl};
@@ -23,7 +24,9 @@ pub struct Dock {
     buttons: RefCell<Vec<Item>>,
     icon_size: Cell<i32>,
     /// Avisa quando a lista de janelas muda.
-    listener: RefCell<Option<Box<dyn Fn()>>>,
+    listeners: RefCell<Vec<Box<dyn Fn()>>>,
+    /// Áreas de trabalho e a de cada janela.
+    pub places: Rc<Places>,
 }
 
 struct Item {
@@ -60,7 +63,8 @@ impl Dock {
             windows: RefCell::default(),
             buttons: RefCell::default(),
             icon_size: Cell::new(px(48)),
-            listener: RefCell::default(),
+            listeners: RefCell::default(),
+            places: Rc::default(),
         });
         dock
     }
@@ -85,6 +89,7 @@ impl Dock {
                     wl::Event::Changed(id, w) => {
                         let known = me.windows.borrow().get(&id).filter(|(_, o)| o.app_id == w.app_id).map(|(k, _)| k.clone());
                         structure = known.is_none();
+                        me.places.born(id);
                         let key = known.unwrap_or_else(|| {
                             apps::for_window(&w.app_id).and_then(|a| a.id()).map(|s| s.to_string()).unwrap_or_else(|| w.app_id.clone())
                         });
@@ -94,7 +99,13 @@ impl Dock {
                         crate::energy::run(crate::power::Action::Suspend);
                         continue;
                     }
+                    wl::Event::Areas(list) => {
+                        me.places.set_areas(list);
+                        me.settle();
+                        continue;
+                    }
                     wl::Event::Closed(id) => {
+                        me.places.forget(id);
                         structure |= me.windows.borrow_mut().remove(&id).is_some();
                     }
                 }
@@ -103,15 +114,32 @@ impl Dock {
                 } else {
                     me.refresh()
                 }
-                if let Some(f) = &*me.listener.borrow() {
-                    f();
-                }
+                me.settle();
             }
         });
     }
 
+    /// Depois que as mudanças acabam de chegar, avisa quem acompanha as janelas.
+    fn settle(self: &Rc<Self>) {
+        let me = self.clone();
+        self.places.settle(move || {
+            me.places.learn(me.active());
+            me.listeners.borrow().iter().for_each(|f| f());
+        });
+    }
+
+    /// A janela em uso.
+    pub fn active(&self) -> Option<u32> {
+        self.windows.borrow().iter().find(|(_, (_, w))| w.active && !w.minimized).map(|(id, _)| *id)
+    }
+
+    /// Todas as janelas: número, aplicativo e a janela.
+    pub fn all_windows(&self) -> Vec<(u32, String, wl::Window)> {
+        self.windows.borrow().iter().map(|(id, (key, w))| (*id, key.clone(), w.clone())).collect()
+    }
+
     pub fn on_windows(&self, f: impl Fn() + 'static) {
-        *self.listener.borrow_mut() = Some(Box::new(f));
+        self.listeners.borrow_mut().push(Box::new(f));
     }
 
     /// Há um jogo ou vídeo em tela cheia em uso?

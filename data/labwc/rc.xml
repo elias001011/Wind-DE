@@ -3,7 +3,6 @@
 <labwc_config>
   <core>
     <decoration>server</decoration>
-    <gap>8</gap>
     <!-- Em tela cheia: taxa variável (FreeSync) e, se o jogo pedir, quadros sem espera. -->
     <adaptiveSync>fullscreen</adaptiveSync>
     <allowTearing>fullscreen</allowTearing>
@@ -20,8 +19,6 @@
   <windowSwitcher preview="yes" outlines="no">
     <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T" />
   </windowSwitcher>
-  <snapping><topMaximize>yes</topMaximize></snapping>
-  <desktops number="1" />
   <keyboard>
     <numlock>on</numlock>
     <keybind key="Super_L" onRelease="yes"><action name="Execute" command="wind-shell super" /></keybind>
@@ -50,14 +47,21 @@
 
     <keybind key="A-Tab"><action name="NextWindow" /></keybind>
     <keybind key="A-S-Tab"><action name="PreviousWindow" /></keybind>
-    <keybind key="W-Tab"><action name="NextWindow" /></keybind>
     <keybind key="A-F4"><action name="Close" /></keybind>
     <keybind key="W-q"><action name="Close" /></keybind>
     <keybind key="W-f"><action name="ToggleFullscreen" /></keybind>
     <keybind key="W-Up"><action name="Maximize" /></keybind>
     <keybind key="W-Down"><action name="UnMaximize" /></keybind>
+    <keybind key="W-d"><action name="ToggleShowDesktop" /></keybind>
     <keybind key="W-Left"><action name="ToggleSnapToEdge" direction="left" /></keybind>
     <keybind key="W-Right"><action name="ToggleSnapToEdge" direction="right" /></keybind>
+
+    <!-- Áreas de trabalho: Super + Tab mostra todas, Ctrl + Super + setas troca, e com Shift leva a janela junto. -->
+    <keybind key="W-Tab"><action name="Execute" command="wind-shell areas" /></keybind>
+    <keybind key="W-C-Left"><action name="GoToDesktop" to="left" wrap="no" /></keybind>
+    <keybind key="W-C-Right"><action name="GoToDesktop" to="right" wrap="no" /></keybind>
+    <keybind key="W-S-Left"><action name="SendToDesktop" to="left" follow="yes" wrap="no" /></keybind>
+    <keybind key="W-S-Right"><action name="SendToDesktop" to="right" follow="yes" wrap="no" /></keybind>
 
     <keybind allowWhenLocked="yes" key="XF86AudioRaiseVolume"><action name="Execute" command="wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+" /></keybind>
     <keybind allowWhenLocked="yes" key="XF86AudioLowerVolume"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-" /></keybind>
@@ -73,6 +77,9 @@
     <context name="Root">
       <mousebind button="Left" action="Press" />
       <mousebind button="Middle" action="Press" />
+      <!-- Rolar sobre o fundo não troca de área sem querer. -->
+      <mousebind direction="Up" action="Scroll" />
+      <mousebind direction="Down" action="Scroll" />
     </context>
   </mouse>
 </labwc_config>

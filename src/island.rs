@@ -287,7 +287,7 @@ impl Island {
                 ui::fit_bar(&w);
             }
         });
-        let popup = Popup::new(app, "wind-panel", true);
+        let popup = Popup::new(app, "wind-panel", ui::Spot::Corner);
         for p in [&tray.popup, &popup] {
             let n = notices.clone();
             p.on_change(move |open| {

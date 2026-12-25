@@ -29,6 +29,7 @@ thread_local! {
     static BAR_ICONS: RefCell<Vec<(glib::WeakRef<Icon>, i32)>> = const { RefCell::new(Vec::new()) };
     /// Menus do botão direito abertos.
     static MENUS: Cell<u32> = const { Cell::new(0) };
+    static MENU: RefCell<Option<glib::WeakRef<gtk::Popover>>> = const { RefCell::new(None) };
     static ON_BUSY: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static POPUPS: RefCell<Vec<Popup>> = const { RefCell::new(Vec::new()) };
 }
@@ -206,9 +207,10 @@ pub fn recolor(look: &crate::config::Look) {
                 s.set_gtk_application_prefer_dark_theme(look.theme.is_dark());
             }
             css.load_from_string(&format!(
-                "{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); }}\n{shapes}{}",
+                "{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; }}\n{shapes}{}",
                 colors::css(look.theme, look.accent),
                 1.0 - self::look().clear as f64 / 100.0,
+                colors::hex(look.accent.rgb(true)),
                 crate::settings::dots()
             ));
         }
@@ -404,10 +406,21 @@ pub fn close_popups() {
 
 /// Há um painel aberto no canto onde os avisos aparecem?
 pub fn corner_busy() -> bool {
-    POPUPS.with_borrow(|all| all.iter().any(|p| p.is_open() && p.corner))
+    POPUPS.with_borrow(|all| all.iter().any(|p| p.is_open() && p.spot == Spot::Corner))
 }
 
 type Listeners = Rc<RefCell<Vec<Box<dyn Fn(bool)>>>>;
+
+/// Onde uma janela suspensa abre.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Spot {
+    /// Junto da dock.
+    Middle,
+    /// No canto da ilha.
+    Corner,
+    /// Na tela inteira, por baixo da dock e da ilha.
+    Screen,
+}
 
 /// Janela suspensa que fecha com Esc ou com um clique fora dela.
 ///
@@ -417,14 +430,13 @@ pub struct Popup {
     pub window: gtk::ApplicationWindow,
     pub panel: gtk::Box,
     revealer: gtk::Revealer,
-    /// Abre no canto da ilha; os outros abrem no meio, com a dock.
-    corner: bool,
+    spot: Spot,
     open: Rc<Cell<bool>>,
     listeners: Listeners,
 }
 
 impl Popup {
-    pub fn new(app: &gtk::Application, name: &str, corner: bool) -> Self {
+    pub fn new(app: &gtk::Application, name: &str, spot: Spot) -> Self {
         let window = gtk::ApplicationWindow::builder().application(app).css_classes(["wind-popup"]).build();
         window.init_layer_shell();
         window.set_namespace(Some(name));
@@ -432,20 +444,22 @@ impl Popup {
         for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             window.set_anchor(e, true);
         }
-        window.set_exclusive_zone(0);
+        let full = spot == Spot::Screen;
+        window.set_exclusive_zone(if full { -1 } else { 0 });
         window.set_keyboard_mode(KeyboardMode::Exclusive);
 
+        let (panel_class, frame_class) = if full { ("screen", "plain") } else { ("panel", "halo") };
         let panel =
-            gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["panel"]).overflow(gtk::Overflow::Hidden).build();
+            gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes([panel_class]).overflow(gtk::Overflow::Hidden).build();
         // Moldura transparente: a sombra do painel é desenhada dentro dela.
-        let frame = gtk::Box::builder().css_classes(["halo"]).build();
+        let frame = gtk::Box::builder().css_classes([frame_class]).build();
         frame.append(&panel);
         panel.set_hexpand(true);
         let revealer =
             gtk::Revealer::builder().child(&frame).transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(110).build();
         window.set_child(Some(&revealer));
 
-        let p = Popup { window, panel, revealer, corner, open: Rc::default(), listeners: Rc::default() };
+        let p = Popup { window, panel, revealer, spot, open: Rc::default(), listeners: Rc::default() };
         POPUPS.with_borrow_mut(|all| all.push(p.clone()));
 
         let click = gtk::GestureClick::builder().button(0).build();
@@ -488,7 +502,10 @@ impl Popup {
     /// Encosta o painel na barra, do lado em que ela estiver.
     fn place(&self) {
         use gtk::Align::{Center, End, Start};
-        let along = match self.corner {
+        if self.spot == Spot::Screen {
+            return;
+        }
+        let along = match self.spot == Spot::Corner {
             true => End,
             // Na barra inteira os ícones começam na ponta, e o menu abre em cima do botão dele.
             false if look().full => Start,
@@ -527,8 +544,37 @@ impl Popup {
             return;
         }
         // Só uma janela suspensa por vez.
+        self.close_others();
+        self.appear();
+    }
+
+    /// Abre por cima da que está aberta, que só fecha quando esta recebe o teclado: nada do que se digita se perde.
+    pub fn open_over(&self) {
+        if self.open.replace(true) {
+            return;
+        }
+        self.appear();
+        let me = self.clone();
+        let round = Rc::new(Cell::new(0));
+        glib::timeout_add_local(std::time::Duration::from_millis(15), move || {
+            round.set(round.get() + 1);
+            if !me.window.is_active() && round.get() < 30 && me.is_open() {
+                return glib::ControlFlow::Continue;
+            }
+            if me.is_open() {
+                me.close_others();
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
+    fn close_others(&self) {
         let others = POPUPS.with_borrow(|all| all.iter().filter(|p| p.window != self.window).cloned().collect::<Vec<_>>());
         others.iter().for_each(Popup::close);
+    }
+
+    fn appear(&self) {
+        close_menu();
         self.place();
         self.window.present();
         // Depois de aparecer, para o foco no campo de busca valer.
@@ -606,11 +652,20 @@ pub fn menu(anchor: &impl IsA<gtk::Widget>, side: gtk::PositionType, entries: Ve
     show(&pop, anchor);
 }
 
+/// Fecha o menu do botão direito que estiver aberto, que senão ficaria com o teclado.
+fn close_menu() {
+    if let Some(p) = MENU.take().and_then(|p| p.upgrade()) {
+        p.popdown();
+    }
+}
+
 /// Mostra um menu e o solta quando fecha.
 pub fn show(pop: &gtk::Popover, anchor: &impl IsA<gtk::Widget>) {
     pop.set_parent(anchor);
     MENUS.set(MENUS.get() + 1);
     busy_changed();
+    close_menu();
+    MENU.replace(Some(pop.downgrade()));
     pop.connect_closed(|p| {
         MENUS.set(MENUS.get().saturating_sub(1));
         busy_changed();

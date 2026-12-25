@@ -18,6 +18,11 @@ use wayland_protocols::ext::idle_notify::v1::client::{
     ext_idle_notification_v1::{self as idle, ExtIdleNotificationV1},
     ext_idle_notifier_v1::ExtIdleNotifierV1,
 };
+use wayland_protocols::ext::workspace::v1::client::{
+    ext_workspace_group_handle_v1::ExtWorkspaceGroupHandleV1,
+    ext_workspace_handle_v1::{self as workspace, ExtWorkspaceHandleV1},
+    ext_workspace_manager_v1::{self as workspaces, ExtWorkspaceManagerV1},
+};
 use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
 use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_handle_v1::{self as handle, ZwlrForeignToplevelHandleV1},
@@ -62,7 +67,28 @@ impl Window {
     }
 }
 
+/// Uma área de trabalho.
+#[derive(Clone)]
+pub struct Area {
+    pub id: u32,
+    pub name: String,
+    pub active: bool,
+    handle: ExtWorkspaceHandleV1,
+    manager: ExtWorkspaceManagerV1,
+    conn: Connection,
+}
+
+impl Area {
+    pub fn activate(&self) {
+        self.handle.activate();
+        self.manager.commit();
+        let _ = self.conn.flush();
+    }
+}
+
 pub enum Event {
+    /// Áreas de trabalho, da primeira para a última.
+    Areas(Vec<Area>),
     Changed(u32, Window),
     Closed(u32),
     /// Parado tempo suficiente para suspender, sem nada pedindo a tela acesa.
@@ -136,6 +162,7 @@ struct State {
     conn: Connection,
     tx: async_channel::Sender<Event>,
     windows: HashMap<u32, Pending>,
+    areas: Vec<Area>,
     seat: Option<wl_seat::WlSeat>,
     outputs: HashMap<u32, Output>,
     compositor: Option<wl_compositor::WlCompositor>,
@@ -182,6 +209,7 @@ fn run(
         conn: conn.clone(),
         tx,
         windows: HashMap::new(),
+        areas: Vec::new(),
         seat: globals.bind(&qh, 1..=5, ()).ok(),
         outputs: HashMap::new(),
         compositor: globals.bind(&qh, 4..=5, ()).ok(),
@@ -199,6 +227,7 @@ fn run(
     if _manager.is_none() {
         eprintln!("wind-shell: este compositor não informa as janelas abertas");
     }
+    let _areas: Option<ExtWorkspaceManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
     for g in globals.contents().clone_list() {
         if g.interface == "wl_output" {
             st.add_output(globals.registry(), g.name, g.version, &qh);
@@ -380,12 +409,26 @@ impl State {
 
 /// Papel de parede escurecido, do tamanho da tela, para a tela de bloqueio.
 pub fn dimmed(path: &Path, w: i32, h: i32, dim: f64) -> Result<gdk::Texture, Box<dyn std::error::Error>> {
-    let src = open(path)?;
+    picture(&open(path)?, w, h, dim)
+}
+
+fn picture(src: &cairo::ImageSurface, w: i32, h: i32, dim: f64) -> Result<gdk::Texture, Box<dyn std::error::Error>> {
     let mut data = vec![0u8; w as usize * h as usize * 4];
     // Seguro: `data` tem exatamente w * h pontos e vive mais que o desenho.
-    unsafe { paint(&src, data.as_mut_ptr(), w, h, dim)? };
+    unsafe { paint(src, data.as_mut_ptr(), w, h, dim)? };
     let bytes = gtk::glib::Bytes::from_owned(data);
     Ok(gdk::MemoryTexture::new(w, h, gdk::MemoryFormat::B8g8r8x8, &bytes, w as usize * 4).upcast())
+}
+
+/// O mesmo, com uma segunda imagem pequena e clara, de uma leitura só.
+pub fn backdrop(
+    path: &Path,
+    (w, h): (i32, i32),
+    dim: f64,
+    small: (i32, i32),
+) -> Result<(gdk::Texture, gdk::Texture), Box<dyn std::error::Error>> {
+    let src = open(path)?;
+    Ok((picture(&src, w, h, dim)?, picture(&src, small.0, small.1, 0.0)?))
 }
 
 fn open(path: &Path) -> Result<cairo::ImageSurface, Box<dyn std::error::Error>> {
@@ -596,6 +639,46 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
     }
 }
 
+impl Dispatch<ExtWorkspaceManagerV1, ()> for State {
+    fn event(st: &mut Self, m: &ExtWorkspaceManagerV1, ev: workspaces::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            workspaces::Event::Workspace { workspace } => st.areas.push(Area {
+                id: workspace.id().protocol_id(),
+                name: String::new(),
+                active: false,
+                handle: workspace,
+                manager: m.clone(),
+                conn: st.conn.clone(),
+            }),
+            workspaces::Event::Done => {
+                let _ = st.tx.try_send(Event::Areas(st.areas.clone()));
+            }
+            _ => {}
+        }
+    }
+    event_created_child!(State, ExtWorkspaceManagerV1, [
+        workspaces::EVT_WORKSPACE_GROUP_OPCODE => (ExtWorkspaceGroupHandleV1, ()),
+        workspaces::EVT_WORKSPACE_OPCODE => (ExtWorkspaceHandleV1, ()),
+    ]);
+}
+
+impl Dispatch<ExtWorkspaceHandleV1, ()> for State {
+    fn event(st: &mut Self, h: &ExtWorkspaceHandleV1, ev: workspace::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let id = h.id().protocol_id();
+        let Some(a) = st.areas.iter_mut().find(|a| a.id == id) else { return };
+        match ev {
+            workspace::Event::Name { name } => a.name = name,
+            workspace::Event::State { state: WEnum::Value(s) } => a.active = s.contains(workspace::State::Active),
+            workspace::Event::Removed => {
+                st.areas.retain(|a| a.id != id);
+                h.destroy();
+            }
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(State: ignore ExtWorkspaceGroupHandleV1);
 delegate_noop!(State: ignore wl_seat::WlSeat);
 delegate_noop!(State: ignore wl_shm::WlShm);
 delegate_noop!(State: ignore wl_surface::WlSurface);

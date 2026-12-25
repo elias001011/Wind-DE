@@ -24,6 +24,52 @@ pub struct Data {
     pub check_updates: bool,
     pub quiet: bool,
     pub bar: Bar,
+    pub windows: Windows,
+}
+
+/// Como as janelas se organizam, quantas áreas de trabalho existem e se há ícones no fundo.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Windows {
+    /// Arrastar até a borda encaixa em metade ou em um quarto da tela.
+    pub snap: bool,
+    /// Arrastar até o alto maximiza.
+    pub maximize: bool,
+    pub gap: i32,
+    pub use_areas: bool,
+    pub areas: i32,
+    pub icons: bool,
+    pub icon_size: IconSize,
+}
+
+impl Windows {
+    pub const GAP: std::ops::RangeInclusive<i32> = 0..=32;
+    pub const AREAS: std::ops::RangeInclusive<i32> = 2..=9;
+
+    /// Quantas áreas o compositor deve ter.
+    pub fn count(&self) -> i32 {
+        if self.use_areas { self.areas } else { 1 }
+    }
+}
+
+/// Tamanho dos ícones na área de trabalho.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum IconSize {
+    Medium,
+    Small,
+    Large,
+}
+
+impl IconSize {
+    pub const ALL: [(IconSize, &str, &str); 3] =
+        [(IconSize::Medium, "medio", "Médio"), (IconSize::Small, "pequeno", "Pequeno"), (IconSize::Large, "grande", "Grande")];
+
+    pub fn px(self) -> i32 {
+        match self {
+            IconSize::Small => 48,
+            IconSize::Medium => 60,
+            IconSize::Large => 80,
+        }
+    }
 }
 
 /// O que o botão da Wind e a tecla Super abrem.
@@ -342,6 +388,15 @@ fn parse() -> Data {
             clear: number("dock", "transparencia", 0, Bar::CLEAR),
             hide: flag("dock", "ocultar", false),
             start: flag("dock", "botao_wind", true),
+        },
+        windows: Windows {
+            snap: flag("janelas", "encaixar", true),
+            maximize: flag("janelas", "maximizar", true),
+            gap: number("janelas", "espaco", 8, Windows::GAP),
+            use_areas: flag("areas", "usar", true),
+            areas: number("areas", "quantidade", 4, Windows::AREAS),
+            icons: flag("area_de_trabalho", "icones", false),
+            icon_size: pick(&IconSize::ALL, text("area_de_trabalho", "tamanho")),
         },
     }
 }

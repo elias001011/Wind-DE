@@ -3,7 +3,7 @@
 //! Ficam em `$XDG_RUNTIME_DIR/wind` e somem ao sair. Nada é escrito nas preferências do GNOME.
 
 use crate::colors::{self, Theme};
-use crate::config::{self, Config, Input};
+use crate::config::{self, Config, Input, Windows};
 use gtk::glib;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ fn write(config: &Config) -> io::Result<bool> {
     let keyboard = keyboard(&d.input, &std::fs::read_to_string("/etc/default/keyboard").unwrap_or_default());
     let mut changed = false;
     for (name, text) in [
-        ("rc.xml", insert(&read("rc.xml"), &libinput(&d.input))),
+        ("rc.xml", insert(&read("rc.xml"), &(windows(&d.windows) + &libinput(&d.input)))),
         ("themerc-override", frame),
         ("environment", format!("{keyboard}{}", read("environment"))),
         ("menu.xml", read("menu.xml")),
@@ -108,6 +108,20 @@ fn insert(xml: &str, block: &str) -> String {
         Some(at) => format!("{}\n{block}{}", &xml[..at], &xml[at..]),
         None => xml.into(),
     }
+}
+
+/// Encaixe, espaço entre janelas e quantidade de áreas de trabalho.
+fn windows(w: &Windows) -> String {
+    let yes = |b: bool| if b { "yes" } else { "no" };
+    // Distância da borda que já vale como encaixe. Com 0 o compositor desliga o encaixe.
+    let range = if w.snap { 10 } else { 0 };
+    format!(
+        "  <core><gap>{}</gap></core>\n  <snapping><range inner=\"{range}\" outer=\"{range}\" /><topMaximize>{}</topMaximize></snapping>\n  \
+         <desktops number=\"{}\" prefix=\"Área\" popupTime=\"700\" />\n",
+        w.gap,
+        yes(w.maximize),
+        w.count()
+    )
 }
 
 fn libinput(i: &Input) -> String {

@@ -94,6 +94,36 @@ fn draw(src: &cairo::ImageSurface, w: i32, h: i32, k: f64, at: (f64, f64)) -> Op
     Some(gdk::MemoryTexture::new(w, h, gdk::MemoryFormat::B8g8r8a8Premultiplied, &bytes, stride).upcast())
 }
 
+/// Reduz uma imagem crua do compositor (BGRX) para o maior lado caber em `most`. Devolve também o tamanho original.
+pub fn reduce(data: &[u8], w: i32, h: i32, most: i32) -> Option<(gdk::Texture, (i32, i32))> {
+    let (x, y, iw, ih) = without_shadow(data, w, h);
+    let k = (most as f64 / iw.max(ih) as f64).min(1.0);
+    let (nw, nh) = (((iw as f64 * k) as i32).max(1), ((ih as f64 * k) as i32).max(1));
+    // Só a parte cheia é copiada.
+    let row = |r: i32| ((r * w + x) * 4) as usize..((r * w + x + iw) * 4) as usize;
+    let part: Vec<u8> = (y..y + ih).flat_map(|r| data[row(r)].iter().copied()).collect();
+    let src = cairo::ImageSurface::create_for_data(part, cairo::Format::Rgb24, iw, ih, iw * 4).ok()?;
+    Some((draw(&src, nw, nh, k, (0.0, 0.0))?, (iw, ih)))
+}
+
+/// Aplicativos que desenham a própria moldura deixam em volta uma margem para a sombra, que chega toda preta.
+/// Só corta se os quatro lados tiverem essa margem e ela for estreita; na dúvida, fica a imagem inteira.
+fn without_shadow(data: &[u8], w: i32, h: i32) -> (i32, i32, i32, i32) {
+    const MOST: i32 = 90;
+    let black = |x: i32, y: i32| {
+        let at = ((y * w + x) * 4) as usize;
+        data[at..at + 3] == [0, 0, 0]
+    };
+    let run = |n: i32, f: &dyn Fn(i32) -> bool| (0..n.min(MOST + 1)).take_while(|i| f(*i)).count() as i32;
+    let left = run(w, &|i| black(i, h / 2));
+    let right = run(w, &|i| black(w - 1 - i, h / 2));
+    let top = run(h, &|i| black(w / 2, i));
+    let bottom = run(h, &|i| black(w / 2, h - 1 - i));
+    let edges = (0..w).all(|x| black(x, 0) && black(x, h - 1)) && (0..h).all(|y| black(0, y) && black(w - 1, y));
+    let fits = [left, right, top, bottom].iter().all(|m| (1..=MOST).contains(m)) && left + right < w && top + bottom < h;
+    if edges && fits { (left, top, w - left - right, h - top - bottom) } else { (0, 0, w, h) }
+}
+
 /// Reduz imagens grandes para não ocupar memória à toa.
 fn shrink(t: gdk::Texture) -> gdk::Texture {
     let (w, h) = (t.width(), t.height());
@@ -116,6 +146,22 @@ fn small(t: &gdk::Texture, w: i32, h: i32) -> Option<gdk::Texture> {
 mod tests {
     use super::*;
     use gtk::glib::prelude::ToVariant;
+
+    #[test]
+    fn corta_a_margem_da_sombra() {
+        // 6 x 5, com uma janela de 3 x 2 a partir de (2, 1).
+        let mut d = vec![0u8; 6 * 5 * 4];
+        for y in 1..3 {
+            for x in 2..5 {
+                d[(y * 6 + x) * 4] = 255;
+            }
+        }
+        assert_eq!(without_shadow(&d, 6, 5), (2, 1, 3, 2));
+        // Toda preta, ou com algo encostado na borda: não corta.
+        assert_eq!(without_shadow(&[0; 6 * 5 * 4], 6, 5), (0, 0, 6, 5));
+        d[0] = 1;
+        assert_eq!(without_shadow(&d, 6, 5), (0, 0, 6, 5));
+    }
 
     #[test]
     fn recusa_imagem_com_tamanho_mentiroso() {

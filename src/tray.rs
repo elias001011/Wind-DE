@@ -52,7 +52,7 @@ pub struct Tray {
 
 impl Tray {
     pub fn new(app: &gtk::Application) -> Rc<Self> {
-        let popup = Popup::new(app, "wind-tray", true);
+        let popup = Popup::new(app, "wind-tray", ui::Spot::Corner);
         popup.panel.add_css_class("tray");
         let flow = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)

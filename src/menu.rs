@@ -50,7 +50,7 @@ pub struct Menu {
 
 impl Menu {
     pub fn new(app: &gtk::Application, config: Config, dock: Rc<dock::Dock>, clock: &Clock) -> Rc<Self> {
-        let popup = Popup::new(app, "wind-menu", false);
+        let popup = Popup::new(app, "wind-menu", ui::Spot::Middle);
         popup.panel.add_css_class("start-menu");
         let prefs = config.get().menu.clone();
         let width = if prefs.side_panel { WIDTH } else { NARROW };
@@ -223,6 +223,15 @@ impl Menu {
         session.append(&me.hint);
         me.wire();
         me
+    }
+
+    /// Abre já pesquisando `text`. Chamado de novo enquanto abre, continua o texto.
+    pub fn search_for(&self, text: &str) {
+        let before = if self.popup.is_open() { self.entry.text().to_string() } else { String::new() };
+        self.popup.open_over();
+        self.entry.set_text(&(before + text));
+        self.entry.grab_focus_without_selecting();
+        self.entry.set_position(-1);
     }
 
     fn wire(self: &Rc<Self>) {

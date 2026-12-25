@@ -100,7 +100,7 @@ pub struct Notices {
 
 impl Notices {
     pub fn new(app: &gtk::Application, config: Config, dock: Rc<Dock>, clock: &Clock) -> Rc<Self> {
-        let popup = Popup::new(app, "wind-notices", true);
+        let popup = Popup::new(app, "wind-notices", ui::Spot::Corner);
         popup.panel.add_css_class("notices");
         popup.panel.set_size_request(px(418), -1);
 
