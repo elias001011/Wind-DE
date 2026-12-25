@@ -1,6 +1,6 @@
 # Wind
 
-Ambiente gráfico leve para Linux, feito para jogos e simplicidade. Esta é a **fase 4**: a interface completa, personalizável, e o aplicativo de configurações com tudo do dia a dia em um lugar só.
+Ambiente gráfico leve para Linux, feito para jogos e simplicidade: a interface completa, personalizável, e um aplicativo de configurações com tudo do dia a dia em um lugar só. Ainda não chegou à versão 1.0.
 
 - **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
 - **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima, se você ligar, fica em um quadro ao lado do relógio ou em uma pílula junto dos botões, com previsão e alertas ao clicar.
@@ -18,11 +18,13 @@ A interface roda em um processo só (`wind-shell`, em Rust + GTK4), por cima do 
 
 ## Instalar
 
-Feita para o Debian Testing. Também roda no Ubuntu 26.04, onde os testes são feitos hoje:
+Feita para o Debian Testing. Baixe o `.deb` da [versão mais nova](https://github.com/elias001011/WindDE/releases/latest) e instale:
 
 ```sh
-sudo apt install ./wind_0.5.0_amd64.deb
+sudo apt install ./wind_*_amd64.deb
 ```
+
+As versões seguintes chegam pela página Atualizações, junto com as do sistema.
 
 O GNOME (ou o que você usa) continua igual. A Wind entra como uma opção a mais.
 
@@ -185,9 +187,11 @@ Se você editar o arquivo à mão, `wind-shell recarregar` aplica. Janelas e ata
 
 A Wind não muda as preferências do GNOME nem de outro ambiente: o tema, a cor e o teclado escolhidos aqui só valem na sessão da Wind.
 
-## Licenças
+## Licença
 
-A Wind ainda não tem uma licença escolhida. As bibliotecas que entram dentro do programa são todas de licença livre e permissiva (MIT, Apache 2.0 e parecidas); a lista e os textos estão em `licencas/terceiros.txt` e vão no pacote. Os ícones, a montanha de fundo e os temas de janela foram desenhados para a Wind. O labwc (GPL 2) e os outros programas são instalados pela distribuição, à parte.
+Copyright (C) 2026 Elias Nunes. A Wind é software livre, sob a [GNU GPL, versão 3](LICENSE) (GPL-3.0-only), sem nenhuma garantia.
+
+As bibliotecas que entram dentro do programa têm licenças permissivas (MIT, Apache 2.0 e parecidas), compatíveis com a GPL 3; a lista e os textos estão em `licencas/terceiros.txt` e vão no pacote. Os ícones, a montanha de fundo e os temas de janela foram desenhados para a Wind. O labwc (GPL 2) e os outros programas são instalados pela distribuição, à parte.
 
 ## Idiomas
 
@@ -235,11 +239,9 @@ Com a chave desligada, a Wind não procura nada. O próprio sistema pode ter o s
 
 ## Compilar
 
-Para abrir o histórico guardado: `git clone wind.bundle wind`.
-
 ```sh
 sudo apt install build-essential cargo pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev libpam0g-dev libpolkit-agent-1-dev dconf-cli
-./empacotar.sh        # gera dist/wind_0.5.0_amd64.deb
+./empacotar.sh        # gera o .deb em dist/
 cargo test
 ```
 
@@ -271,6 +273,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/i18n.rs`, `idiomas/` | Tradução |
 | `src/files.rs`, `src/apps.rs` | Busca de arquivos e aplicativos |
 | `data/labwc/`, `data/themes/` | Configuração e moldura das janelas |
+| `publicar/` | Assinatura e releases; veja [publicar/LEIA-ME.md](publicar/LEIA-ME.md) |
 | `testes/` | Sessão sem monitor com Wi-Fi, Bluetooth e bateria simulados, e os testes de bloqueio, avisos e tela parada |
 
 ## O que ainda não faz
@@ -278,11 +281,3 @@ Precisa do Rust 1.93 ou mais novo.
 - Aplicativos antigos que só conhecem a bandeja do X11 (sem StatusNotifier) não aparecem na setinha.
 - O Google Drive não aparece nos arquivos: a peça do GNOME que fazia isso saiu e a nova ainda não foi lançada.
 - Wi-Fi de empresa (com usuário e senha) ainda precisa ser configurado por fora.
-
-## Fases
-
-1. Interface: dock, menu, ilha e papel de parede.
-2. Uso diário: notificações, bandeja, bloqueio, senha de administrador e as listas de som, Wi-Fi e Bluetooth completas.
-3. Configurações: aplicativo, atualizador, tema claro, cor de destaque, energia e uso só com o teclado.
-4. **Personalização e dia a dia** (esta): dock, menu, janelas, áreas de trabalho, som, contas, armazenamento, restauração e clima.
-5. Versão 1.0: polimento, inglês e acessibilidade.

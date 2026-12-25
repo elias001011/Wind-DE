@@ -1,9 +1,11 @@
 [package]
 name = "wind-shell"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.93"
 description = "Interface da Wind: dock, menu iniciar, ilha do sistema e papel de parede"
+license = "GPL-3.0-only"
+repository = "https://github.com/elias001011/WindDE"
 publish = false
 
 [dependencies]

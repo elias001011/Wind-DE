@@ -3,14 +3,23 @@
 set -e
 cd "$(dirname "$0")"
 [ -n "$WIND_BIN" ] || cargo build --release --locked
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+# "0.7.0-beta.1" vira "0.7.0~beta.1", que o apt entende como anterior à 0.7.0.
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr - '~')
 arch=$(dpkg --print-architecture)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 DESTDIR="$root/pkg" ./install.sh
 install -Dm644 README.md -t "$root/pkg/usr/share/doc/wind"
 {
-    echo "Wind: ainda sem licença definida."
+    echo "Wind, ambiente gráfico"
+    echo "https://github.com/elias001011/WindDE"
+    echo
+    echo "Copyright (C) 2026 Elias Nunes"
+    echo
+    echo "A Wind é software livre: você pode redistribuí-la e modificá-la nos termos da versão 3 da"
+    echo "GNU General Public License (GPL-3.0-only), publicada pela Free Software Foundation."
+    echo "Ela é distribuída na esperança de ser útil, mas SEM NENHUMA GARANTIA."
+    echo "O texto completo está em /usr/share/common-licenses/GPL-3."
     echo
     cat licencas/terceiros.txt
 } > "$root/pkg/usr/share/doc/wind/copyright"
@@ -30,10 +39,10 @@ Installed-Size: $(du -sk "$root/pkg/usr" | cut -f1)
 Depends: $libs, labwc (>= 0.8), dbus-daemon, dconf-gsettings-backend, gsettings-desktop-schemas, pipewire-pulse, wireplumber, grim, xdg-utils, polkitd, pkexec, dconf-cli, desktop-file-utils, shared-mime-info
 Recommends: fonts-inter, slurp, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon | adwaita-icon-theme, yaru-theme-gtk | gnome-themes-extra, qt6-gtk-platformtheme, network-manager, bluez, gnome-keyring, libpam-gnome-keyring, curl, upower, power-profiles-daemon | tuned-ppd, ddcutil, flatpak, udisks2, pci.ids
 Suggests: gnome-software, gnome-software-plugin-flatpak, resources, wlsunset, timeshift, gnome-online-accounts-gtk, wvkbd, orca, speech-dispatcher-espeak-ng
-Description: ambiente gráfico Wind (protótipo)
+Description: ambiente gráfico Wind
  Dock, menu iniciar, ilha do sistema, notificações, bandeja, tela de bloqueio,
  papel de parede e configurações com atualizador, sobre o compositor labwc.
  Aparece como uma sessão a mais na tela de login e não altera o ambiente atual.
 C
-echo /etc/pam.d/wind-bloqueio > "$root/pkg/DEBIAN/conffiles"
+(cd "$root/pkg" && find etc -type f | sort | sed 's|^|/|') > "$root/pkg/DEBIAN/conffiles"
 dpkg-deb --root-owner-group -Zxz --build "$root/pkg" "dist/wind_${version}_${arch}.deb"

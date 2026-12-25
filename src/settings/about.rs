@@ -50,6 +50,17 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             parts.append(&card.0);
         }
         copy.set_sensitive(true);
+        parts.append(&head(tr("Software livre")));
+        let card = Card::new();
+        let code = action(tr("Abrir"));
+        code.connect_clicked(|_| crate::apps::open_uri(env!("CARGO_PKG_REPOSITORY")));
+        card.add(&row(
+            Some("globe"),
+            tr("Código da Wind"),
+            tr("Licença GNU GPL, versão 3. Sem nenhuma garantia."),
+            Some(code.upcast_ref()),
+        ));
+        parts.append(&card.0);
         parts.append(&head(tr("Se algo der errado")));
         let card = Card::new();
         card.add(&help(text.clone()));

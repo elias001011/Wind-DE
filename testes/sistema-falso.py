@@ -4,6 +4,7 @@
 Precisa de python3-dbusmock. Uso: DBUS_SYSTEM_BUS_ADDRESS=... sistema-falso.py [notebook|desktop]
 """
 import os
+import pwd
 import subprocess
 import sys
 import time
@@ -83,7 +84,7 @@ dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Inhibit
 for name in ("PowerOff", "Reboot"):
     dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", name, "b", "", f"print('energia {name}', flush=True)")
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Suspend", "b", "", "print('energia Suspend', flush=True)")
-session = dbus.Interface(login, "org.freedesktop.DBus.Mock").AddSession("1", "seat0", 1000, "elias", True)
+session = dbus.Interface(login, "org.freedesktop.DBus.Mock").AddSession("1", "seat0", 1000, pwd.getpwuid(1000).pw_name, True)
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSession", "s", "o", f"ret = dbus.ObjectPath('{session}')")
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSessionByPID", "u", "o", f"ret = dbus.ObjectPath('{session}')")
 dbus.SystemBus().get_object("org.freedesktop.login1", session).AddMethod("org.freedesktop.login1.Session", "SetLockedHint", "b", "", "print('bloqueio', args[0])", dbus_interface=MOCK)

@@ -2152,3 +2152,12 @@ msgstr "The rest stays on the list."
 
 msgid "Esta parte não vai sozinha: precisaria remover outros pacotes. Nada mudou."
 msgstr "This part can't be updated on its own: it would have to remove other packages. Nothing changed."
+
+msgid "Software livre"
+msgstr "Free software"
+
+msgid "Código da Wind"
+msgstr "Wind's source code"
+
+msgid "Licença GNU GPL, versão 3. Sem nenhuma garantia."
+msgstr "GNU GPL, version 3. No warranty."

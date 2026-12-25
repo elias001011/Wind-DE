@@ -301,9 +301,9 @@ mod tests {
     #[test]
     fn finds_real_disks_once() {
         let info = "22 1 259:2 / / rw - ext4 /dev/nvme0n1p2 rw\n30 22 259:1 / /boot/efi rw - vfat /dev/nvme0n1p1 rw\n31 22 0:5 / /dev rw - devtmpfs udev rw\n\
-            40 22 7:0 / /snap/x rw - squashfs /dev/loop0 ro\n41 22 259:2 /home /srv/copia rw - ext4 /dev/nvme0n1p2 rw\n42 22 8:1 / /media/elias/HD\\040EXTERNO rw - ntfs3 /dev/sda1 rw\n";
+            40 22 7:0 / /snap/x rw - squashfs /dev/loop0 ro\n41 22 259:2 /home /srv/copia rw - ext4 /dev/nvme0n1p2 rw\n42 22 8:1 / /media/eu/HD\\040EXTERNO rw - ntfs3 /dev/sda1 rw\n";
         let m = mounts(info);
-        assert_eq!(m.iter().map(|x| x.1.to_str().unwrap()).collect::<Vec<_>>(), ["/", "/media/elias/HD EXTERNO"]);
+        assert_eq!(m.iter().map(|x| x.1.to_str().unwrap()).collect::<Vec<_>>(), ["/", "/media/eu/HD EXTERNO"]);
         assert_eq!(Disk { at: m[1].1.clone(), total: 100, free: 25 }.name(), "HD EXTERNO");
         assert_eq!(libraries("\t\"path\"\t\t\"/mnt/jogos\"\n\t\"label\"\t\"\"\n"), [PathBuf::from("/mnt/jogos")]);
         assert_eq!(
