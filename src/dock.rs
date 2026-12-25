@@ -72,6 +72,10 @@ impl Dock {
                         });
                         me.windows.borrow_mut().insert(id, (key, w));
                     }
+                    wl::Event::Suspend => {
+                        crate::energy::run(crate::power::Action::Suspend);
+                        continue;
+                    }
                     wl::Event::Closed(id) => {
                         structure |= me.windows.borrow_mut().remove(&id).is_some();
                     }

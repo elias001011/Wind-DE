@@ -65,6 +65,8 @@ struct Notice {
     at: glib::DateTime,
     /// Avisos da própria Wind.
     own: Option<Rc<dyn Fn()>>,
+    /// Aparece mesmo sobre um jogo e com o "não perturbe" (bateria acabando).
+    must_see: bool,
 }
 
 struct Toast {
@@ -278,6 +280,7 @@ impl Notices {
             stay: stay(timeout, urgency),
             at: glib::DateTime::now_local().ok()?,
             own: None,
+            must_see: false,
         };
         Some((n, replaces))
     }
@@ -285,6 +288,15 @@ impl Notices {
     // Avisos da própria Wind.
 
     pub fn say(self: &Rc<Self>, icon: &'static str, title: &str, body: &str, click: Option<Rc<dyn Fn()>>) {
+        self.own(icon, title, body, click, false);
+    }
+
+    /// Aviso que não pode esperar o jogo acabar.
+    pub fn warn(self: &Rc<Self>, icon: &'static str, title: &str, body: &str) {
+        self.own(icon, title, body, None, true);
+    }
+
+    fn own(self: &Rc<Self>, icon: &'static str, title: &str, body: &str, click: Option<Rc<dyn Fn()>>, must_see: bool) {
         let Ok(at) = glib::DateTime::now_local() else { return };
         let n = Notice {
             id: 0,
@@ -299,6 +311,7 @@ impl Notices {
             stay: stay(-1, 1),
             at,
             own: Some(click.unwrap_or_else(|| Rc::new(|| {}))),
+            must_see,
         };
         self.add(n, 0);
     }
@@ -333,7 +346,8 @@ impl Notices {
         } else {
             self.unread.set(true);
             // Jogo em tela cheia, ou painel aberto no mesmo canto: o aviso vai direto para a lista.
-            if !self.dock.fullscreen() && !ui::corner_busy() && (n.urgent || !self.config.get().quiet) {
+            let fits = !self.dock.fullscreen() && !ui::corner_busy() && (n.urgent || !self.config.get().quiet);
+            if fits || n.must_see {
                 self.show_toast(&n);
             }
         }

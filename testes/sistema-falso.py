@@ -73,10 +73,16 @@ pp = template("upower_power_profiles_daemon", {"ActiveProfile": "balanced"})
 
 if kind == "notebook":
     up = template("upower", {"OnBattery": True, "DaemonVersion": "1.90"})
+    up.UpdateProperties("org.freedesktop.UPower", {"LidIsPresent": True, "LidIsClosed": False}, dbus_interface=MOCK)
     dbus.Interface(up, MOCK).SetupDisplayDevice(2, 2, 76.0, 40.0, 50.0, 8.0, dbus.Int64(0), dbus.Int64(0), True, "", 1)
 
 login = template("logind", {})
-dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Suspend", "b", "", "")
+# Quem pede para cuidar da tampa e do botão de ligar aparece no registro.
+dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Inhibit", "ssss", "h",
+                                      "import os\nr, w = os.pipe()\nret = dbus.types.UnixFd(w)\nprint('segurar', args[0], flush=True)")
+for name in ("PowerOff", "Reboot"):
+    dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", name, "b", "", f"print('energia {name}', flush=True)")
+dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Suspend", "b", "", "print('energia Suspend', flush=True)")
 session = dbus.Interface(login, "org.freedesktop.DBus.Mock").AddSession("1", "seat0", 1000, "elias", True)
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSession", "s", "o", f"ret = dbus.ObjectPath('{session}')")
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSessionByPID", "u", "o", f"ret = dbus.ObjectPath('{session}')")

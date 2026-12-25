@@ -50,6 +50,9 @@
     <keybind allowWhenLocked="yes" key="XF86AudioLowerVolume"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-" /></keybind>
     <keybind allowWhenLocked="yes" key="XF86AudioMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" /></keybind>
     <keybind allowWhenLocked="yes" key="XF86AudioMicMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle" /></keybind>
+    <keybind allowWhenLocked="yes" key="XF86MonBrightnessUp"><action name="Execute" command="wind-shell brilho-mais" /></keybind>
+    <keybind allowWhenLocked="yes" key="XF86MonBrightnessDown"><action name="Execute" command="wind-shell brilho-menos" /></keybind>
+    <keybind allowWhenLocked="yes" key="XF86PowerOff"><action name="Execute" command="wind-shell botao-ligar" /></keybind>
   </keyboard>
   <mouse>
     <default />

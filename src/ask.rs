@@ -1,13 +1,12 @@
 //! Janela da senha de administrador. Roda em processo próprio, um por pedido.
 
 use crate::config;
-use crate::icon::Icon;
+use crate::dialog::Dialog;
 use crate::pam;
 use crate::secret::{self, Secret};
-use crate::ui::{self, px};
+use crate::ui;
 use gtk::glib::{self, Bytes, Variant};
 use gtk::prelude::*;
-use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 use std::ffi::CString;
 use std::io::Read;
@@ -111,62 +110,16 @@ pub fn window() -> glib::ExitCode {
         return glib::ExitCode::FAILURE;
     }
 
-    let window = gtk::Window::builder().css_classes(["wind-popup", "dimmed"]).build();
-    window.init_layer_shell();
-    window.set_namespace(Some("wind-senha"));
-    window.set_layer(Layer::Overlay);
-    for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
-        window.set_anchor(e, true);
-    }
-    window.set_exclusive_zone(-1);
-    window.set_keyboard_mode(KeyboardMode::Exclusive);
-
-    let panel = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .css_classes(["panel", "ask"])
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .width_request(px(464))
-        .build();
-    let head = gtk::Box::builder().spacing(px(16)).build();
-    let badge = gtk::Box::builder().css_classes(["ask-badge"]).halign(gtk::Align::Center).valign(gtk::Align::Start).build();
-    let lock = Icon::new("lock", px(22));
-    lock.set_hexpand(true);
-    badge.append(&lock);
-    head.append(&badge);
-    let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).valign(gtk::Align::Center).hexpand(true).build();
-    texts.append(&ui::label("Senha de administrador", "ask-title"));
     let who = pam::account(request.uid).map(|(_, name)| name).unwrap_or_else(|| request.uid.to_string());
     let mut lines = vec![crate::markup::cut(&request.message, 300)];
     if !request.program.is_empty() {
         lines.push(format!("Pedido por: {}", crate::markup::cut(&request.program, 80)));
     }
     lines.push(format!("Usuário: {who}"));
-    for text in lines {
-        let l = ui::label(&text, "dim");
-        l.set_wrap(true);
-        l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
-        l.set_max_width_chars(1);
-        l.set_hexpand(true);
-        l.set_lines(4);
-        texts.append(&l);
-    }
-    head.append(&texts);
-    panel.append(&head);
-
-    let pill = gtk::Box::builder().css_classes(["ask-field"]).margin_top(px(20)).build();
+    let pill = gtk::Box::builder().css_classes(["ask-field"]).build();
     let field = secret::field("Senha");
     pill.append(&field);
-    panel.append(&pill);
-    let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(8)).margin_bottom(px(8)).wrap(true).build();
-    panel.append(&note);
-    let buttons = gtk::Box::builder().spacing(px(12)).homogeneous(true).build();
-    let cancel = gtk::Button::builder().label("Cancelar").css_classes(["pill-button"]).build();
-    let ok = gtk::Button::builder().label("Autorizar").css_classes(["pill-button", "strong"]).build();
-    buttons.append(&cancel);
-    buttons.append(&ok);
-    panel.append(&buttons);
-    window.set_child(Some(&panel));
+    let dialog = Dialog::new("wind-senha", "lock", "Senha de administrador", &lines, Some(pill.upcast_ref()), "Autorizar");
 
     let me = Rc::new(Ask {
         request,
@@ -175,8 +128,8 @@ pub fn window() -> glib::ExitCode {
         early: RefCell::default(),
         tries: Cell::new(0),
         field,
-        ok,
-        note,
+        ok: dialog.yes.clone(),
+        note: dialog.note.clone(),
         main: glib::MainLoop::new(None, false),
         code: Cell::new(REFUSED),
     });
@@ -185,29 +138,20 @@ pub fn window() -> glib::ExitCode {
     let m = me.clone();
     me.ok.connect_clicked(move |_| m.submit());
     let m = me.clone();
-    cancel.connect_clicked(move |_| m.finish(REFUSED));
-    let m = me.clone();
-    window.connect_close_request(move |_| {
-        m.finish(REFUSED);
-        glib::Propagation::Stop
-    });
+    dialog.on_cancel(move || m.finish(REFUSED));
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     let m = me.clone();
     keys.connect_key_pressed(move |_, key, _, _| {
-        if key == gtk::gdk::Key::Escape {
-            m.finish(REFUSED);
-            return glib::Propagation::Stop;
-        }
         if key.to_unicode().is_some_and(|c| !c.is_control()) && m.ok.is_sensitive() {
             m.note.set_label(if secret::caps_lock() { "O Caps Lock está ligado" } else { "" });
         }
         glib::Propagation::Proceed
     });
-    window.add_controller(keys);
+    dialog.window.add_controller(keys);
 
     me.begin();
-    window.present();
+    dialog.window.present();
     me.field.grab_focus();
     me.main.run();
     glib::ExitCode::from(me.code.get() as u8)

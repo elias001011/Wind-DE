@@ -28,5 +28,10 @@ sleep 5.5; ok "pedido de aplicativo mantém acesa" "$(lit)"
 sleep 6; ok "programa fechou sem avisar: volta a apagar" "$(dark)"
 pkill -9 -x wind-shell; sleep .3; setsid wind-shell >/tmp/parada.log 2>&1 & sleep 1.5
 ok "interface que caiu com a tela apagada volta acesa" "$(lit)"
+# Suspender por tempo parado usa a mesma conta; o logind de mentira só anota o pedido.
+before=$(grep -c 'energia Suspend' /tmp/wind-mock.log)
+pkill -9 -x wind-shell; sleep .3; WIND_APAGAR_MS=0 WIND_SUSPENDER_MS=1500 setsid wind-shell >/tmp/parada.log 2>&1 &
+sleep 1.2; pt 910 210 none; sleep 3
+ok "suspende depois do tempo parado, uma vez" "$([ $(($(grep -c 'energia Suspend' /tmp/wind-mock.log) - before)) = 1 ] && echo 1)"
 [ $fails = 0 ] && echo "tudo certo" || echo "$fails erro(s)"
 exit $fails

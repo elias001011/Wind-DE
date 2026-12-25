@@ -181,6 +181,12 @@ pub fn bar(app: &gtk::Application, name: &str, corner: bool) -> gtk::Application
     w
 }
 
+/// Fecha menu, painel e listas, para uma pergunta aparecer sozinha.
+pub fn close_popups() {
+    let all = POPUPS.with_borrow(|all| all.clone());
+    all.iter().for_each(Popup::close);
+}
+
 /// Há um painel aberto no canto onde os avisos aparecem?
 pub fn corner_busy() -> bool {
     POPUPS.with_borrow(|all| all.iter().any(|p| p.is_open() && p.revealer.halign() == gtk::Align::End))

@@ -60,6 +60,10 @@ pub fn named(name: &str) -> Shape {
         "bell" => shape(BELL, ""),
         "bell-off" => shape(&format!("{BELL} M4 4 L20 20"), ""),
         "close" => shape("M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5", ""),
+        "battery-low" => shape(
+            "M4.5 7.5 H18 A1.5 1.5 0 0 1 19.5 9 V15 A1.5 1.5 0 0 1 18 16.5 H4.5 A1.5 1.5 0 0 1 3 15 V9 A1.5 1.5 0 0 1 4.5 7.5 Z M22 10.8 V13.2 M11.25 9.6 V12.2 M11.25 14.3 V14.4",
+            "",
+        ),
         "headset" => shape(
             "M4 15 V12 A8 8 0 0 1 20 12 V15 M4 14 H7 V20 H5.5 A1.5 1.5 0 0 1 4 18.5 Z M20 14 H17 V20 H18.5 A1.5 1.5 0 0 0 20 18.5 Z",
             "",

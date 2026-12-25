@@ -4,7 +4,7 @@ use crate::clock::{self, Clock};
 use crate::config::Config;
 use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
-use crate::{apps, dock, files, power};
+use crate::{apps, dialog, dock, files, power};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -43,7 +43,6 @@ pub struct Menu {
     selection: gtk::SingleSelection,
     results_view: gtk::ListView,
     ticket: Arc<AtomicU64>,
-    disarm: RefCell<Vec<Rc<dyn Fn()>>>,
 }
 
 impl Menu {
@@ -94,7 +93,7 @@ impl Menu {
         });
 
         let session = gtk::Box::builder().spacing(px(8)).css_classes(["session"]).margin_top(px(16)).build();
-        // Explica o segundo clique ao lado dos botões.
+        // Só aparece quando o sistema recusa um pedido.
         let hint = ui::label("", "hint");
         hint.set_wrap(true);
         hint.set_lines(2);
@@ -159,7 +158,6 @@ impl Menu {
             selection,
             results_view,
             ticket: Arc::default(),
-            disarm: RefCell::default(),
         });
         me.list_view.set_factory(Some(&me.factory(px(30))));
         me.results_view.set_factory(Some(&me.factory(px(34))));
@@ -252,7 +250,7 @@ impl Menu {
         let me = Rc::downgrade(self);
         self.popup.on_change(move |open| {
             let Some(me) = me.upgrade() else { return };
-            me.disarm_all();
+            me.hint.set_label("");
             if open {
                 if me.stale.replace(false) {
                     *me.apps.borrow_mut() = apps::all();
@@ -551,38 +549,16 @@ impl Menu {
 
     // Sessão.
 
-    /// Reiniciar, desligar e sair pedem um segundo clique, para não perder trabalho por engano.
+    /// Reiniciar, desligar e sair perguntam antes, para não perder trabalho por engano.
     fn session_button(self: &Rc<Self>, icon: &str, text: &'static str, action: power::Action) -> gtk::Button {
         let b = ui::icon_button(icon, px(20), text, "round-action");
         b.set_focus_on_click(false);
-        let armed = Rc::new(Cell::new(false));
-        let disarm = {
-            let (b, armed, me) = (b.downgrade(), armed.clone(), Rc::downgrade(self));
-            Rc::new(move || {
-                if armed.replace(false) {
-                    if let Some(b) = b.upgrade() {
-                        b.remove_css_class("armed");
-                    }
-                    if let Some(me) = me.upgrade() {
-                        me.hint.set_label("");
-                    }
-                }
-            })
-        };
-        self.disarm.borrow_mut().push(disarm.clone());
         let me = Rc::downgrade(self);
-        b.connect_clicked(move |b| {
+        b.connect_clicked(move |_| {
             let Some(me) = me.upgrade() else { return };
-            if !matches!(action, power::Action::Suspend | power::Action::Lock) && !armed.get() {
-                me.disarm_all();
-                armed.set(true);
-                me.hint.set_label(&format!("Clique de novo para {}", text.to_lowercase()));
-                b.add_css_class("armed");
-                let d = disarm.clone();
-                glib::timeout_add_local_once(std::time::Duration::from_secs(4), move || d());
-                return;
+            if !matches!(action, power::Action::Suspend | power::Action::Lock) {
+                return dialog::confirm(action);
             }
-            me.disarm_all();
             glib::spawn_future_local(async move {
                 match power::run(action).await {
                     Ok(()) => me.popup.close(),
@@ -594,13 +570,6 @@ impl Menu {
             });
         });
         b
-    }
-
-    fn disarm_all(&self) {
-        self.hint.set_label("");
-        for d in self.disarm.borrow().iter() {
-            d();
-        }
     }
 
     // Ordem da lista.

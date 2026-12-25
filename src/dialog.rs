@@ -1,0 +1,137 @@
+//! Janela do meio da tela, com o resto escurecido. É a mesma peça na senha de administrador e nas
+//! perguntas antes de desligar, reiniciar e sair.
+
+use crate::icon::Icon;
+use crate::power::{self, Action};
+use crate::ui::{self, px};
+use gtk::prelude::*;
+use gtk::{gdk, glib};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+pub struct Dialog {
+    pub window: gtk::Window,
+    pub note: gtk::Label,
+    pub no: gtk::Button,
+    pub yes: gtk::Button,
+}
+
+impl Dialog {
+    /// `middle` fica entre os textos e os botões.
+    pub fn new(name: &str, icon: &str, title: &str, lines: &[String], middle: Option<&gtk::Widget>, yes: &str) -> Self {
+        let window = gtk::Window::builder().css_classes(["wind-popup", "dimmed"]).build();
+        window.init_layer_shell();
+        window.set_namespace(Some(name));
+        window.set_layer(Layer::Overlay);
+        for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
+            window.set_anchor(e, true);
+        }
+        window.set_exclusive_zone(-1);
+        window.set_keyboard_mode(KeyboardMode::Exclusive);
+
+        let panel = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .css_classes(["panel", "ask"])
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .width_request(px(464))
+            .build();
+        let head = gtk::Box::builder().spacing(px(16)).build();
+        let badge = gtk::Box::builder().css_classes(["ask-badge"]).halign(gtk::Align::Center).valign(gtk::Align::Start).build();
+        let image = Icon::new(icon, px(22));
+        image.set_hexpand(true);
+        badge.append(&image);
+        badge.set_hexpand(false);
+        head.append(&badge);
+        let texts =
+            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).valign(gtk::Align::Center).hexpand(true).build();
+        texts.append(&ui::label(title, "ask-title"));
+        for text in lines {
+            let l = ui::label(text, "dim");
+            l.set_wrap(true);
+            l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+            l.set_max_width_chars(1);
+            l.set_hexpand(true);
+            l.set_lines(4);
+            texts.append(&l);
+        }
+        head.append(&texts);
+        panel.append(&head);
+        if let Some(m) = middle {
+            m.set_margin_top(px(20));
+            panel.append(m);
+        }
+        let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(8)).margin_bottom(px(8)).wrap(true).build();
+        panel.append(&note);
+        let buttons = gtk::Box::builder().spacing(px(12)).homogeneous(true).build();
+        let no = gtk::Button::builder().label("Cancelar").css_classes(["pill-button"]).build();
+        let yes = gtk::Button::builder().label(yes).css_classes(["pill-button", "strong"]).build();
+        buttons.append(&no);
+        buttons.append(&yes);
+        panel.append(&buttons);
+        window.set_child(Some(&panel));
+        Dialog { window, note, no, yes }
+    }
+
+    /// Chama `f` no Esc, no Cancelar e se a janela for fechada por fora.
+    pub fn on_cancel(&self, f: impl Fn() + 'static) {
+        let f = Rc::new(f);
+        let g = f.clone();
+        self.no.connect_clicked(move |_| g());
+        let g = f.clone();
+        self.window.connect_close_request(move |_| {
+            g();
+            glib::Propagation::Stop
+        });
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gdk::Key::Escape {
+                f();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        self.window.add_controller(keys);
+    }
+}
+
+thread_local! {
+    static OPEN: RefCell<Option<gtk::Window>> = const { RefCell::new(None) };
+}
+
+fn close() {
+    if let Some(w) = OPEN.take() {
+        w.destroy();
+    }
+}
+
+/// Pergunta antes de desligar, reiniciar ou sair. Enter confirma e Esc cancela.
+pub fn confirm(action: Action) {
+    let (icon, title, yes) = match action {
+        Action::PowerOff => ("power", "Desligar o computador?", "Desligar"),
+        Action::Restart => ("restart", "Reiniciar o computador?", "Reiniciar"),
+        Action::Exit => ("exit", "Sair da sessão?", "Sair"),
+        Action::Suspend | Action::Lock => return crate::energy::run(action),
+    };
+    ui::close_popups();
+    close();
+    let d = Dialog::new("wind-confirmar", icon, title, &["Salve o que estiver aberto.".into()], None, yes);
+    d.on_cancel(close);
+    let note = d.note.clone();
+    d.yes.connect_clicked(move |b| {
+        b.set_sensitive(false);
+        let (b, note) = (b.clone(), note.clone());
+        glib::spawn_future_local(async move {
+            if let Err(e) = power::run(action).await {
+                eprintln!("wind-shell: {}: {e}", b.label().unwrap_or_default());
+                note.set_label("O sistema não aceitou o pedido.");
+                b.set_sensitive(true);
+            }
+        });
+    });
+    d.window.present();
+    d.yes.grab_focus();
+    OPEN.set(Some(d.window));
+}

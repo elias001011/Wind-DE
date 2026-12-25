@@ -2,7 +2,9 @@
 
 use crate::bus::{self, Object, PropsExt};
 use gtk::gio;
-use gtk::glib::{self, Variant, prelude::*};
+use gtk::gio::prelude::*;
+use gtk::glib::{self, Variant};
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -41,6 +43,33 @@ pub fn watch_wake(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::Watch
             }
         },
     )
+}
+
+/// Pede ao logind para deixar uma tecla (`handle-power-key`, `handle-lid-switch`) com a Wind.
+/// O pedido vale enquanto o arquivo devolvido existir.
+pub async fn inhibit(what: &str, why: &str) -> Option<OwnedFd> {
+    let c = bus::system().await?;
+    let args = (what, "Wind", why, "block").to_variant();
+    let r = c
+        .call_with_unix_fd_list_future(
+            Some(LOGIN),
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "Inhibit",
+            Some(&args),
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            10_000,
+            None::<&gio::UnixFDList>,
+        )
+        .await;
+    match r {
+        Ok((_, fds)) => fds?.get(0).ok(),
+        Err(e) => {
+            eprintln!("wind-shell: {why}: {}", bus::explain(&e));
+            None
+        }
+    }
 }
 
 /// Caminho desta sessão no logind.

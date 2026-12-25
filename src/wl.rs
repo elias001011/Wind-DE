@@ -9,8 +9,8 @@ use gtk::{cairo, gdk};
 use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::*;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, delegate_noop, event_created_child};
@@ -65,6 +65,51 @@ impl Window {
 pub enum Event {
     Changed(u32, Window),
     Closed(u32),
+    /// Parado tempo suficiente para suspender, sem nada pedindo a tela acesa.
+    Suspend,
+}
+
+/// Mudanças pedidas pela interface à thread do compositor.
+pub enum Command {
+    Wallpaper(PathBuf),
+    /// Tempo parado até apagar a tela e até suspender, em milissegundos. 0 é nunca.
+    Idle {
+        blank: u32,
+        suspend: u32,
+    },
+    /// A tampa fechou e a tela interna deve ficar apagada, ou abriu.
+    Lid {
+        dark: bool,
+    },
+}
+
+/// Entrega pedidos à thread, que dorme até chegar um.
+#[derive(Clone)]
+pub struct Commands {
+    list: Arc<Mutex<Vec<Command>>>,
+    bell: Arc<OwnedFd>,
+}
+
+impl Commands {
+    fn new() -> std::io::Result<Self> {
+        let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Commands { list: Arc::default(), bell: Arc::new(unsafe { OwnedFd::from_raw_fd(fd) }) })
+    }
+
+    pub fn send(&self, c: Command) {
+        self.list.lock().unwrap_or_else(|e| e.into_inner()).push(c);
+        let one = 1u64;
+        unsafe { libc::write(self.bell.as_raw_fd(), (&raw const one).cast(), 8) };
+    }
+
+    fn take(&self) -> Vec<Command> {
+        let mut n = 0u64;
+        unsafe { libc::read(self.bell.as_raw_fd(), (&raw mut n).cast(), 8) };
+        std::mem::take(&mut *self.list.lock().unwrap_or_else(|e| e.into_inner()))
+    }
 }
 
 struct Pending {
@@ -77,6 +122,8 @@ struct Pending {
 
 struct Output {
     output: wl_output::WlOutput,
+    /// Tela do próprio notebook, a que a tampa cobre.
+    internal: bool,
     mode: (i32, i32),
     rotated: bool,
     ready: bool,
@@ -97,32 +144,36 @@ struct State {
     viewporter: Option<WpViewporter>,
     wallpaper: PathBuf,
     idle: Option<(ExtIdleNotifierV1, ZwlrOutputPowerManagerV1)>,
-    idle_ms: u32,
+    /// Tempo e contagem em andamento de cada espera: apagar a tela e suspender.
+    waits: [(u32, Option<ExtIdleNotificationV1>); 2],
+    lid_dark: bool,
     /// Pedidos de aplicativos para manter a tela acesa.
     awake: Arc<AtomicU32>,
     dark: Vec<ZwlrOutputPowerV1>,
 }
 
-/// `blank_minutes` 0 nunca apaga a tela. `awake` acima de zero também a mantém acesa.
-pub fn start(wallpaper: PathBuf, blank_minutes: u32, awake: Arc<AtomicU32>) -> async_channel::Receiver<Event> {
+/// `awake` acima de zero mantém a tela acesa. As esperas começam com o primeiro `Command::Idle`.
+pub fn start(wallpaper: PathBuf, awake: Arc<AtomicU32>) -> (async_channel::Receiver<Event>, Commands) {
     let (tx, rx) = async_channel::unbounded();
+    let commands = Commands::new().expect("canal com a thread do Wayland");
+    let c = commands.clone();
     std::thread::Builder::new()
         .name("wind-wayland".into())
         .stack_size(256 * 1024)
         .spawn(move || {
-            if let Err(e) = run(wallpaper, blank_minutes, awake, tx) {
+            if let Err(e) = run(wallpaper, awake, tx, c) {
                 eprintln!("wind-shell: conexão com o compositor encerrada: {e}");
             }
         })
         .expect("thread do Wayland");
-    rx
+    (rx, commands)
 }
 
 fn run(
     wallpaper: PathBuf,
-    blank_minutes: u32,
     awake: Arc<AtomicU32>,
     tx: async_channel::Sender<Event>,
+    commands: Commands,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let conn = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
@@ -139,8 +190,8 @@ fn run(
         viewporter: globals.bind(&qh, 1..=1, ()).ok(),
         wallpaper,
         idle: globals.bind(&qh, 1..=1, ()).ok().zip(globals.bind(&qh, 1..=1, ()).ok()),
-        // WIND_APAGAR_MS existe para os testes não esperarem minutos.
-        idle_ms: std::env::var("WIND_APAGAR_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(blank_minutes * 60_000),
+        waits: Default::default(),
+        lid_dark: false,
         awake,
         dark: Vec::new(),
     };
@@ -155,25 +206,87 @@ fn run(
     }
     // Se a interface caiu com a tela apagada, acende agora.
     st.power_on(&qh);
-    st.watch_idle(&qh);
     loop {
-        queue.blocking_dispatch(&mut st)?;
+        queue.dispatch_pending(&mut st)?;
+        queue.flush()?;
+        let Some(read) = queue.prepare_read() else { continue };
+        let mut fds =
+            [read.connection_fd().as_raw_fd(), commands.bell.as_raw_fd()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+        // Dorme até o compositor ou a interface ter algo a dizer.
+        if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
+            continue;
+        }
+        if fds[0].revents != 0 {
+            read.read()?;
+        } else {
+            drop(read);
+        }
+        if fds[1].revents != 0 {
+            commands.take().into_iter().for_each(|c| st.obey(c, &qh));
+        }
     }
 }
 
 impl State {
     fn add_output(&mut self, reg: &wl_registry::WlRegistry, name: u32, version: u32, qh: &QueueHandle<Self>) {
         let output = reg.bind::<wl_output::WlOutput, _, _>(name, version.min(4), qh, name);
-        self.outputs
-            .insert(name, Output { output, mode: (0, 0), rotated: false, ready: false, surface: None, size: (0, 0), drawn: (0, 0, 0, 0) });
+        self.outputs.insert(
+            name,
+            Output {
+                output,
+                internal: false,
+                mode: (0, 0),
+                rotated: false,
+                ready: false,
+                surface: None,
+                size: (0, 0),
+                drawn: (0, 0, 0, 0),
+            },
+        );
     }
 
     // Tela parada.
 
-    fn watch_idle(&self, qh: &QueueHandle<Self>) {
-        if let (Some((notifier, _)), Some(seat), true) = (&self.idle, &self.seat, self.idle_ms > 0) {
+    fn obey(&mut self, c: Command, qh: &QueueHandle<Self>) {
+        match c {
+            Command::Wallpaper(file) => {
+                self.wallpaper = file;
+                let names: Vec<u32> = self.outputs.keys().copied().collect();
+                for n in names {
+                    if let Some(o) = self.outputs.get_mut(&n) {
+                        o.drawn = (0, 0, 0, 0);
+                    }
+                    self.ensure_surface(n, qh);
+                    self.draw(n, qh);
+                }
+            }
+            Command::Idle { blank, suspend } => {
+                for (i, ms) in [blank, suspend].into_iter().enumerate() {
+                    self.waits[i].0 = ms;
+                    self.wait(i, qh);
+                }
+            }
+            Command::Lid { dark } => {
+                self.lid_dark = dark;
+                let Some((_, manager)) = &self.idle else { return };
+                for o in self.outputs.values().filter(|o| o.internal) {
+                    let p = manager.get_output_power(&o.output, qh, ());
+                    p.set_mode(if dark { output_power::Mode::Off } else { output_power::Mode::On });
+                    p.destroy();
+                }
+            }
+        }
+    }
+
+    /// Começa a contar de novo uma das esperas.
+    fn wait(&mut self, i: usize, qh: &QueueHandle<Self>) {
+        let (ms, old) = &mut self.waits[i];
+        if let Some(n) = old.take() {
+            n.destroy();
+        }
+        if let (Some((notifier, _)), Some(seat), true) = (&self.idle, &self.seat, *ms > 0) {
             // O compositor já desconta os aplicativos que pedem tela acesa pelo Wayland.
-            notifier.get_idle_notification(self.idle_ms, seat, qh, ());
+            *old = Some(notifier.get_idle_notification(*ms, seat, qh, i));
         }
     }
 
@@ -189,7 +302,7 @@ impl State {
     fn power_on(&mut self, qh: &QueueHandle<Self>) {
         let Some((_, manager)) = &self.idle else { return };
         self.dark.drain(..).for_each(|p| p.destroy());
-        for o in self.outputs.values() {
+        for o in self.outputs.values().filter(|o| !(o.internal && self.lid_dark)) {
             let p = manager.get_output_power(&o.output, qh, ());
             p.set_mode(output_power::Mode::On);
             p.destroy();
@@ -208,7 +321,7 @@ impl State {
 
     fn ensure_surface(&mut self, name: u32, qh: &QueueHandle<Self>) {
         let (Some(comp), Some(layers), Some(o)) = (&self.compositor, &self.layers, self.outputs.get_mut(&name)) else { return };
-        if o.surface.is_some() || !self.wallpaper.is_file() {
+        if o.surface.is_some() {
             return;
         }
         let surface = comp.create_surface(qh, ());
@@ -240,7 +353,12 @@ impl State {
         if o.drawn == want {
             return;
         }
-        match render(&self.wallpaper, w, h) {
+        // Se a imagem escolhida sumiu ou estragou, volta para a que vem com a Wind.
+        let drawn = render(&self.wallpaper, w, h).or_else(|e| {
+            eprintln!("wind-shell: não consegui usar {}: {e}", self.wallpaper.display());
+            render(&crate::config::default_wallpaper(), w, h)
+        });
+        match drawn {
             Ok(fd) => {
                 let pool = shm.create_pool(fd.as_fd(), w * h * 4, qh, ());
                 let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Xrgb8888, qh, ());
@@ -364,6 +482,7 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
                 use wl_output::Transform as T;
                 o.rotated = matches!(t, T::_90 | T::_270 | T::Flipped90 | T::Flipped270);
             }
+            wl_output::Event::Name { name } => o.internal = ["eDP", "LVDS", "DSI"].iter().any(|k| name.starts_with(k)),
             wl_output::Event::Done => {
                 o.ready = true;
                 st.ensure_surface(*name, qh);
@@ -390,20 +509,21 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for State {
     }
 }
 
-impl Dispatch<ExtIdleNotificationV1, ()> for State {
-    fn event(st: &mut Self, n: &ExtIdleNotificationV1, ev: idle::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+impl Dispatch<ExtIdleNotificationV1, usize> for State {
+    fn event(st: &mut Self, _: &ExtIdleNotificationV1, ev: idle::Event, i: &usize, _: &Connection, qh: &QueueHandle<Self>) {
         match ev {
             idle::Event::Idled => {
                 let busy = st.windows.values().any(|w| w.fullscreen && !w.minimized) || st.awake.load(Ordering::Relaxed) > 0;
                 if busy {
                     // Jogo ou vídeo em tela cheia: começa a contar de novo.
-                    n.destroy();
-                    st.watch_idle(qh);
-                } else {
+                    st.wait(*i, qh);
+                } else if *i == 0 {
                     st.power_off(qh);
+                } else {
+                    let _ = st.tx.try_send(Event::Suspend);
                 }
             }
-            idle::Event::Resumed => st.power_on(qh),
+            idle::Event::Resumed if *i == 0 => st.power_on(qh),
             _ => {}
         }
     }

@@ -4,13 +4,16 @@
 mod apps;
 mod ask;
 mod audio;
+mod autostart;
 mod awake;
 mod bt;
 mod bus;
 mod clock;
 mod colors;
 mod config;
+mod dialog;
 mod dock;
+mod energy;
 mod files;
 mod icon;
 mod images;
@@ -36,6 +39,21 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
+/// Comandos que a interface aberta atende.
+const COMMANDS: [&str; 12] = [
+    "menu",
+    "painel",
+    "notificacoes",
+    "captura",
+    "captura-area",
+    "desligar",
+    "reiniciar",
+    "sair",
+    "botao-ligar",
+    "brilho-mais",
+    "brilho-menos",
+    "recarregar",
+];
 const HELP: &str = "Uso: wind-shell [comando]
 
 Sem comando, inicia a interface. Com a interface aberta:
@@ -44,6 +62,11 @@ Sem comando, inicia a interface. Com a interface aberta:
   notificacoes   abre ou fecha a lista de notificações
   captura        salva uma imagem da tela inteira
   captura-area   salva uma imagem da área escolhida
+  desligar, reiniciar, sair
+                 pergunta antes de cada um
+  botao-ligar    faz o que estiver escolhido para o botão de ligar
+  brilho-mais, brilho-menos
+                 muda o brilho da tela em 5%
   recarregar     lê de novo o wind.conf e aplica o que mudou
 
 Funciona mesmo com a interface fechada:
@@ -53,7 +76,7 @@ fn main() -> glib::ExitCode {
     let arg = std::env::args().nth(1);
     let command = match arg.as_deref() {
         None => None,
-        Some(c @ ("menu" | "painel" | "notificacoes" | "captura" | "captura-area" | "recarregar")) => Some(c),
+        Some(c) if COMMANDS.contains(&c) => Some(c),
         Some("preparar") => return session::prepare(),
         Some("bloquear") => return lock::supervise(),
         Some(lock::SCREEN) => return lock::screen(std::env::args().nth(2).is_some()),
@@ -192,15 +215,16 @@ fn start(app: &gtk::Application) {
 
     let clock = clock::Clock::default();
     let awake = std::sync::Arc::default();
-    let windows = wl::start(config.get().look.wallpaper.clone(), config.get().energy.blank.plugged, std::sync::Arc::clone(&awake));
+    let (events, screen) = wl::start(config.get().look.wallpaper.clone(), std::sync::Arc::clone(&awake));
     awake::serve(awake);
     let portal = portal::Portal::serve(config.clone());
     let dock = dock::Dock::new(app, config.clone());
-    dock.listen(windows);
+    dock.listen(events);
     let apps_watch = dock::watch_apps(&dock);
     let notices = notices::Notices::new(app, config.clone(), dock.clone(), &clock);
     let n = notices.clone();
     dock.on_windows(move || n.windows_changed());
+    let rules = energy::Rules::start(config.clone(), screen.clone(), notices.clone());
     let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app));
     glib::spawn_future_local(polkit::serve());
     glib::spawn_future_local(listen_lock());
@@ -241,7 +265,7 @@ fn start(app: &gtk::Application) {
     island.popup.on_change(move |open| b.set_active(open));
 
     let reload = {
-        let config = config.clone();
+        let (config, rules) = (config.clone(), rules.clone());
         move || {
             let before = config.get().look.clone();
             config.reload();
@@ -250,6 +274,10 @@ fn start(app: &gtk::Application) {
                 ui::recolor(&look);
                 portal.update(&look);
             }
+            if look.wallpaper != before.wallpaper {
+                screen.send(wl::Command::Wallpaper(look.wallpaper));
+            }
+            rules.reload();
             session::update(&config);
         }
     };
@@ -259,6 +287,11 @@ fn start(app: &gtk::Application) {
         let i = i.clone();
         move || i.capture(area)
     };
+    let i = island.clone();
+    let light = move |step: f64| {
+        let i = i.clone();
+        move || i.step_light(step)
+    };
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("painel", Box::new(move || toggle_panel())),
@@ -266,6 +299,12 @@ fn start(app: &gtk::Application) {
         ("captura", Box::new(shot(false))),
         ("captura-area", Box::new(shot(true))),
         ("recarregar", Box::new(reload)),
+        ("desligar", Box::new(|| dialog::confirm(power::Action::PowerOff))),
+        ("reiniciar", Box::new(|| dialog::confirm(power::Action::Restart))),
+        ("sair", Box::new(|| dialog::confirm(power::Action::Exit))),
+        ("botao-ligar", Box::new(move || rules.power_button())),
+        ("brilho-mais", Box::new(light(0.05))),
+        ("brilho-menos", Box::new(light(-0.05))),
     ] {
         let a = gio::SimpleAction::new(name, None);
         a.connect_activate(move |_, _| f());
@@ -289,6 +328,8 @@ fn start(app: &gtk::Application) {
             }
         }
     });
+
+    autostart::run(&config);
 
     // Vive enquanto a sessão existir, mesmo sem nenhuma janela visível.
     std::mem::forget(app.hold());

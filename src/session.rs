@@ -16,8 +16,14 @@ fn dir() -> PathBuf {
     glib::user_runtime_dir().join(name)
 }
 
+/// Verdadeiro só na primeira vez em cada sessão.
+pub fn first_time() -> bool {
+    std::fs::File::options().write(true).create_new(true).open(dir().join("iniciada")).is_ok()
+}
+
 /// Escreve a configuração antes de o compositor abrir (`wind-session`).
 pub fn prepare() -> glib::ExitCode {
+    let _ = std::fs::remove_file(dir().join("iniciada"));
     match write(&Config::load()) {
         Ok(_) => {
             println!("{}", dir().display());

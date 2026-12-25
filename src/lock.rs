@@ -107,6 +107,11 @@ fn only_one() -> Option<std::fs::File> {
     (r == 0).then_some(f)
 }
 
+/// A tela está bloqueada agora?
+pub fn active() -> bool {
+    only_one().is_none()
+}
+
 pub fn supervise() -> glib::ExitCode {
     if !pam::ready() {
         eprintln!("wind-shell: não bloqueei: falta /etc/pam.d/{}, e sem ele nenhuma senha seria aceita", pam::SERVICE);

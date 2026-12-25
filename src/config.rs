@@ -15,6 +15,9 @@ pub struct Data {
     pub side_panel: bool,
     pub web_search: String,
     pub energy: Energy,
+    /// Programas que abrem com a sessão: ligados e desligados pela pessoa.
+    pub startup_on: Vec<String>,
+    pub startup_off: Vec<String>,
     pub input: Input,
     /// Procura atualizações uma vez por dia e avisa. Desligado, nada roda.
     pub check_updates: bool,
@@ -102,6 +105,10 @@ pub fn data_file(name: &str) -> PathBuf {
     std::env::var_os("WIND_DATA").map(PathBuf::from).unwrap_or(SYSTEM_DIR.into()).join(name)
 }
 
+pub fn default_wallpaper() -> PathBuf {
+    data_file("wallpapers/montanhas.png")
+}
+
 /// Terminal, navegador e arquivos que já estão instalados, nessa ordem.
 fn default_apps() -> Vec<String> {
     const TERMINALS: [&str; 9] = [
@@ -185,7 +192,7 @@ pub fn look(kf: Option<&glib::KeyFile>) -> Look {
         theme: if name.as_deref() == Some("claro") { Theme::Light } else { Theme::Dark { black } },
         accent: Accent::find(&text("aparencia", "destaque").unwrap_or_default()),
         scale: kf.double("aparencia", "escala").ok().filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0),
-        wallpaper: text("fundo", "imagem").map(PathBuf::from).unwrap_or_else(|| data_file("wallpapers/montanhas.png")),
+        wallpaper: text("fundo", "imagem").map(PathBuf::from).unwrap_or_else(default_wallpaper),
     }
 }
 
@@ -220,6 +227,8 @@ fn parse() -> Data {
             lid: pick(&Lid::ALL, text("energia", "tampa")),
             button: pick(&PowerButton::ALL, text("energia", "botao_ligar")),
         },
+        startup_on: list("inicio", "ligados").unwrap_or_default(),
+        startup_off: list("inicio", "desligados").unwrap_or_default(),
         input: Input {
             // Só letras, números e os sinais que os nomes de teclado usam: o valor vai para a configuração do compositor.
             layout: text(INPUT, "teclado").filter(|l| l.chars().all(|c| c.is_ascii_alphanumeric() || "()_-,".contains(c))),
@@ -297,7 +306,7 @@ impl Config {
     }
 }
 
-fn join(list: &[String]) -> String {
+pub fn join(list: &[String]) -> String {
     list.iter().map(|s| format!("{s};")).collect()
 }
 

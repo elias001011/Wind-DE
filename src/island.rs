@@ -765,6 +765,23 @@ impl Island {
         });
     }
 
+    /// Teclas de brilho do teclado.
+    pub fn step_light(self: &Rc<Self>, step: f64) {
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            // Com o painel fechado, o brilho pode ter mudado por fora: lê de novo.
+            let known = me.light_how.borrow().is_some() && me.light_round.get() != 0;
+            if !known || !me.popup.is_open() {
+                let Some((how, now)) = power::light().await else { return };
+                *me.light_how.borrow_mut() = Some(how);
+                me.light.set(now);
+            }
+            let v = (me.light.scale.value() + step).clamp(0.0, 1.0);
+            me.light.set(v);
+            me.set_light(v);
+        });
+    }
+
     // Energia.
 
     async fn refresh_energy(self: &Rc<Self>, c: &gio::DBusConnection) {
