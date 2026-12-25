@@ -69,6 +69,8 @@ pub struct App {
     nav: gtk::ListBox,
     stack: gtk::Stack,
     badge: gtk::Label,
+    /// Tema de ícones do sistema. Guardado porque o aviso de mudança para quando ele some.
+    icons: Option<gio::Settings>,
 }
 
 pub fn run(page: Option<String>) -> glib::ExitCode {
@@ -94,6 +96,7 @@ impl App {
         let window = gtk::ApplicationWindow::builder().application(app).css_classes(["wind-popup", "wind-settings"]).build();
         window.set_title(Some(tr("Configurações")));
         ui::style(&WidgetExt::display(&window), &config.get().look);
+        let icons = crate::follow_icon_theme(&config);
         let (w, h) = ui::screen().unwrap_or((1920, 1080));
         // O tamanho inclui a margem da sombra: 40 px em cada sentido.
         window.set_default_size((px(980) + 40).min(w), (px(720) + 40).min(h - 90));
@@ -131,7 +134,7 @@ impl App {
         root.append(&over);
         window.set_child(Some(&root));
 
-        let me = Rc::new(App { config, window, title, nav, stack, badge });
+        let me = Rc::new(App { config, window, title, nav, stack, badge, icons });
         let weak = Rc::downgrade(&me);
         me.nav.connect_row_selected(move |_, row| {
             if let (Some(me), Some(row)) = (weak.upgrade(), row) {
@@ -219,6 +222,9 @@ impl App {
         let look = self.config.get().look.clone();
         if look != before {
             ui::recolor(&look);
+            if let Some(s) = &self.icons {
+                crate::apply_icon_theme(s, &self.config);
+            }
         }
         crate::tell("recarregar");
     }

@@ -4,7 +4,7 @@
 kind=${1:-notebook}; size=${2:-1920x1080}
 here=$(cd "$(dirname "$0")" && pwd)
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/tmp/wind-run}; mkdir -p -m700 "$XDG_RUNTIME_DIR"
-cd "$HOME"; export LANG=${IDIOMA:-pt_BR.UTF-8} DCONF_PROFILE=/usr/share/wind/dconf-profile XDG_CURRENT_DESKTOP=Wind:wlroots
+cd "$HOME"; export LANG=${IDIOMA:-pt_BR.UTF-8} XDG_CURRENT_DESKTOP=Wind:wlroots
 # BARRAMENTO=endereço usa um sistema de verdade (polkit, por exemplo) no lugar do falso.
 if [ -z "$BARRAMENTO" ]; then
     sys=$(dbus-daemon --session --fork --print-address=1 --print-pid=1)
@@ -37,6 +37,7 @@ export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=${TELAS:-1} WLR_LIBINPUT_NO_DE
 wind-session > /tmp/wind-labwc.log 2>&1 &
 sleep 2
 export WAYLAND_DISPLAY=wayland-0
+[ -n "$WIND_NESTED" ] && export DCONF_PROFILE=$XDG_RUNTIME_DIR/wind-janela/dconf-profile || export DCONF_PROFILE=$XDG_RUNTIME_DIR/wind/dconf-profile
 wlr-randr --output HEADLESS-1 --custom-mode "$size"
 export -p | grep -E 'DBUS_|XDG_RUNTIME|WAYLAND_DISPLAY|LANG|WIND_|DCONF|XDG_SESSION' > /tmp/wind-env
 echo ok
