@@ -92,6 +92,15 @@ impl Installed {
         }
     }
 
+    /// Tudo que veio pelo apt, em bytes.
+    pub fn apt_total(&self) -> u64 {
+        self.apt.values().sum()
+    }
+
+    pub fn apt_sum(&self, packages: &[String]) -> u64 {
+        packages.iter().filter_map(|p| self.apt.get(p.split(':').next()?)).sum()
+    }
+
     pub fn bytes(&self, o: &Origin) -> u64 {
         match o {
             Origin::Apt(p) => self.apt.get(p).copied().unwrap_or(0),

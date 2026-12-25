@@ -101,9 +101,24 @@ impl Dialog {
     }
 }
 
-/// Pergunta e espera a resposta. O foco começa em Cancelar, para um Enter sem querer não confirmar.
-pub async fn ask(name: &str, icon: &str, title: &str, lines: &[String], yes: &str) -> bool {
-    let d = Dialog::new(name, icon, title, lines, None, yes);
+/// Pergunta e espera a resposta, mostrando a lista inteira do que vai mudar, se houver.
+/// O foco começa em Cancelar, para um Enter sem querer não confirmar.
+pub async fn ask(name: &str, icon: &str, title: &str, lines: &[String], list: &[String], yes: &str) -> bool {
+    let rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(3)).css_classes(["ask-list"]).build();
+    for text in list {
+        let l = ui::label(text, "ask-item");
+        l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+        rows.append(&l);
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&rows)
+        .css_classes(["ask-scroll"])
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(px(230))
+        .build();
+    let middle = (!list.is_empty()).then(|| scroll.upcast_ref::<gtk::Widget>());
+    let d = Dialog::new(name, icon, title, lines, middle, yes);
     let (tx, rx) = async_channel::bounded(1);
     let t = tx.clone();
     d.yes.connect_clicked(move |_| {

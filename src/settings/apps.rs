@@ -178,21 +178,16 @@ impl List {
             Err(e) => return Err(format!("{name}: {e}")),
         };
         let mut lines = Vec::new();
-        if !plan.others.is_empty() {
-            const SHOW: usize = 6;
-            let mut list = plan.others.iter().take(SHOW).cloned().collect::<Vec<_>>().join(", ");
-            if plan.others.len() > SHOW {
-                list += &format!(" e mais {}", plan.others.len() - SHOW);
-            }
-            lines.push(format!("Também saem: {list}."));
-        }
         let freed = space::size(plan.bytes);
         lines.push(if freed.is_empty() {
             "Suas preferências nele ficam guardadas.".into()
         } else {
             format!("Libera {freed}. Suas preferências nele ficam guardadas.")
         });
-        if !dialog::ask("wind-desinstalar", "trash", &title, &lines, "Desinstalar").await {
+        if !plan.others.is_empty() {
+            lines.push("Junto com ele saem:".into());
+        }
+        if !dialog::ask("wind-desinstalar", "trash", &title, &lines, &plan.others, "Desinstalar").await {
             return Ok(());
         }
         self.rows.set_sensitive(false);
