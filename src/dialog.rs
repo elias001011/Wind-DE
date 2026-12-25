@@ -54,7 +54,14 @@ impl Dialog {
         head.append(&badge);
         let texts =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).valign(gtk::Align::Center).hexpand(true).build();
-        texts.append(&ui::label(title, "ask-title"));
+        // Um título comprido, como o comando de um atalho, quebra em duas linhas.
+        let title = ui::label(title, "ask-title");
+        title.set_wrap(true);
+        title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+        title.set_max_width_chars(1);
+        title.set_hexpand(true);
+        title.set_lines(2);
+        texts.append(&title);
         let mut labels = Vec::new();
         for text in lines {
             let l = ui::label(text, "dim");
