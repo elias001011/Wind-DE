@@ -154,13 +154,18 @@ impl Front {
     }
 
     pub fn show_system(&self, net: Option<&net::Status>, battery: Option<(f64, bool)>) {
+        // Sem rede não há ícone nenhum: um sinal cortado aqui não diria do que é.
+        let net = net.filter(|n| n.link != net::Link::Offline);
         self.net.set_visible(net.is_some());
         if let Some(n) = net {
             self.net.set(n.icon());
+            // O nome da rede não aparece antes da senha.
+            self.net.set_tooltip_text(Some(tr("Conectado")));
         }
         self.battery.set_visible(battery.is_some());
         if let Some((pct, charging)) = battery {
             self.battery.set_shape(&icon::battery(pct, charging));
+            self.battery.set_tooltip_text(Some(&format!("{}{pct:.0}%", if charging { tr("Carregando, ") } else { tr("Bateria ") })));
         }
     }
 }

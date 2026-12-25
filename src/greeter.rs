@@ -462,8 +462,14 @@ impl Screen {
                 ui::menu(b, gtk::PositionType::Top, m.sessions.iter().enumerate().map(|(i, s)| (s.name.clone(), pick(i))).collect());
             });
         }
-        f.corner.set_margin_end(px(20));
+        // Todos os ícones do canto ocupam o mesmo lugar, para a distância entre eles ser uma só.
+        f.corner.set_spacing(px(4));
+        f.corner.set_margin_end(px(26));
         f.corner.set_margin_bottom(px(18));
+        for icon in [&f.net, &f.battery] {
+            icon.set_halign(gtk::Align::Center);
+            icon.set_size_request(px(40), px(40));
+        }
         for (icon, tip, note, action) in [
             ("restart", tr("Reiniciar"), tr("Toque de novo para reiniciar."), power::Action::Restart),
             ("power", tr("Desligar"), tr("Toque de novo para desligar."), power::Action::PowerOff),
