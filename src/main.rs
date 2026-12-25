@@ -40,7 +40,7 @@ use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 12] = [
+const COMMANDS: [&str; 23] = [
     "menu",
     "painel",
     "notificacoes",
@@ -53,6 +53,17 @@ const COMMANDS: [&str; 12] = [
     "brilho-mais",
     "brilho-menos",
     "recarregar",
+    "dock",
+    "ilha",
+    "app1",
+    "app2",
+    "app3",
+    "app4",
+    "app5",
+    "app6",
+    "app7",
+    "app8",
+    "app9",
 ];
 const HELP: &str = "Uso: wind-shell [comando]
 
@@ -60,6 +71,8 @@ Sem comando, inicia a interface. Com a interface aberta:
   menu           abre ou fecha o menu iniciar
   painel         abre ou fecha o painel do sistema
   notificacoes   abre ou fecha a lista de notificações
+  dock, ilha     leva o teclado para a dock ou para a ilha
+  app1 a app9    abre ou troca para o aplicativo daquele lugar da dock
   captura        salva uma imagem da tela inteira
   captura-area   salva uma imagem da área escolhida
   desligar, reiniciar, sair
@@ -292,6 +305,7 @@ fn start(app: &gtk::Application) {
         let i = i.clone();
         move || i.step_light(step)
     };
+    let (d, i) = (dock.clone(), island.clone());
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("painel", Box::new(move || toggle_panel())),
@@ -299,6 +313,8 @@ fn start(app: &gtk::Application) {
         ("captura", Box::new(shot(false))),
         ("captura-area", Box::new(shot(true))),
         ("recarregar", Box::new(reload)),
+        ("dock", Box::new(move || d.focus())),
+        ("ilha", Box::new(move || i.focus())),
         ("desligar", Box::new(|| dialog::confirm(power::Action::PowerOff))),
         ("reiniciar", Box::new(|| dialog::confirm(power::Action::Restart))),
         ("sair", Box::new(|| dialog::confirm(power::Action::Exit))),
@@ -308,6 +324,13 @@ fn start(app: &gtk::Application) {
     ] {
         let a = gio::SimpleAction::new(name, None);
         a.connect_activate(move |_, _| f());
+        app.add_action(&a);
+    }
+
+    for n in 0..9 {
+        let a = gio::SimpleAction::new(&format!("app{}", n + 1), None);
+        let d = dock.clone();
+        a.connect_activate(move |_, _| d.press(n));
         app.add_action(&a);
     }
 

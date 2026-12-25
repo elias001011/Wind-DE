@@ -765,6 +765,15 @@ impl Island {
         });
     }
 
+    /// Leva o teclado para a ilha, começando pela bandeja quando ela existe.
+    pub fn focus(&self) {
+        let mut part = self.button.parent().and_then(|p| p.first_child());
+        while let Some(p) = part.take_if(|p| !p.get_visible()) {
+            part = p.next_sibling();
+        }
+        ui::focus_bar(&self.window, &part.unwrap_or(self.button.clone().upcast()));
+    }
+
     /// Teclas de brilho do teclado.
     pub fn step_light(self: &Rc<Self>, step: f64) {
         let me = self.clone();

@@ -30,6 +30,19 @@
     <keybind key="W-n"><action name="Execute" command="wind-shell notificacoes" /></keybind>
     <!-- Vale também com a tela bloqueada: se a tela de bloqueio sumir por algum defeito, este atalho a traz de volta. -->
     <keybind key="W-l" allowWhenLocked="yes"><action name="Execute" command="wind-shell bloquear" /></keybind>
+    <keybind key="W-i"><action name="Execute" command="wind-shell configuracoes" /></keybind>
+    <!-- Dock e ilha pelo teclado: setas andam, Enter abre, a tecla de menu mostra as opções e Esc sai. -->
+    <keybind key="W-t"><action name="Execute" command="wind-shell dock" /></keybind>
+    <keybind key="W-b"><action name="Execute" command="wind-shell ilha" /></keybind>
+    <keybind key="W-1"><action name="Execute" command="wind-shell app1" /></keybind>
+    <keybind key="W-2"><action name="Execute" command="wind-shell app2" /></keybind>
+    <keybind key="W-3"><action name="Execute" command="wind-shell app3" /></keybind>
+    <keybind key="W-4"><action name="Execute" command="wind-shell app4" /></keybind>
+    <keybind key="W-5"><action name="Execute" command="wind-shell app5" /></keybind>
+    <keybind key="W-6"><action name="Execute" command="wind-shell app6" /></keybind>
+    <keybind key="W-7"><action name="Execute" command="wind-shell app7" /></keybind>
+    <keybind key="W-8"><action name="Execute" command="wind-shell app8" /></keybind>
+    <keybind key="W-9"><action name="Execute" command="wind-shell app9" /></keybind>
     <keybind key="W-e"><action name="Execute" command="xdg-open ." /></keybind>
     <keybind key="Print"><action name="Execute" command="wind-shell captura" /></keybind>
     <keybind key="S-Print"><action name="Execute" command="wind-shell captura-area" /></keybind>

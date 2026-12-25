@@ -182,7 +182,32 @@ impl Dock {
             }
         });
         button.add_controller(right);
+        let me = Rc::downgrade(self);
+        let key = id.clone();
+        let anchor = button.downgrade();
+        ui::on_menu_key(&button, move || {
+            if let (Some(me), Some(b)) = (me.upgrade(), anchor.upgrade()) {
+                me.context_menu(&b, &key);
+            }
+        });
         Item { id, button, dot }
+    }
+
+    /// Super + 1 a 9: o mesmo que clicar naquele item da dock.
+    pub fn press(&self, n: usize) {
+        let id = self.buttons.borrow().get(n).map(|b| b.id.clone());
+        if let Some(id) = id {
+            self.click(&id);
+        }
+    }
+
+    /// Leva o teclado para a dock.
+    pub fn focus(&self) {
+        let first = self.buttons.borrow().first().map(|b| b.button.clone());
+        match first {
+            Some(b) => ui::focus_bar(&self.window, &b),
+            None => ui::focus_bar(&self.window, &self.start),
+        }
     }
 
     fn click(&self, id: &str) {

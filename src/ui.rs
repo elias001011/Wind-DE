@@ -20,6 +20,8 @@ const AIR: i32 = 6;
 thread_local! {
     static SCALE: Cell<f64> = const { Cell::new(1.0) };
     static STYLE: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
+    /// Muda a cada tecla usada nas barras.
+    static BAR_ROUND: Cell<u32> = const { Cell::new(0) };
     static POPUPS: RefCell<Vec<Popup>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -178,7 +180,72 @@ pub fn bar(app: &gtk::Application, name: &str, corner: bool) -> gtk::Application
     } else {
         w.set_exclusive_zone(px(BAR) + BOTTOM + AIR);
     }
+    w.connect_is_active_notify(|w| {
+        // O foco sai e volta quando se liga um teclado ou se abre um menu da própria barra: espera assentar.
+        let w = w.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
+            if let Some(w) = w.upgrade().filter(|w| !w.is_active()) {
+                leave_bar(&w);
+            }
+        });
+    });
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = w.downgrade();
+    keys.connect_key_pressed(move |_, key, _, _| match (key, weak.upgrade()) {
+        (gdk::Key::Escape, Some(w)) => {
+            leave_bar(&w);
+            glib::Propagation::Stop
+        }
+        (_, Some(w)) => {
+            stay_on_bar(&w);
+            glib::Propagation::Proceed
+        }
+        _ => glib::Propagation::Proceed,
+    });
+    w.add_controller(keys);
     w
+}
+
+/// Leva o teclado para uma barra, em `first`. Setas andam, Enter abre e Esc devolve.
+/// Parado por uns segundos, o teclado também volta para a janela: com a barra em foco ela não recebe cliques.
+pub fn focus_bar(w: &gtk::ApplicationWindow, first: &impl IsA<gtk::Widget>) {
+    close_popups();
+    first.grab_focus();
+    GtkWindowExt::set_focus_visible(w, true);
+    w.set_keyboard_mode(KeyboardMode::Exclusive);
+    stay_on_bar(w);
+}
+
+fn stay_on_bar(w: &gtk::ApplicationWindow) {
+    BAR_ROUND.set(BAR_ROUND.get() + 1);
+    let (mine, w) = (BAR_ROUND.get(), w.downgrade());
+    glib::timeout_add_local_once(std::time::Duration::from_secs(8), move || {
+        if let Some(w) = w.upgrade().filter(|_| BAR_ROUND.get() == mine) {
+            leave_bar(&w);
+        }
+    });
+}
+
+fn leave_bar(w: &gtk::ApplicationWindow) {
+    if w.keyboard_mode() != KeyboardMode::None {
+        w.set_keyboard_mode(KeyboardMode::None);
+        GtkWindowExt::set_focus_visible(w, false);
+        GtkWindowExt::set_focus(w, None::<&gtk::Widget>);
+    }
+}
+
+/// Chama `f` com a tecla de menu ou Shift + F10 no item em foco.
+pub fn on_menu_key(w: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        if key == gdk::Key::Menu || (key == gdk::Key::F10 && mods.contains(gdk::ModifierType::SHIFT_MASK)) {
+            f();
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    w.add_controller(keys);
 }
 
 /// Fecha menu, painel e listas, para uma pergunta aparecer sozinha.

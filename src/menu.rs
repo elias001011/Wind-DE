@@ -169,6 +169,13 @@ impl Menu {
                 }
             });
         }
+        // Na lista o foco fica na linha, que é o pai do item com as opções.
+        let list = me.list_view.downgrade();
+        ui::on_menu_key(&me.list_view, move || {
+            if let Some(item) = list.upgrade().and_then(|l| l.focus_child()).and_then(|row| row.first_child()) {
+                let _ = item.activate_action("opcoes.abrir", None);
+            }
+        });
         me.show_order();
         let m = Rc::downgrade(&me);
         order.connect_clicked(move |b| {
@@ -423,12 +430,10 @@ impl Menu {
 
     /// Botão direito em um aplicativo: favoritos e dock.
     fn app_options(self: &Rc<Self>, widget: &gtk::Widget, app: impl Fn() -> Option<apps::App> + 'static) {
-        let click = gtk::GestureClick::builder().button(3).build();
         let me = Rc::downgrade(self);
         let anchor = widget.downgrade();
-        click.connect_pressed(move |g, _, x, y| {
+        let show = Rc::new(move |x: f64, y: f64| {
             let (Some(me), Some(w), Some(a)) = (me.upgrade(), anchor.upgrade(), app()) else { return };
-            g.set_state(gtk::EventSequenceState::Claimed);
             let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
             let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).halign(gtk::Align::Start).build();
             pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
@@ -465,7 +470,24 @@ impl Menu {
             });
             pop.popup();
         });
+        let click = gtk::GestureClick::builder().button(3).build();
+        let f = show.clone();
+        click.connect_pressed(move |g, _, x, y| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            f(x, y);
+        });
         widget.add_controller(click);
+        let action = gio::SimpleAction::new("abrir", None);
+        action.connect_activate(move |_, _| show(20.0, 20.0));
+        let group = gio::SimpleActionGroup::new();
+        group.add_action(&action);
+        widget.insert_action_group("opcoes", Some(&group));
+        let w = widget.downgrade();
+        ui::on_menu_key(widget, move || {
+            if let Some(w) = w.upgrade() {
+                let _ = w.activate_action("opcoes.abrir", None);
+            }
+        });
     }
 
     // Busca.
