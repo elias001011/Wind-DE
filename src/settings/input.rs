@@ -27,7 +27,7 @@ const LAYOUTS: [(&str, &str); 14] = [
     ("de", "Alemão"),
 ];
 
-const SHORTCUTS: [(&str, &str); 18] = [
+const SHORTCUTS: [(&str, &str); 23] = [
     ("Super", "Menu iniciar"),
     ("Super + 1 a 9", "Aplicativo daquele lugar da dock"),
     ("Super + T", "Dock pelo teclado"),
@@ -39,6 +39,11 @@ const SHORTCUTS: [(&str, &str); 18] = [
     ("Super + E", "Arquivos"),
     ("Alt + Tab", "Trocar de janela"),
     ("Super + setas", "Encaixar, maximizar e restaurar"),
+    ("Super + Tab", "Áreas de trabalho"),
+    ("Ctrl + Super + setas", "Trocar de área"),
+    ("Super + Shift + setas", "Levar a janela para outra área"),
+    ("Super + D", "Mostrar a área de trabalho"),
+    ("Super + V", "Histórico do copiar e colar"),
     ("Super + F", "Tela cheia"),
     ("Super + Q ou Alt + F4", "Fechar a janela"),
     ("Print", "Capturar a tela"),
@@ -113,6 +118,13 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         card.add(&switch("Rolagem natural", "A página segue o movimento dos dedos.", i.natural_touchpad, save("touchpad_rolagem_natural")));
         root.append(&card.0);
     }
+
+    root.append(&head("Copiar e colar"));
+    let card = Card::new();
+    let hint = "Super + V mostra o que você copiou. Fica só na memória, e senhas não entram.";
+    let clips = app.config.get().clips;
+    card.add(&super::toggle(app, "text", "Guardar o histórico", hint, clips, "copiar", "historico"));
+    root.append(&card.0);
 
     root.append(&head("Atalhos"));
     let card = Card::new();

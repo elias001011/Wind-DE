@@ -124,20 +124,27 @@ fn without_shadow(data: &[u8], w: i32, h: i32) -> (i32, i32, i32, i32) {
     if edges && fits { (left, top, w - left - right, h - top - bottom) } else { (0, 0, w, h) }
 }
 
+/// Imagem para uma linha de lista, com no máximo `high` de altura.
+pub fn fit_row(t: gdk::Texture, high: i32) -> gdk::Texture {
+    let (w, h) = (t.width(), t.height());
+    let most = if h > w { high } else { (w as i64 * high as i64 / h.max(1) as i64).min(high as i64 * 3) as i32 };
+    if w.max(h) <= most { t } else { small(&t, w, h, most).unwrap_or(t) }
+}
+
 /// Reduz imagens grandes para não ocupar memória à toa.
 fn shrink(t: gdk::Texture) -> gdk::Texture {
     let (w, h) = (t.width(), t.height());
     if w <= KEEP && h <= KEEP {
         return t;
     }
-    small(&t, w, h).unwrap_or(t)
+    small(&t, w, h, KEEP).unwrap_or(t)
 }
 
-fn small(t: &gdk::Texture, w: i32, h: i32) -> Option<gdk::Texture> {
+fn small(t: &gdk::Texture, w: i32, h: i32, most: i32) -> Option<gdk::Texture> {
     let mut data = vec![0u8; w as usize * h as usize * 4];
     t.download(&mut data, w as usize * 4);
     let src = cairo::ImageSurface::create_for_data(data, cairo::Format::ARgb32, w, h, w * 4).ok()?;
-    let k = KEEP as f64 / w.max(h) as f64;
+    let k = most as f64 / w.max(h) as f64;
     let (nw, nh) = (((w as f64 * k) as i32).max(1), ((h as f64 * k) as i32).max(1));
     draw(&src, nw, nh, k, (0.0, 0.0))
 }

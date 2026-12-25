@@ -109,29 +109,41 @@ pub enum Command {
     },
 }
 
-/// Entrega pedidos à thread, que dorme até chegar um.
-#[derive(Clone)]
-pub struct Commands {
-    list: Arc<Mutex<Vec<Command>>>,
+pub type Commands = Inbox<Command>;
+
+/// Entrega pedidos a uma thread, que dorme até chegar um.
+pub struct Inbox<T> {
+    list: Arc<Mutex<Vec<T>>>,
     bell: Arc<OwnedFd>,
 }
 
-impl Commands {
-    fn new() -> std::io::Result<Self> {
+impl<T> Clone for Inbox<T> {
+    fn clone(&self) -> Self {
+        Inbox { list: self.list.clone(), bell: self.bell.clone() }
+    }
+}
+
+impl<T> Inbox<T> {
+    pub fn new() -> std::io::Result<Self> {
         let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
         if fd < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        Ok(Commands { list: Arc::default(), bell: Arc::new(unsafe { OwnedFd::from_raw_fd(fd) }) })
+        Ok(Inbox { list: Arc::default(), bell: Arc::new(unsafe { OwnedFd::from_raw_fd(fd) }) })
     }
 
-    pub fn send(&self, c: Command) {
+    /// O que a thread deve vigiar para acordar.
+    pub fn bell(&self) -> i32 {
+        self.bell.as_raw_fd()
+    }
+
+    pub fn send(&self, c: T) {
         self.list.lock().unwrap_or_else(|e| e.into_inner()).push(c);
         let one = 1u64;
         unsafe { libc::write(self.bell.as_raw_fd(), (&raw const one).cast(), 8) };
     }
 
-    fn take(&self) -> Vec<Command> {
+    pub fn take(&self) -> Vec<T> {
         let mut n = 0u64;
         unsafe { libc::read(self.bell.as_raw_fd(), (&raw mut n).cast(), 8) };
         std::mem::take(&mut *self.list.lock().unwrap_or_else(|e| e.into_inner()))
@@ -239,8 +251,7 @@ fn run(
         queue.dispatch_pending(&mut st)?;
         queue.flush()?;
         let Some(read) = queue.prepare_read() else { continue };
-        let mut fds =
-            [read.connection_fd().as_raw_fd(), commands.bell.as_raw_fd()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+        let mut fds = [read.connection_fd().as_raw_fd(), commands.bell()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
         // Dorme até o compositor ou a interface ter algo a dizer.
         if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
             continue;

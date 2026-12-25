@@ -11,6 +11,7 @@ mod bars;
 mod bt;
 mod bus;
 mod clamp;
+mod clips;
 mod clock;
 mod colors;
 mod config;
@@ -51,9 +52,10 @@ use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 25] = [
+const COMMANDS: [&str; 26] = [
     "menu",
     "areas",
+    "copiar",
     "super",
     "painel",
     "notificacoes",
@@ -83,6 +85,7 @@ const HELP: &str = "Uso: wind-shell [comando]
 Sem comando, inicia a interface. Com a interface aberta:
   menu           abre ou fecha o menu iniciar
   areas          mostra as áreas de trabalho e as janelas abertas
+  copiar         abre o histórico do copiar e colar
   super          faz o que estiver escolhido para a tecla Super
   painel         abre ou fecha o painel do sistema
   notificacoes   abre ou fecha a lista de notificações
@@ -368,6 +371,8 @@ fn start(app: &gtk::Application) {
 
     let desk = desk::Desk::new(app, config.clone());
     desk.apply();
+    let clips = clips::Clips::new(app, config.clone());
+    let copies = clips.clone();
     let light = Rc::new(night::Light::default());
     light.apply(&config);
     let (d, night) = (desk.clone(), light);
@@ -412,6 +417,7 @@ fn start(app: &gtk::Application) {
             session::update(&config);
             d.apply();
             night.apply(&config);
+            copies.apply();
         }
     };
 
@@ -429,6 +435,7 @@ fn start(app: &gtk::Application) {
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("areas", Box::new(move || toggle_areas())),
+        ("copiar", Box::new(move || clips.toggle())),
         (
             "super",
             Box::new(move || {

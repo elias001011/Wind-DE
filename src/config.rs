@@ -28,6 +28,8 @@ pub struct Data {
     pub night: Night,
     /// Conector do monitor onde ficam a dock e a ilha. Vazio é o primeiro.
     pub main_monitor: String,
+    /// Histórico do copiar e colar.
+    pub clips: bool,
     /// Atalhos da lupa do compositor.
     pub magnifier: bool,
 }
@@ -438,6 +440,7 @@ fn parse() -> Data {
             to: number("luz_noturna", "fim", 7 * 60, 0..=1439),
         },
         main_monitor: text("monitores", "principal").unwrap_or_default(),
+        clips: flag("copiar", "historico", false),
         magnifier: flag("acessibilidade", "lupa", false),
     }
 }
