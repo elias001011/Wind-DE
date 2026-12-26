@@ -88,7 +88,11 @@ fn build(info: gio::AppInfo) -> Option<App> {
 
 /// Todos os aplicativos visíveis, em ordem alfabética.
 pub fn all() -> Vec<App> {
-    let mut v: Vec<App> = gio::AppInfo::all().into_iter().filter(|a| a.should_show()).filter_map(build).collect();
+    let phone = std::cell::OnceCell::new();
+    // As peças do KDE Connect além da janela dele só aparecem com o celular ligado nas configurações.
+    let useful =
+        |a: &gio::AppInfo| !a.id().is_some_and(|i| crate::phone::EXTRAS.contains(&i.as_str())) || *phone.get_or_init(crate::phone::wanted);
+    let mut v: Vec<App> = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && useful(a)).filter_map(build).collect();
     v.sort_by(|a, b| a.key.cmp(&b.key));
     v.dedup_by(|a, b| a.id == b.id);
     v

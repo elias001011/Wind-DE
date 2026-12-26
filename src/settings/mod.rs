@@ -13,6 +13,7 @@ mod keys;
 mod look;
 mod menu;
 mod online;
+mod phone;
 pub mod restore;
 mod screen;
 mod sound;
@@ -45,7 +46,7 @@ struct Entry {
 }
 
 /// Páginas, na ordem da barra lateral. São montadas só quando aparecem.
-const PAGES: [Entry; 15] = [
+const PAGES: [Entry; 16] = [
     Entry { id: "aparencia", icon: "palette", title: "Aparência", build: look::build },
     Entry { id: "dock", icon: "dock", title: "Dock", build: dock::build },
     Entry { id: "menu", icon: "grid", title: "Menu iniciar", build: menu::build },
@@ -57,6 +58,7 @@ const PAGES: [Entry; 15] = [
     Entry { id: "acessibilidade", icon: "access", title: "Acessibilidade", build: access::build },
     Entry { id: "aplicativos", icon: "app", title: "Aplicativos", build: apps::build },
     Entry { id: "contas", icon: "cloud", title: "Contas", build: online::build },
+    Entry { id: "celular", icon: "phone", title: "Celular", build: phone::build },
     Entry { id: "armazenamento", icon: "disk", title: "Armazenamento", build: storage::build },
     Entry { id: "restauracao", icon: "history", title: "Restauração", build: restore::build },
     Entry { id: "atualizacoes", icon: "restart", title: "Atualizações", build: updates::build },
@@ -119,7 +121,9 @@ impl App {
             if p.id == "atualizacoes" {
                 line.append(&badge);
             }
-            nav.append(&gtk::ListBoxRow::builder().child(&line).build());
+            // Só com o KDE Connect instalado.
+            let shown = p.id != "celular" || crate::phone::installed();
+            nav.append(&gtk::ListBoxRow::builder().child(&line).visible(shown).build());
         }
         side.append(&gtk::ScrolledWindow::builder().child(&nav).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
         root.append(&side);

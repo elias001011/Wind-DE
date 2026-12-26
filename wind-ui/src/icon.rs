@@ -48,6 +48,7 @@ pub fn named(name: &str) -> Shape {
         "shield" => shape("M12 3.5 L19 6.2 V11.5 C19 16 16 19.2 12 20.7 C8 19.2 5 16 5 11.5 V6.2 Z", ""),
         "bag" => shape("M5 8.5 H19 L18.2 19.5 H5.8 Z M8.5 8.5 V7.5 A3.5 3.5 0 0 1 15.5 7.5 V8.5", ""),
         "download" => shape("M12 4 V15 M7.5 10.8 L12 15.2 L16.5 10.8 M5 19.5 H19", ""),
+        "upload" => shape("M12 15.5 V4.5 M7.5 8.7 L12 4.3 L16.5 8.7 M5 19.5 H19", ""),
         "lines" => shape("M6 7 H18 M6 12 H18 M6 17 H13", ""),
         "search" => shape("M17 10.75 A6.25 6.25 0 1 1 4.5 10.75 A6.25 6.25 0 1 1 17 10.75 Z M15.3 15.3 L20 20", ""),
         "wifi" => shape(WIFI, WIFI_DOT),

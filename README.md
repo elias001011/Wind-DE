@@ -271,6 +271,8 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Captura.** Print abre a barra: foto ou vídeo da tela, de uma janela (só foto) ou de uma área. As fotos vão para Imagens/Capturas de tela e ficam prontas para colar; os vídeos, para Vídeos/Gravações. O vídeo é comprimido pela placa (H.264 por VA-API) e, sem ela, pelo processador. O `wf-recorder` lê a tela pelo compositor, sem permissão especial, e só existe enquanto grava.
 
+**Celular.** Com o pacote `kdeconnect` instalado aparece a página Celular, que liga o serviço dele, pareia, envia arquivos e faz o aparelho tocar. Ele vem desligado, e desligar encerra tudo na hora.
+
 **Loja.** A Wind não traz uma. Se você instalar a do GNOME (`gnome-software` e `gnome-software-plugin-flatpak`), aqui ela só procura e instala: as atualizações ficam na página Atualizações, e ela é encerrada pouco depois de fechar a janela, quando termina o que estava fazendo.
 
 **Clima.** Sem cadastro, os dados são do [Open-Meteo](https://open-meteo.com) (CC BY 4.0, grátis para uso não comercial). Com uma chave sua dá para usar o OpenWeather grátis ou o One Call 4.0, que traz os alertas. A chave fica no chaveiro do sistema.

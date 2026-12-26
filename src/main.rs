@@ -43,6 +43,7 @@ mod notices;
 mod opening;
 mod outputs;
 mod pam;
+mod phone;
 mod pointer;
 mod polkit;
 mod portal;

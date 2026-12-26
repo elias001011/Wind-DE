@@ -2575,3 +2575,84 @@ msgstr "Updating Proton"
 
 msgid "O Proton novo não foi instalado. O que você tem continua funcionando."
 msgstr "The new Proton was not installed. The one you have still works."
+
+msgid "Celular"
+msgstr "Phone"
+
+msgid "Conectar o celular"
+msgstr "Connect your phone"
+
+msgid "Avisos, arquivos, música e copiar e colar entre os dois, pelo KDE Connect."
+msgstr "Notifications, files, music and copy and paste between the two, through KDE Connect."
+
+msgid "Desligado, nada fica rodando. No celular, instale o KDE Connect e use a mesma rede do computador."
+msgstr "When off, nothing stays running. On the phone, install KDE Connect and use the same network as the computer."
+
+msgid "Procurando"
+msgstr "Searching"
+
+msgid "Abra o KDE Connect no celular."
+msgstr "Open KDE Connect on the phone."
+
+msgid "Seus aparelhos"
+msgstr "Your devices"
+
+msgid "Mais ajustes"
+msgstr "More settings"
+
+msgid "Escolha o que cada aparelho pode fazer, no KDE Connect."
+msgstr "Choose what each device can do, in KDE Connect."
+
+msgid "Conectado, bateria em {}%, carregando"
+msgstr "Connected, battery at {}%, charging"
+
+msgid "Conectado, bateria em {}%"
+msgstr "Connected, battery at {}%"
+
+msgid "Quer parear. O código dele deve ser {}."
+msgstr "Wants to pair. Its code should be {}."
+
+msgid "Aceite no aparelho. O código é {}."
+msgstr "Accept on the device. The code is {}."
+
+msgid "Não pareado"
+msgstr "Not paired"
+
+msgid "Recusar"
+msgstr "Decline"
+
+msgid "Enviar arquivos para {}"
+msgstr "Send files to {}"
+
+msgid "Fazer {} tocar"
+msgstr "Make {} ring"
+
+msgid "Esquecer {}"
+msgstr "Forget {}"
+
+msgid "Esquecer {}?"
+msgstr "Forget {}?"
+
+msgid "Para usar de novo, é só parear outra vez."
+msgstr "To use it again, just pair it once more."
+
+msgid "Enviar para o aparelho"
+msgstr "Send to the device"
+
+msgid "Enviar"
+msgstr "Send"
+
+msgid "Enviando. O aparelho avisa quando chegar."
+msgstr "Sending. The device will say when it arrives."
+
+msgid "Fora de alcance"
+msgstr "Out of reach"
+
+msgid "Aceitar"
+msgstr "Accept"
+
+msgid "Parear"
+msgstr "Pair"
+
+msgid "Esquecer"
+msgstr "Forget"
