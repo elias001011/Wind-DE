@@ -107,6 +107,7 @@ fn write(config: &Config) -> io::Result<bool> {
     let extra = windows(&d.windows)
         + &crate::layouts::labwc()
         + &font(&d.look)
+        + &icons(&wind_ui::icons::theme(wind_ui::icons::settings().as_ref(), &d.look))
         + &magnifier(d.magnifier)
         + &block("keyboard", &(repeat(&d.input) + &changed_keys + &d.keys.own_lines()))
         + &mouse(&d.input)
@@ -222,6 +223,12 @@ fn font(look: &Look) -> String {
     let name = if look.font.is_empty() { config::FONT } else { &look.font };
     let size = (11.0 * look.text as f64 / 100.0).round();
     format!("  <theme><font><name>{name}</name><size>{size}</size><weight>medium</weight></font></theme>\n")
+}
+
+/// Os ícones dos aplicativos no título das janelas e no Alt + Tab são os mesmos da dock.
+fn icons(theme: &str) -> String {
+    let theme: String = theme.chars().filter(|c| !"<>&".contains(*c) && !c.is_control()).collect();
+    if theme.is_empty() { theme } else { format!("  <theme><icon>{theme}</icon></theme>\n") }
 }
 
 /// A lupa é do próprio compositor. Desligada, os atalhos nem existem.
