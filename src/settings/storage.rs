@@ -319,7 +319,7 @@ impl Page {
                     s => tf!("A última foi em {} e liberou {}.", day, s),
                 }
             }
-            _ => tr("Pede a senha só ao escolher. Com um jogo ou vídeo aberto, a limpeza espera.").to_string(),
+            _ => tr("Pede a senha só ao escolher, e espera se houver um jogo aberto.").to_string(),
         };
         let slot = page();
         let options = move || Every::ALL.iter().map(|e| (e.name().to_string(), *e == now)).collect();
