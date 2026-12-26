@@ -1,6 +1,7 @@
 //! Página Atualizações: a lista encontrada, procurar, instalar e a chave de procurar sozinho.
 
 use super::{App, Card, head, page, row, switch};
+use crate::dialog;
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
@@ -127,7 +128,7 @@ impl Page {
             Some(w) if k.warning.is_empty() => w,
             Some(w) => format!("{w} {}", k.warning.replace('\n', " ")),
         });
-        self.install.set_visible(n > 0);
+        self.install.set_visible(k.count() > 0 && k.items.iter().any(|i| i.group != Group::Firmware));
         self.check.set_visible(true);
         self.bar.set_visible(false);
         self.list(&k);
@@ -136,15 +137,24 @@ impl Page {
     fn list(self: &Rc<Self>, k: &Known) {
         ui::clear(&self.lists);
         let groups = if k.stale { Vec::new() } else { k.groups() };
+        // O firmware vai sempre à parte e não entra no "Atualizar tudo".
+        let many = groups.iter().filter(|g| **g != Group::Firmware).count() > 1;
         for g in &groups {
             let part = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-part"]).build();
             let title = gtk::Box::builder().build();
             let name = head(g.title());
             name.set_hexpand(true);
             title.append(&name);
+            if *g == Group::Firmware {
+                let b = gtk::Button::builder().label(tr("Atualizar o firmware")).css_classes(["set-link"]).valign(gtk::Align::End).build();
+                b.set_sensitive(!self.busy.get());
+                let me = Rc::downgrade(self);
+                b.connect_clicked(move |_| me.upgrade().iter().for_each(|me| me.firmware()));
+                title.append(&b);
+            }
             // Com um grupo só, "Atualizar tudo" já é ele.
             let along = k.along.get(g).copied();
-            if groups.len() > 1 && (along.is_some() || k.items.iter().all(|i| i.group != *g || !i.is_apt())) {
+            if *g != Group::Firmware && many && (along.is_some() || k.items.iter().all(|i| i.group != *g || !i.is_apt())) {
                 let b = gtk::Button::builder().label(tr("Atualizar só este")).css_classes(["set-link"]).valign(gtk::Align::End).build();
                 b.update_property(&[gtk::accessible::Property::Label(&tf!("Atualizar só {}", g.title()))]);
                 b.set_sensitive(!self.busy.get());
@@ -161,14 +171,17 @@ impl Page {
                 part.set_margin_top(px(22));
             }
             part.append(&self.group(k, *g).0);
-            if let Some(n) = along.filter(|n| *n > 0 && groups.len() > 1) {
+            if *g == Group::Firmware {
+                part.append(&ui::note(tr("O programa gravado nas peças do computador. Vai à parte, só na tomada e quando você mandar.")));
+            }
+            if let Some(n) = along.filter(|n| *n > 0 && many) {
                 let text = if n == 1 {
                     tr("Sozinho, traz junto 1 pacote de que precisa.").into()
                 } else {
                     tf!("Sozinho, traz junto {} pacotes de que precisa.", n)
                 };
                 part.append(&ui::note(&text));
-            } else if groups.len() > 1 && along.is_none() && k.items.iter().any(|i| i.group == *g && i.is_apt()) {
+            } else if many && along.is_none() && k.items.iter().any(|i| i.group == *g && i.is_apt()) {
                 part.append(&ui::note(tr("Não vai sozinho: precisa do resto da lista.")));
             }
             self.lists.append(&part);
@@ -259,6 +272,22 @@ impl Page {
         });
     }
 
+    /// Pergunta antes: se faltar energia no meio, a peça pode parar de funcionar.
+    fn firmware(self: &Rc<Self>) {
+        if !updates::plugged() {
+            return self.note.set_label(tr("Ligue o computador na tomada para atualizar o firmware."));
+        }
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            let list = |i: &&Item| i.group == Group::Firmware;
+            let names: Vec<String> = me.known.borrow().items.iter().filter(list).map(|i| format!("{}, {}", i.name, i.detail)).collect();
+            let lines = [tr("Não desligue nem tire da tomada até terminar. Algumas peças só terminam depois de reiniciar.").to_string()];
+            if dialog::ask("wind-firmware", "chip", tr("Atualizar o firmware?"), &lines, &names, tr("Atualizar")).await {
+                me.start(Some(Group::Firmware));
+            }
+        });
+    }
+
     fn start(self: &Rc<Self>, only: Option<Group>) {
         if self.busy.get() {
             return;
@@ -297,7 +326,7 @@ impl Page {
                     break tr("A atualização parou no meio. Tente de novo.").into();
                 }
             };
-            let done = |i: &&Item| only.is_none_or(|g| i.group == g);
+            let done = |i: &&Item| only.map_or(i.group != Group::Firmware, |g| i.group == g);
             let restart = me.known.borrow().items.iter().filter(done).any(|i| i.restart);
             let wind = me.known.borrow().items.iter().filter(done).any(Item::is_wind);
             me.working(false);
@@ -306,7 +335,10 @@ impl Page {
             if !end.is_empty() {
                 me.note.set_label(&end);
             } else if restart {
-                me.note.set_label(tr("Reinicie para usar o kernel novo."));
+                me.note.set_label(match only {
+                    Some(Group::Firmware) => tr("Reinicie para o firmware novo entrar."),
+                    _ => tr("Reinicie para usar o kernel novo."),
+                });
                 me.offer_restart();
             } else if wind {
                 me.note.set_label(tr("Saia e entre de novo para usar a Wind nova."));

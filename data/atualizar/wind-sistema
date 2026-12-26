@@ -4,6 +4,7 @@
 #
 #   instalar <função>           baixa o programa que uma função opcional usa
 #   arquivo <caminho> <soma>    instala um .deb que a pessoa baixou. A soma é a do arquivo que ela viu na pergunta
+#   firmware <peça>...          grava o firmware novo nas peças do computador que o fwupd achou, só na tomada
 #   calcular <pacote>           só diz o que sairia, sem mudar nada. Não precisa de senha
 #   remover [--sobras] [--configuracoes] <pacote>
 #                               desinstala um programa do apt e, se pedido, o que só ele usava e as configurações
@@ -165,6 +166,30 @@ arquivo)
     atual=$(dpkg-query -W -f '${Version}' "$nome" 2>/dev/null)
     [ -z "$atual" ] || dpkg --compare-versions "$versao" ge "$atual" || recusar "a versão instalada é mais nova"
     apt install --reinstall "$pasta/pacote.deb"
+    ;;
+firmware)
+    shift
+    [ $# -gt 0 ] || recusar "nenhuma peça"
+    for p in "$@"; do
+        case "$p" in *[!0-9a-f]* | "") recusar "peça desconhecida" ;; esac
+        [ ${#p} = 40 ] || recusar "peça desconhecida"
+    done
+    bateria= tomada=
+    for f in /sys/class/power_supply/*; do
+        [ -e "$f/type" ] || continue
+        if [ "$(cat "$f/type")" = Battery ]; then
+            [ "$(cat "$f/scope" 2>/dev/null)" = Device ] || bateria=1
+        elif [ "$(cat "$f/online" 2>/dev/null)" = 1 ]; then
+            tomada=1
+        fi
+    done
+    [ -z "$bateria" ] || [ -n "$tomada" ] || recusar "ligue o computador na tomada"
+    falhas=
+    for p in "$@"; do
+        # O próprio fwupd confere a assinatura de quem fez a peça.
+        fwupdmgr update "$p" --assume-yes --no-reboot-check --no-unreported-check --no-metadata-check || falhas=1
+    done
+    [ -z "$falhas" ] || recusar "o fwupd não conseguiu gravar"
     ;;
 remover)
     shift

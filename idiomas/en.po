@@ -2827,3 +2827,33 @@ msgstr "Add {}?"
 
 msgid "Sombra nas janelas"
 msgstr "Window shadows"
+
+msgid "Gravando o firmware. Não desligue o computador."
+msgstr "Writing the firmware. Do not turn off the computer."
+
+msgid "o fwupd não disse por quê"
+msgstr "fwupd did not say why"
+
+msgid "O firmware não foi trocado: {}."
+msgstr "The firmware was not changed: {}."
+
+msgid "Atualizar o firmware"
+msgstr "Update the firmware"
+
+msgid "O programa gravado nas peças do computador. Vai à parte, só na tomada e quando você mandar."
+msgstr "The program stored in the computer's parts. It goes separately, only when plugged in and when you say so."
+
+msgid "Ligue o computador na tomada para atualizar o firmware."
+msgstr "Plug in the computer to update the firmware."
+
+msgid "Não desligue nem tire da tomada até terminar. Algumas peças só terminam depois de reiniciar."
+msgstr "Do not turn off or unplug until it finishes. Some parts only finish after a restart."
+
+msgid "Atualizar o firmware?"
+msgstr "Update the firmware?"
+
+msgid "Atualizar"
+msgstr "Update"
+
+msgid "Reinicie para o firmware novo entrar."
+msgstr "Restart for the new firmware to take effect."

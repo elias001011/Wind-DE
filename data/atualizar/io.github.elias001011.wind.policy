@@ -41,6 +41,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">arquivo</annotate>
   </action>
+  <action id="io.github.elias001011.wind.firmware">
+    <description>Update the firmware of this computer</description>
+    <description xml:lang="pt">Atualizar o firmware do computador</description>
+    <message>Wind wants to update the firmware of this computer. Do not turn it off meanwhile.</message>
+    <message xml:lang="pt">A Wind quer atualizar o firmware do computador. Não desligue enquanto isso.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firmware</annotate>
+  </action>
   <action id="io.github.elias001011.wind.remover">
     <description>Uninstall an app</description>
     <description xml:lang="pt">Desinstalar um aplicativo</description>
