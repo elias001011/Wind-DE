@@ -43,6 +43,28 @@ pub fn active() -> bool {
 struct Live {
     process: gio::Subprocess,
     stopping: Rc<Cell<bool>>,
+    began: Instant,
+}
+
+/// O que fazer quando o gravador fecha.
+#[derive(Debug, PartialEq)]
+enum After {
+    Saved,
+    /// Este jeito não serve nesta máquina.
+    Next,
+    GiveUp,
+}
+
+/// `bytes` é o tamanho do vídeo. O gravador pode fechar sem reclamar e sem ter gravado nada: é o que acontece quando a
+/// placa existe mas não comprime vídeo.
+fn after(clean: bool, asked: bool, bytes: u64, lasted: Duration) -> After {
+    match bytes {
+        0 if asked => After::GiveUp,
+        0 => After::Next,
+        _ if clean || asked => After::Saved,
+        _ if lasted <= TRIAL => After::Next,
+        _ => After::GiveUp,
+    }
 }
 
 pub struct Recorder {
@@ -232,6 +254,7 @@ impl Recorder {
         let (x, y, w, h) = even(r.region);
         let all = encoders();
         let first = self.good.get().min(all.len() - 1);
+        let size = || std::fs::metadata(&file).map_or(0, |m| m.len());
         let mut done = false;
         ACTIVE.set(true);
         for (i, how) in all.iter().enumerate().skip(first) {
@@ -254,15 +277,20 @@ impl Recorder {
             let Ok(process) = launcher.spawn(&args) else { break };
             let began = Instant::now();
             let stopping = Rc::new(Cell::new(false));
-            *self.live.borrow_mut() = Some(Live { process: process.clone(), stopping: stopping.clone() });
-            self.show(began);
+            *self.live.borrow_mut() = Some(Live { process: process.clone(), stopping: stopping.clone(), began });
+            self.show();
             let ended = process.wait_future().await;
             self.live.take();
-            done = ended.is_ok() && (process.has_exited() && process.exit_status() == 0 || stopping.get());
-            if done || began.elapsed() > TRIAL {
-                self.good.set(i);
-                break;
+            let clean = ended.is_ok() && process.has_exited() && process.exit_status() == 0;
+            match after(clean, stopping.get(), size(), began.elapsed()) {
+                After::Next => continue,
+                After::Saved => {
+                    self.good.set(i);
+                    done = true;
+                }
+                After::GiveUp => {}
             }
+            break;
         }
         ACTIVE.set(false);
         self.pill.set_visible(false);
@@ -270,18 +298,17 @@ impl Recorder {
         if let Some(m) = mix {
             m.close().await;
         }
-        let size = std::fs::metadata(&file).map_or(0, |m| m.len());
-        if done && size > 0 {
+        if done {
             return self.notices.file(None, "video", tr("Gravação de tela"), tr("Salva em Vídeos"), &file);
         }
-        if size == 0 {
+        if size() == 0 {
             let _ = std::fs::remove_file(&file);
         }
         self.say(tr("A gravação parou antes da hora. Confira o espaço em disco e tente de novo."));
     }
 
     /// Mostra o tempo, uma vez por segundo, só enquanto grava.
-    fn show(self: &Rc<Self>, began: Instant) {
+    fn show(self: &Rc<Self>) {
         self.time.set_label(&elapsed(0));
         if self.pill.is_visible() {
             return;
@@ -292,7 +319,10 @@ impl Recorder {
             if !me.pill.is_visible() {
                 return glib::ControlFlow::Break;
             }
-            me.time.set_label(&elapsed(began.elapsed().as_secs()));
+            // Conta de quando o jeito atual começou: o que não gravou nada não entra.
+            if let Some(l) = &*me.live.borrow() {
+                me.time.set_label(&elapsed(l.began.elapsed().as_secs()));
+            }
             glib::ControlFlow::Continue
         });
     }
@@ -309,5 +339,20 @@ mod tests {
         assert_eq!(even((0, 0, 1, 1)), (0, 0, 16, 16));
         // O último jeito não depende de placa nenhuma.
         assert!(encoders().last().unwrap().contains(&"libx264".to_string()));
+    }
+
+    #[test]
+    fn a_recorder_that_saves_nothing_gives_way_to_the_next() {
+        let secs = Duration::from_secs;
+        // Placa sem compressão: fecha "bem" depois de quase três segundos, sem arquivo.
+        assert_eq!(after(true, false, 0, secs(3)), After::Next);
+        assert_eq!(after(false, false, 0, secs(0)), After::Next);
+        assert_eq!(after(true, true, 0, secs(1)), After::GiveUp);
+        assert_eq!(after(true, true, 9000, secs(60)), After::Saved);
+        // Parado por nós, ele pode não sair com zero.
+        assert_eq!(after(false, true, 9000, secs(60)), After::Saved);
+        // Caiu no meio: o que já foi gravado fica, sem recomeçar por cima.
+        assert_eq!(after(false, false, 9000, secs(60)), After::GiveUp);
+        assert_eq!(after(false, false, 48, secs(1)), After::Next);
     }
 }
