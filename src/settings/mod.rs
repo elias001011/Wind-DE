@@ -6,6 +6,7 @@
 mod about;
 mod access;
 mod apps;
+mod datetime;
 mod dock;
 mod energy;
 mod input;
@@ -23,7 +24,9 @@ mod updates;
 mod windows;
 
 use wind_ui::pieces;
-pub use wind_ui::pieces::{Card, Options, card_choice, choice, find, head, more, page, parts, row, say, slider, switch, switch_with, walk};
+pub use wind_ui::pieces::{
+    Card, Options, action, card_choice, choice, find, head, more, page, parts, row, say, slider, switch, switch_with, walk,
+};
 use wind_ui::window::{self, Buttons};
 
 use crate::config::{self, Config};
@@ -46,7 +49,7 @@ struct Entry {
 }
 
 /// Páginas, na ordem da barra lateral. São montadas só quando aparecem.
-const PAGES: [Entry; 16] = [
+const PAGES: [Entry; 17] = [
     Entry { id: "aparencia", icon: "palette", title: "Aparência", build: look::build },
     Entry { id: "dock", icon: "dock", title: "Dock", build: dock::build },
     Entry { id: "menu", icon: "grid", title: "Menu iniciar", build: menu::build },
@@ -54,6 +57,7 @@ const PAGES: [Entry; 16] = [
     Entry { id: "tela", icon: "monitor", title: "Tela", build: screen::build },
     Entry { id: "som", icon: "volume", title: "Som", build: sound::build },
     Entry { id: "energia", icon: "energy", title: "Energia", build: energy::build },
+    Entry { id: "hora", icon: "clock", title: "Data e hora", build: datetime::build },
     Entry { id: "teclado", icon: "keyboard", title: "Teclado e mouse", build: input::build },
     Entry { id: "acessibilidade", icon: "access", title: "Acessibilidade", build: access::build },
     Entry { id: "aplicativos", icon: "app", title: "Aplicativos", build: apps::build },

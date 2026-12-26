@@ -1,0 +1,304 @@
+# Países e cidades para a escolha do fuso horário, em português. O nome em inglês vem do próprio tzdata.
+# País: código, nome. Cidade: fuso, nome em português, nome em inglês quando o do tzdata não tem acento, outras cidades.
+AD	Andorra
+AE	Emirados Árabes Unidos
+AF	Afeganistão
+AG	Antígua e Barbuda
+AI	Anguila
+AL	Albânia
+AM	Armênia
+AO	Angola
+AQ	Antártida
+AR	Argentina
+AS	Samoa Americana
+AT	Áustria
+AU	Austrália
+AW	Aruba
+AX	Ilhas Åland
+AZ	Azerbaidjão
+BA	Bósnia-Herzegóvina
+BB	Barbados
+BD	Bangladesh
+BE	Bélgica
+BF	Burkina Faso
+BG	Bulgária
+BH	Bahrein
+BI	Burundi
+BJ	Benin
+BL	São Bartolomeu
+BM	Bermuda
+BN	Brunei
+BO	Bolívia
+BQ	Bonaire
+BR	Brasil
+BS	Bahamas
+BT	Butão
+BV	Ilha Bouvet
+BW	Botsuana
+BY	Belarus
+BZ	Belize
+CA	Canadá
+CC	Ilhas Cocos
+CD	Congo (Kinshasa)
+CF	República Centro-Africana
+CG	Congo (Brazzaville)
+CH	Suíça
+CI	Costa do Marfim
+CK	Ilhas Cook
+CL	Chile
+CM	Camarões
+CN	China
+CO	Colômbia
+CR	Costa Rica
+CU	Cuba
+CV	Cabo Verde
+CW	Curaçao
+CX	Ilha Christmas
+CY	Chipre
+CZ	Chéquia
+DE	Alemanha
+DJ	Djibuti
+DK	Dinamarca
+DM	Domínica
+DO	República Dominicana
+DZ	Argélia
+EC	Equador
+EE	Estônia
+EG	Egito
+EH	Saara Ocidental
+ER	Eritreia
+ES	Espanha
+ET	Etiópia
+FI	Finlândia
+FJ	Fiji
+FK	Ilhas Malvinas
+FM	Micronésia
+FO	Ilhas Faroe
+FR	França
+GA	Gabão
+GB	Reino Unido
+GD	Granada
+GE	Geórgia
+GF	Guiana Francesa
+GG	Guernsey
+GH	Gana
+GI	Gibraltar
+GL	Groenlândia
+GM	Gâmbia
+GN	Guiné
+GP	Guadalupe
+GQ	Guiné Equatorial
+GR	Grécia
+GS	Geórgia do Sul
+GT	Guatemala
+GU	Guam
+GW	Guiné-Bissau
+GY	Guiana
+HK	Hong Kong
+HM	Ilha Heard
+HN	Honduras
+HR	Croácia
+HT	Haiti
+HU	Hungria
+ID	Indonésia
+IE	Irlanda
+IL	Israel
+IM	Ilha de Man
+IN	Índia
+IO	Território Britânico do Oceano Índico
+IQ	Iraque
+IR	Irã
+IS	Islândia
+IT	Itália
+JE	Jersey
+JM	Jamaica
+JO	Jordânia
+JP	Japão
+KE	Quênia
+KG	Quirguistão
+KH	Camboja
+KI	Kiribati
+KM	Comores
+KN	São Cristóvão e Névis
+KP	Coreia do Norte
+KR	Coreia do Sul
+KW	Kuwait
+KY	Ilhas Cayman
+KZ	Cazaquistão
+LA	Laos
+LB	Líbano
+LC	Santa Lúcia
+LI	Liechtenstein
+LK	Sri Lanka
+LR	Libéria
+LS	Lesoto
+LT	Lituânia
+LU	Luxemburgo
+LV	Letônia
+LY	Líbia
+MA	Marrocos
+MC	Mônaco
+MD	Moldávia
+ME	Montenegro
+MF	São Martinho
+MG	Madagascar
+MH	Ilhas Marshall
+MK	Macedônia do Norte
+ML	Mali
+MM	Myanmar
+MN	Mongólia
+MO	Macau
+MP	Ilhas Marianas do Norte
+MQ	Martinica
+MR	Mauritânia
+MS	Montserrat
+MT	Malta
+MU	Maurício
+MV	Maldivas
+MW	Malaui
+MX	México
+MY	Malásia
+MZ	Moçambique
+NA	Namíbia
+NC	Nova Caledônia
+NE	Níger
+NF	Ilha Norfolk
+NG	Nigéria
+NI	Nicarágua
+NL	Países Baixos
+NO	Noruega
+NP	Nepal
+NR	Nauru
+NU	Niue
+NZ	Nova Zelândia
+OM	Omã
+PA	Panamá
+PE	Peru
+PF	Polinésia Francesa
+PG	Papua-Nova Guiné
+PH	Filipinas
+PK	Paquistão
+PL	Polônia
+PM	São Pedro e Miquelon
+PN	Pitcairn
+PR	Porto Rico
+PS	Palestina
+PT	Portugal
+PW	Palau
+PY	Paraguai
+QA	Catar
+RE	Reunião
+RO	Romênia
+RS	Sérvia
+RU	Rússia
+RW	Ruanda
+SA	Arábia Saudita
+SB	Ilhas Salomão
+SC	Seychelles
+SD	Sudão
+SE	Suécia
+SG	Singapura
+SH	Santa Helena
+SI	Eslovênia
+SJ	Svalbard
+SK	Eslováquia
+SL	Serra Leoa
+SM	São Marino
+SN	Senegal
+SO	Somália
+SR	Suriname
+SS	Sudão do Sul
+ST	São Tomé e Príncipe
+SV	El Salvador
+SX	São Martinho
+SY	Síria
+SZ	Essuatíni
+TC	Ilhas Turks e Caicos
+TD	Chade
+TF	Territórios Franceses do Sul
+TG	Togo
+TH	Tailândia
+TJ	Tadjiquistão
+TK	Toquelau
+TL	Timor Leste
+TM	Turcomenistão
+TN	Tunísia
+TO	Tonga
+TR	Turquia
+TT	Trinidade e Tobago
+TV	Tuvalu
+TW	Taiwan
+TZ	Tanzânia
+UA	Ucrânia
+UG	Uganda
+UM	Ilhas dos Estados Unidos
+US	Estados Unidos
+UY	Uruguai
+UZ	Uzbequistão
+VA	Vaticano
+VC	São Vicente e Granadinas
+VE	Venezuela
+VG	Ilhas Virgens Britânicas
+VI	Ilhas Virgens dos Estados Unidos
+VN	Vietnã
+VU	Vanuatu
+WF	Wallis e Futuna
+WS	Samoa
+YE	Iêmen
+YT	Maiote
+ZA	África do Sul
+ZM	Zâmbia
+ZW	Zimbábue
+America/Sao_Paulo	São Paulo	São Paulo	Brasília, Rio de Janeiro, Belo Horizonte, Porto Alegre, Curitiba, Florianópolis, Goiânia, Vitória
+America/Bahia	Salvador	Salvador	Bahia
+America/Fortaleza	Fortaleza		Natal, João Pessoa, São Luís, Teresina
+America/Maceio	Maceió	Maceió	Aracaju
+America/Belem	Belém	Belém	Macapá
+America/Araguaina	Araguaína	Araguaína	Palmas
+America/Cuiaba	Cuiabá	Cuiabá	
+America/Eirunepe	Eirunepé	Eirunepé	
+America/Santarem	Santarém	Santarém	
+America/Noronha	Fernando de Noronha	Fernando de Noronha	
+America/New_York	Nova York		Washington, Boston, Miami, Orlando
+America/Los_Angeles	Los Angeles		San Francisco, Seattle, Las Vegas
+America/Chicago	Chicago		Houston, Dallas, Texas
+America/Toronto	Toronto		Montreal, Ottawa
+America/Mexico_City	Cidade do México		
+America/Asuncion	Assunção	Asunción	
+America/Montevideo	Montevidéu		
+America/Bogota	Bogotá	Bogotá	
+America/Santiago	Santiago		
+America/Havana	Havana		
+America/Panama	Panamá		
+Europe/Lisbon	Lisboa		Porto
+Atlantic/Azores	Açores		
+Atlantic/Madeira	Madeira		
+Atlantic/Cape_Verde	Praia	Praia	Cabo Verde
+Europe/London	Londres		
+Europe/Rome	Roma		Milão, Milan
+Europe/Madrid	Madri		Barcelona
+Europe/Berlin	Berlim		Munique, Munich, Frankfurt
+Europe/Moscow	Moscou		
+Europe/Athens	Atenas		
+Europe/Vienna	Viena		
+Europe/Warsaw	Varsóvia		
+Europe/Prague	Praga		
+Europe/Copenhagen	Copenhague		
+Europe/Stockholm	Estocolmo		
+Europe/Brussels	Bruxelas		
+Europe/Amsterdam	Amsterdã		
+Europe/Bucharest	Bucareste		
+Europe/Budapest	Budapeste		
+Europe/Istanbul	Istambul		
+Europe/Kyiv	Kiev		
+Europe/Zurich	Zurique	Zürich	Genebra, Geneva
+Africa/Johannesburg	Joanesburgo		Cidade do Cabo, Cape Town
+Africa/Sao_Tome	São Tomé	São Tomé	
+Asia/Tokyo	Tóquio		
+Asia/Shanghai	Xangai		Pequim, Beijing
+Asia/Seoul	Seul		
+Asia/Singapore	Singapura		
+Asia/Jerusalem	Jerusalém		
+Asia/Kolkata	Calcutá		Nova Délhi, New Delhi, Mumbai
+Asia/Dubai	Dubai		
+Asia/Macau	Macau		

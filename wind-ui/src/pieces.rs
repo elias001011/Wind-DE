@@ -189,6 +189,8 @@ pub fn row_with(start: Option<&gtk::Widget>, title: &str, detail: &str, end: Opt
         d.set_max_width_chars(1);
         d.set_hexpand(true);
         d.set_lines(3);
+        // Um espaço guarda o lugar para `say`, sem tirar o título do meio.
+        d.set_visible(!detail.trim().is_empty());
         texts.append(&d);
     }
     line.append(&texts);
@@ -266,6 +268,7 @@ pub fn say(line: &gtk::Box, text: &str) {
     });
     if let Some(l) = found {
         l.set_label(text);
+        l.set_visible(!text.trim().is_empty());
     }
 }
 

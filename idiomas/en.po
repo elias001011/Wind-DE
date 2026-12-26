@@ -2995,3 +2995,39 @@ msgstr "Middle half"
 
 msgid "Quarto direito"
 msgstr "Right quarter"
+
+msgid "Data e hora"
+msgstr "Date & time"
+
+msgid "Fuso horário"
+msgstr "Time zone"
+
+msgid "Procurar cidade ou país"
+msgstr "Search for a city or country"
+
+msgid "O serviço de data e hora não respondeu"
+msgstr "The date and time service did not answer"
+
+msgid "Hora automática"
+msgstr "Automatic time"
+
+msgid "Acerta o relógio pela internet."
+msgstr "Sets the clock from the internet."
+
+msgid "Acertar à mão"
+msgstr "Set by hand"
+
+msgid "Acertar"
+msgstr "Set"
+
+msgid "Data"
+msgstr "Date"
+
+msgid "Hora"
+msgstr "Time"
+
+msgid "Confira a data e a hora."
+msgstr "Check the date and time."
+
+msgid "Nenhuma cidade com esse nome. Tente uma cidade grande por perto."
+msgstr "No city with that name. Try a large city nearby."

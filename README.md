@@ -9,7 +9,7 @@ Ambiente gráfico leve para Linux, feito para jogos e simplicidade: a interface 
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
 - **Bandeja**: aplicativos em segundo plano, como Steam e Discord. A setinha só aparece quando há algum.
 - **Tela de bloqueio** e **senha de administrador** no mesmo estilo.
-- **Configurações**: aparência, dock, menu, janelas, monitores e luz noturna, som, energia, teclado e mouse, acessibilidade, aplicativos, contas, armazenamento, restauração e atualizações. Fecha de verdade: não fica nada rodando.
+- **Configurações**: aparência, dock, menu, janelas, monitores e luz noturna, som, energia, data e hora, teclado e mouse, acessibilidade, aplicativos, contas, armazenamento, restauração e atualizações. Fecha de verdade: não fica nada rodando.
 - **Atualizador único**: apt e Flatpak na mesma lista. Só procura quando você pede, ou uma vez por dia se você ligar a chave, e nunca instala sozinho.
 - **Aplicativos de fora** no mesmo visual: os do GNOME, os antigos em GTK 3 e os do KDE seguem o tema, a letra e a cor.
 - **Papel de parede** próprio: três montanhas na neve.

@@ -19,6 +19,7 @@ mod clean;
 mod clips;
 mod clock;
 mod config;
+mod datetime;
 mod desk;
 mod dialog;
 mod dock;
@@ -155,8 +156,8 @@ Sem comando, inicia a interface. Com a interface aberta:
 Funciona mesmo com a interface fechada:
   abrir ARQUIVO  abre um aplicativo pelo nome do arquivo .desktop
   configuracoes [página]
-                 abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, teclado,
-                 acessibilidade, inicio, atualizacoes, sobre
+                 abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, hora, teclado,
+                 acessibilidade, inicio, contas, celular, armazenamento, restauracao, atualizacoes, sobre
   bloquear       bloqueia a tela até a senha da conta ser digitada
   entrada        tela de entrada do computador, chamada pelo greetd (veja wind-entrada)";
 
@@ -386,6 +387,7 @@ fn start(app: &gtk::Application) {
     glib::spawn_future_local(listen_lock());
     clock.sync();
 
+    let ticking = clock.clone();
     // O menu nasce no primeiro uso, para a sessão começar mais leve.
     let menu: Rc<RefCell<Option<Rc<menu::Menu>>>> = Rc::default();
     let get_menu = {
@@ -475,6 +477,8 @@ fn start(app: &gtk::Application) {
             let main_before = config.get().main_monitor.clone();
             let menu_before = (config.get().menu.clone(), config.get().by_category, config.get().favorites.clone());
             config.reload();
+            // O fuso ou a hora podem ter mudado nas configurações.
+            ticking.sync();
             let look = config.get().look.clone();
             let new_bar = config.get().bar;
             if new_bar != bar {
