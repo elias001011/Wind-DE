@@ -344,6 +344,9 @@ fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'sta
     let pop = gtk::Popover::builder().child(&scroll).has_arrow(false).css_classes(["wind-menu"]).build();
     // Sem isto, o "crescer" das opções chega até a linha e empurra o valor dela.
     pop.set_hexpand(false);
+    // A borda direita da lista cai na do cartão, que fica a 20 px do fim da linha.
+    pop.set_halign(gtk::Align::End);
+    pop.set_offset(px(20), 0);
     let pick = Rc::new(pick);
     let mut current = None;
     for (i, (text, now)) in options.into_iter().enumerate() {
