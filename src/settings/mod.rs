@@ -21,21 +21,21 @@ mod storage;
 mod updates;
 mod windows;
 
-pub use look::dots;
+use wind_ui::pieces;
+pub use wind_ui::pieces::{Card, Options, card_choice, choice, find, head, more, page, parts, row, say, slider, switch, switch_with, walk};
+use wind_ui::window::{self, Buttons};
 
-use crate::clamp::Clamp;
 use crate::config::{self, Config};
 use crate::i18n::tr;
 use crate::icon::Icon;
+use crate::icons;
 use crate::ui::{self, px};
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind.Configuracoes";
-/// Largura máxima do conteúdo, para nada ficar esticado em telas largas.
-const COLUMN: i32 = 600;
 
 struct Entry {
     id: &'static str,
@@ -69,7 +69,7 @@ pub struct App {
     title: gtk::Label,
     /// O nome no alto da barra lateral, que dá lugar aos botões da janela quando eles ficam à esquerda.
     name: gtk::Label,
-    buttons: gtk::Box,
+    buttons: Buttons,
     nav: gtk::ListBox,
     stack: gtk::Stack,
     badge: gtk::Label,
@@ -97,15 +97,12 @@ pub fn run(page: Option<String>) -> glib::ExitCode {
 impl App {
     fn new(app: &gtk::Application) -> Rc<Self> {
         let config = Config::load();
-        let window = gtk::ApplicationWindow::builder().application(app).css_classes(["wind-popup", "wind-settings"]).build();
-        window.set_title(Some(tr("Configurações")));
-        ui::style(&WidgetExt::display(&window), &config.get().look);
-        let icons = crate::follow_icon_theme(&config);
-        let (w, h) = ui::screen().unwrap_or((1920, 1080));
-        // O tamanho inclui a margem da sombra: 40 px em cada sentido.
-        window.set_default_size((px(980) + 40).min(w), (px(720) + 40).min(h - 90));
-        // Barra de título vazia: os botões da janela fazem parte do conteúdo.
-        window.set_titlebar(Some(&gtk::Box::builder().visible(false).build()));
+        if let Some(d) = gtk::gdk::Display::default() {
+            ui::style(&d, &config.get().look);
+        }
+        let c = config.clone();
+        let icons = icons::follow(move || c.get().look.clone());
+        let window = window::new(app, tr("Configurações"), (px(980), px(720)));
 
         let root = gtk::Box::builder().build();
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-side"]).width_request(px(241)).build();
@@ -131,13 +128,13 @@ impl App {
         let title = ui::label("", "set-title");
         let stack = gtk::Stack::builder().vexpand(true).hexpand(true).build();
         let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        main.append(&gtk::WindowHandle::builder().child(&Clamp::new(&title, px(COLUMN))).build());
+        main.append(&window::handle(&title));
         main.append(&stack);
         main.set_hexpand(true);
         root.append(&main);
-        let buttons = window_buttons(&window);
+        let buttons = Buttons::new(&window);
         let over = gtk::Overlay::builder().child(&root).build();
-        over.add_overlay(&buttons);
+        over.add_overlay(&buttons.0);
         window.set_child(Some(&over));
 
         let me = Rc::new(App { config, window, title, name, buttons, nav, stack, badge, icons });
@@ -168,14 +165,7 @@ impl App {
     fn place_buttons(&self) {
         let left = self.config.get().windows.left_buttons;
         self.name.set_opacity(if left { 0.0 } else { 1.0 });
-        self.buttons.set_halign(if left { gtk::Align::Start } else { gtk::Align::End });
-        // Fechar fica sempre na ponta.
-        let first = self.buttons.first_child().filter(|b| b.tooltip_text().is_some_and(|t| t == tr("Fechar")));
-        match (left, first) {
-            (true, None) => self.buttons.last_child().iter().for_each(|b| self.buttons.reorder_child_after(b, gtk::Widget::NONE)),
-            (false, Some(b)) => self.buttons.reorder_child_after(&b, self.buttons.last_child().as_ref()),
-            _ => {}
-        }
+        self.buttons.place(left);
     }
 
     /// Abre a página pelo nome; um nome desconhecido fica na atual.
@@ -203,11 +193,7 @@ impl App {
         }
         if self.stack.child_by_name(p.id).is_none() {
             let page = (p.build)(self);
-            page.add_css_class("set-page");
-            page.set_valign(gtk::Align::Start);
-            let scroll =
-                gtk::ScrolledWindow::builder().child(&Clamp::new(&page, px(COLUMN))).hscrollbar_policy(gtk::PolicyType::Never).build();
-            self.stack.add_named(&scroll, Some(p.id));
+            self.stack.add_named(&window::scroll(&page), Some(p.id));
         }
         self.stack.set_visible_child_name(p.id);
         self.title.set_label(tr(p.title));
@@ -245,7 +231,7 @@ impl App {
         if look != before {
             ui::recolor(&look);
             if let Some(s) = &self.icons {
-                crate::apply_icon_theme(s, &self.config);
+                icons::apply(s, &self.config.get().look);
             }
         }
         crate::tell("recarregar");
@@ -273,145 +259,7 @@ fn shortcuts(app: &Rc<App>) -> gtk::ShortcutController {
     all
 }
 
-fn window_buttons(w: &gtk::ApplicationWindow) -> gtk::Box {
-    let b = gtk::Box::builder().css_classes(["set-buttons"]).valign(gtk::Align::Start).build();
-    let add = |icon: &str, tip: &str, f: fn(&gtk::ApplicationWindow)| {
-        let button = ui::icon_button(icon, px(18), tip, "set-window");
-        button.set_focus_on_click(false);
-        let w = w.downgrade();
-        button.connect_clicked(move |_| {
-            if let Some(w) = w.upgrade() {
-                f(&w);
-            }
-        });
-        b.append(&button);
-    };
-    add("minus", tr("Minimizar"), |w| w.minimize());
-    add("square", tr("Maximizar"), |w| if w.is_maximized() { w.unmaximize() } else { w.maximize() });
-    add("close", tr("Fechar"), |w| w.close());
-    b
-}
-
 // Peças das páginas.
-
-/// Partes de uma página, uma de cada vez, escolhidas no alto. Cada uma é montada quando aparece.
-pub fn parts(all: Vec<(&'static str, Box<dyn Fn() -> gtk::Widget>)>) -> gtk::Box {
-    let root = page();
-    let bar = gtk::Box::builder().css_classes(["set-segments"]).homogeneous(true).margin_bottom(px(18)).build();
-    let body = page();
-    root.append(&bar);
-    root.append(&body);
-    let mut first: Option<gtk::ToggleButton> = None;
-    for (name, build) in all {
-        let b = gtk::ToggleButton::builder().label(name).css_classes(["set-segment"]).build();
-        b.set_group(first.as_ref());
-        let body = body.clone();
-        b.connect_toggled(move |b| {
-            if b.is_active() {
-                ui::clear(&body);
-                body.append(&build());
-            }
-        });
-        bar.append(&b);
-        first.get_or_insert(b);
-    }
-    if let Some(b) = first {
-        b.set_active(true);
-    }
-    root
-}
-
-/// Bloco do que pouca gente muda: fica recolhido até a pessoa abrir.
-pub fn more(rows: Vec<gtk::Widget>) -> gtk::Box {
-    let root = page();
-    let text = gtk::Box::builder().spacing(px(7)).build();
-    text.append(&gtk::Label::new(Some(tr("Mais opções"))));
-    text.append(&Icon::new("up-down", px(16)));
-    let b = gtk::ToggleButton::builder().child(&text).css_classes(["set-more"]).halign(gtk::Align::Start).build();
-    let card = Card::new();
-    rows.iter().for_each(|r| card.add(r));
-    b.bind_property("active", &card.0, "visible").sync_create().build();
-    root.append(&b);
-    root.append(&card.0);
-    root
-}
-
-/// Página vazia, com espaço para títulos e blocos.
-pub fn page() -> gtk::Box {
-    gtk::Box::builder().orientation(gtk::Orientation::Vertical).build()
-}
-
-pub fn head(text: &str) -> gtk::Label {
-    ui::label(text, "set-head")
-}
-
-/// Bloco de linhas, separadas por um traço fino.
-#[derive(Clone)]
-pub struct Card(pub gtk::Box);
-
-impl Card {
-    pub fn new() -> Self {
-        Card(gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-card"]).build())
-    }
-
-    pub fn add(&self, w: &impl IsA<gtk::Widget>) {
-        if self.0.first_child().is_some() {
-            // O traço some junto com a linha dele.
-            let line = gtk::Box::builder().css_classes(["set-line"]).build();
-            w.bind_property("visible", &line, "visible").sync_create().build();
-            self.0.append(&line);
-        }
-        self.0.append(w);
-    }
-}
-
-/// Linha com ícone, texto, explicação e o que estiver à direita.
-pub fn row(icon: Option<&str>, title: &str, detail: &str, end: Option<&gtk::Widget>) -> gtk::Box {
-    let line = gtk::Box::builder().spacing(px(14)).css_classes(["set-row"]).build();
-    if let Some(i) = icon {
-        let i = Icon::new(i, px(20));
-        i.add_css_class("set-dim");
-        line.append(&i);
-    }
-    let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
-    texts.append(&ui::label(title, "set-text"));
-    if !detail.is_empty() {
-        let d = ui::label(detail, "set-detail");
-        d.set_wrap(true);
-        d.set_max_width_chars(1);
-        d.set_hexpand(true);
-        d.set_lines(3);
-        texts.append(&d);
-    }
-    line.append(&texts);
-    if let Some(e) = end {
-        line.append(e);
-    }
-    line
-}
-
-/// Linha com chave. Vale clicar em qualquer ponto dela.
-pub fn switch(title: &str, detail: &str, on: bool, f: impl Fn(bool) + 'static) -> gtk::Box {
-    switch_with(None, title, detail, on, f)
-}
-
-pub fn switch_with(icon: Option<&str>, title: &str, detail: &str, on: bool, f: impl Fn(bool) + 'static) -> gtk::Box {
-    let s = gtk::Switch::builder().active(on).valign(gtk::Align::Center).build();
-    s.update_property(&[gtk::accessible::Property::Label(title)]);
-    s.connect_active_notify(move |s| f(s.is_active()));
-    let line = row(icon, title, detail, Some(s.upcast_ref()));
-    let click = gtk::GestureClick::new();
-    let own = s.clone();
-    click.connect_released(move |g, _, x, y| {
-        // A chave cuida do próprio clique.
-        let on_switch = g.widget().and_then(|w| w.pick(x, y, gtk::PickFlags::DEFAULT)).is_some_and(|w| w == own || w.is_ancestor(&own));
-        if !on_switch {
-            own.set_active(!own.is_active());
-        }
-    });
-    line.add_controller(click);
-    line
-}
 
 /// Chave que grava sim ou não em uma preferência.
 pub fn toggle(app: &Rc<App>, icon: &str, title: &str, detail: &str, on: bool, group: &'static str, key: &'static str) -> gtk::Box {
@@ -470,38 +318,6 @@ pub fn extra(
     out
 }
 
-/// Troca a explicação embaixo do título de uma linha.
-pub fn say(line: &gtk::Box, text: &str) {
-    let mut found = None;
-    walk(line.upcast_ref(), &mut |w| {
-        if w.has_css_class("set-detail") && found.is_none() {
-            found = w.clone().downcast::<gtk::Label>().ok();
-        }
-    });
-    if let Some(l) = found {
-        l.set_label(text);
-    }
-}
-
-fn find<T: IsA<gtk::Widget>>(root: &gtk::Widget) -> Option<T> {
-    let mut found = None;
-    walk(root, &mut |w| {
-        if found.is_none() {
-            found = w.clone().downcast::<T>().ok();
-        }
-    });
-    found
-}
-
-fn walk(w: &gtk::Widget, f: &mut dyn FnMut(&gtk::Widget)) {
-    f(w);
-    let mut next = w.first_child();
-    while let Some(c) = next {
-        walk(&c, f);
-        next = c.next_sibling();
-    }
-}
-
 /// Lista de opções que grava a escolhida em uma preferência.
 pub fn pick<T: Copy + PartialEq + 'static>(
     app: &Rc<App>,
@@ -512,123 +328,8 @@ pub fn pick<T: Copy + PartialEq + 'static>(
     group: &'static str,
     key: &'static str,
 ) -> gtk::Button {
-    let current = Rc::new(Cell::new(now));
-    let name = all.iter().find(|a| a.0 == now).map_or("", |a| tr(a.2));
-    let (a, c) = (app.clone(), current.clone());
-    choice(
-        (!icon.is_empty()).then_some(icon),
-        title,
-        name,
-        move || all.iter().map(|(v, _, text)| (tr(text).to_string(), *v == c.get())).collect(),
-        move |i| {
-            current.set(all[i].0);
-            a.save(group, key, all[i].1);
-        },
-    )
-}
-
-/// Uma opção: como aparece e se é a atual.
-pub type Options = Vec<(String, bool)>;
-
-/// Linha que mostra o valor atual e abre a lista de opções.
-/// `options` é chamada ao abrir a lista; `pick` recebe a posição escolhida.
-pub fn choice(
-    icon: Option<&str>,
-    title: &str,
-    value: &str,
-    options: impl Fn() -> Options + 'static,
-    pick: impl Fn(usize) + 'static,
-) -> gtk::Button {
-    let end = gtk::Box::builder().spacing(px(7)).css_classes(["set-value"]).build();
-    let text = gtk::Label::builder().label(value).ellipsize(gtk::pango::EllipsizeMode::End).build();
-    end.append(&text);
-    end.append(&Icon::new("up-down", px(17)));
-    let button = gtk::Button::builder().child(&row(icon, title, "", Some(end.upcast_ref()))).css_classes(["set-choice"]).build();
-    let name = |title: &str, value: &str| format!("{title}: {value}");
-    button.update_property(&[gtk::accessible::Property::Label(&name(title, value))]);
-    let (title, pick) = (title.to_string(), Rc::new(pick));
-    button.connect_clicked(move |b| {
-        let (text, title, pick, b) = (text.clone(), title.clone(), pick.clone(), b.clone());
-        choose(&end, options(), move |i, value| {
-            text.set_label(value);
-            b.update_property(&[gtk::accessible::Property::Label(&name(&title, value))]);
-            pick(i);
-        });
-    });
-    button
-}
-
-/// Lista de opções com a marca na atual, presa a `anchor`.
-fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'static) {
-    let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-    let scroll = gtk::ScrolledWindow::builder()
-        .child(&list)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .propagate_natural_width(true)
-        .max_content_height(px(420))
-        .build();
-    let pop = gtk::Popover::builder().child(&scroll).has_arrow(false).css_classes(["wind-menu"]).build();
-    // Sem isto, o "crescer" das opções chega até a linha e empurra o valor dela.
-    pop.set_hexpand(false);
-    let pick = Rc::new(pick);
-    let mut current = None;
-    for (i, (text, now)) in options.into_iter().enumerate() {
-        let line = gtk::Box::builder().spacing(px(24)).build();
-        let l = ui::label(&text, "menu-text");
-        l.set_hexpand(true);
-        line.append(&l);
-        let check = Icon::new("check", px(16));
-        check.set_opacity(if now { 1.0 } else { 0.0 });
-        line.append(&check);
-        let b = gtk::Button::builder().child(&line).css_classes(["menu-row"]).build();
-        let (p, pick) = (pop.downgrade(), pick.clone());
-        b.connect_clicked(move |_| {
-            if let Some(p) = p.upgrade() {
-                p.popdown();
-            }
-            if !now {
-                pick(i, &text);
-            }
-        });
-        if now {
-            current = Some(b.clone());
-        }
-        list.append(&b);
-    }
-    // Abre com o foco na opção atual.
-    pop.connect_map(move |_| {
-        if let Some(b) = current.clone() {
-            glib::idle_add_local_once(move || {
-                b.grab_focus();
-            });
-        }
-    });
-    ui::show(&pop, anchor);
-}
-
-/// Linha com barra deslizante. `f` recebe o valor quando a mão para.
-pub fn slider(title: &str, value: f64, f: impl Fn(f64) + 'static) -> gtk::Box {
-    let s = gtk::Scale::builder().orientation(gtk::Orientation::Horizontal).draw_value(false).width_request(px(220)).build();
-    s.set_range(-1.0, 1.0);
-    s.set_increments(0.1, 0.25);
-    s.set_value(value);
-    s.add_css_class("set-scale");
-    s.update_property(&[gtk::accessible::Property::Label(title)]);
-    let round = Rc::new(Cell::new(0u32));
-    let f = Rc::new(f);
-    s.connect_value_changed(move |s| {
-        round.set(round.get() + 1);
-        let (mine, round, f, v) = (round.get(), round.clone(), f.clone(), s.value());
-        glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
-            if round.get() == mine {
-                f((v * 20.0).round() / 20.0);
-            }
-        });
-    });
-    let line = row(None, title, "", Some(s.upcast_ref()));
-    line.add_css_class("slider-row");
-    line
+    let a = app.clone();
+    pieces::pick(icon, title, all, now, move |v| a.save(group, key, v))
 }
 
 /// Linha com barra e o valor ao lado. Grava quando a mão para.
@@ -644,48 +345,6 @@ pub fn range(
     group: &'static str,
     key: &'static str,
 ) -> gtk::Box {
-    let s = gtk::Scale::builder().orientation(gtk::Orientation::Horizontal).draw_value(false).width_request(px(180)).build();
-    s.set_range(*between.start() as f64, *between.end() as f64);
-    s.set_increments(step as f64, step as f64 * 4.0);
-    s.set_value(now as f64);
-    s.add_css_class("set-scale");
-    s.update_property(&[gtk::accessible::Property::Label(title)]);
-    let value = gtk::Label::builder().label(show(now)).css_classes(["set-fact"]).width_request(px(56)).xalign(1.0).build();
-    let end = gtk::Box::builder().spacing(px(8)).valign(gtk::Align::Center).build();
-    end.append(&s);
-    end.append(&value);
-    let (round, saved, app) = (Rc::new(Cell::new(0u32)), Rc::new(Cell::new(now)), app.clone());
-    s.connect_value_changed(move |s| {
-        let v = (s.value() / step as f64).round() as i32 * step;
-        value.set_label(&show(v));
-        round.set(round.get() + 1);
-        let (mine, round, saved, app) = (round.get(), round.clone(), saved.clone(), app.clone());
-        glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
-            if round.get() == mine && saved.replace(v) != v {
-                app.save(group, key, &v.to_string());
-            }
-        });
-    });
-    let line = row((!icon.is_empty()).then_some(icon), title, "", Some(end.upcast_ref()));
-    line.add_css_class("slider-row");
-    line
-}
-
-/// Cartão de escolha com uma miniatura em cima do nome.
-pub fn card_choice(name: &str, picture: &gtk::Picture, mock: &impl IsA<gtk::Widget>) -> gtk::ToggleButton {
-    let over = gtk::Overlay::builder().child(picture).css_classes(["set-view"]).overflow(gtk::Overflow::Hidden).build();
-    over.add_overlay(mock);
-    let line = gtk::Box::builder().css_classes(["set-theme-name"]).build();
-    let l = ui::label(name, "set-strong");
-    l.set_hexpand(true);
-    line.append(&l);
-    let mark = gtk::Box::builder().css_classes(["set-check"]).valign(gtk::Align::Center).build();
-    let check = Icon::new("check", px(13));
-    check.set_margin_start(px(4));
-    mark.append(&check);
-    line.append(&mark);
-    let col = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-    col.append(&over);
-    col.append(&line);
-    gtk::ToggleButton::builder().child(&col).css_classes(["set-theme"]).build()
+    let a = app.clone();
+    pieces::range(icon, title, now, between, step, show, move |v| a.save(group, key, &v.to_string()))
 }

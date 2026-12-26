@@ -2,7 +2,8 @@
 //! A tela de bloqueio e a janela de senha rodam à parte, e só enquanto estão na tela.
 
 #[macro_use]
-mod i18n;
+extern crate wind_ui;
+
 mod accounts;
 mod apps;
 mod areas;
@@ -13,10 +14,8 @@ mod awake;
 mod bars;
 mod bt;
 mod bus;
-mod clamp;
 mod clips;
 mod clock;
-mod colors;
 mod config;
 mod desk;
 mod dialog;
@@ -27,7 +26,7 @@ mod files;
 mod front;
 mod greeter;
 mod helper;
-mod icon;
+mod i18n;
 mod images;
 mod island;
 mod keyring;
@@ -67,6 +66,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::RefCell;
 use std::rc::Rc;
+use wind_ui::{colors, icon, icons};
 
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
@@ -143,6 +143,7 @@ Funciona mesmo com a interface fechada:
   entrada        tela de entrada do computador, chamada pelo greetd (veja wind-entrada)";
 
 fn main() -> glib::ExitCode {
+    i18n::start();
     let arg = std::env::args().nth(1);
     let command = match arg.as_deref() {
         None => None,
@@ -270,25 +271,6 @@ fn toggle_reader() {
     }
 }
 
-/// Usa o tema de ícones escolhido pela pessoa e acompanha se ele mudar.
-fn follow_icon_theme(config: &config::Config) -> Option<gio::Settings> {
-    const SCHEMA: &str = "org.gnome.desktop.interface";
-    gio::SettingsSchemaSource::default()?.lookup(SCHEMA, true)?;
-    let settings = gio::Settings::new(SCHEMA);
-    apply_icon_theme(&settings, config);
-    let c = config.clone();
-    settings.connect_changed(None, move |s, _| apply_icon_theme(s, &c));
-    Some(settings)
-}
-
-fn apply_icon_theme(s: &gio::Settings, config: &config::Config) {
-    let Some(g) = gtk::Settings::default() else { return };
-    // Sem escolha da pessoa, vale o da cor de destaque. O padrão do dconf é o de quando a sessão começou.
-    let own = s.user_value("icon-theme").and_then(|v| v.str().map(str::to_string));
-    g.set_gtk_icon_theme_name(Some(&own.unwrap_or_else(|| config.get().look.accent.icons())));
-    g.set_gtk_enable_animations(s.boolean("enable-animations") && !config.get().look.still);
-}
-
 /// `loginctl lock-session` e programas que pedem o bloqueio pelo sistema.
 async fn listen_lock() {
     // Dentro de uma janela, esse pedido é para o ambiente de fora.
@@ -355,7 +337,10 @@ fn start(app: &gtk::Application) {
     ui::set_main_monitor(&config.get().main_monitor);
     ui::style(&display, &config.get().look);
     follow_size(&display, config.get().look.scale);
-    let icons = follow_icon_theme(&config);
+    let icons = {
+        let c = config.clone();
+        icons::follow(move || c.get().look.clone())
+    };
 
     let clock = clock::Clock::default();
     let awake = std::sync::Arc::default();
@@ -459,7 +444,7 @@ fn start(app: &gtk::Application) {
                 ui::set_look(new_bar);
             }
             if let Some(s) = icons.as_ref().filter(|_| (look.accent, look.still) != (before.accent, before.still)) {
-                apply_icon_theme(s, &config);
+                icons::apply(s, &config.get().look);
             }
             let letters = (&look.font, look.text) != (&before.font, before.text);
             let colors = letters

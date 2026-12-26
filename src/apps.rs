@@ -148,13 +148,10 @@ pub fn icon_for_unknown(app_id: &str) -> gio::Icon {
     gio::ThemedIcon::from_names(&[&steam, &app_id.to_lowercase(), "application-x-executable"]).upcast()
 }
 
-/// Ajustes de ambiente só da interface.
-pub const OWN_ENV: [(&str, &str); 2] = [("GSK_RENDERER", "cairo"), ("GDK_DEBUG", "no-portals")];
-
 /// Contexto de abertura sem os ajustes da interface, para eles não vazarem para os programas.
 fn context() -> Option<gdk::AppLaunchContext> {
     let ctx = gdk::Display::default()?.app_launch_context();
-    for (key, _) in OWN_ENV {
+    for (key, _) in wind_ui::style::OWN_ENV {
         ctx.unsetenv(key);
     }
     Some(ctx)

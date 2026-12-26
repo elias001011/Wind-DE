@@ -1,6 +1,5 @@
 //! Preferências em ~/.config/wind/wind.conf. Sem o arquivo, valem os padrões.
 
-use crate::colors::{Accent, Theme};
 use crate::i18n::tr;
 use crate::keys::Keys;
 use crate::weather::{Place, Source, Style};
@@ -9,6 +8,8 @@ use gtk::{gio, glib};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+
+pub use wind_ui::config::*;
 
 pub struct Data {
     pub look: Look,
@@ -340,21 +341,6 @@ impl Default for Input {
 #[derive(Clone)]
 pub struct Config(Rc<RefCell<Data>>);
 
-const SYSTEM_DIR: &str = "/usr/share/wind";
-
-pub fn path() -> PathBuf {
-    glib::user_config_dir().join("wind/wind.conf")
-}
-
-/// Procura um arquivo de dados: primeiro na pasta indicada em WIND_DATA, depois no sistema.
-pub fn data_file(name: &str) -> PathBuf {
-    std::env::var_os("WIND_DATA").map(PathBuf::from).unwrap_or(SYSTEM_DIR.into()).join(name)
-}
-
-pub fn default_wallpaper() -> PathBuf {
-    data_file("wallpapers/montanhas.png")
-}
-
 /// Terminal, navegador e arquivos que já estão instalados, nessa ordem.
 fn default_apps() -> Vec<String> {
     const TERMINALS: [&str; 9] = [
@@ -403,62 +389,6 @@ fn default_favorites(pinned: &[String]) -> Vec<String> {
         }
     }
     out
-}
-
-/// Só a aparência, para a tela de bloqueio e a janela de senha abrirem sem ler os aplicativos.
-#[derive(Clone, PartialEq)]
-pub struct Look {
-    pub theme: Theme,
-    pub accent: Accent,
-    /// Tamanho da interface. 1 é o padrão.
-    pub scale: f64,
-    /// Nome da letra. Vazio é a da Wind.
-    pub font: String,
-    /// Tamanho só do texto, em porcentagem.
-    pub text: i32,
-    /// Linhas e textos mais fortes.
-    pub contrast: bool,
-    /// Sem animações.
-    pub still: bool,
-    pub wallpaper: PathBuf,
-}
-
-/// Letra da Wind.
-pub const FONT: &str = "Inter";
-/// Tamanhos de texto que a interface aguenta sem cortar nada.
-pub const TEXT: [(i32, &str, &str); 5] =
-    [(100, "100", "Normal"), (90, "90", "Pequeno"), (110, "110", "Grande"), (120, "120", "Maior"), (130, "130", "O maior")];
-
-fn read() -> glib::KeyFile {
-    let kf = glib::KeyFile::new();
-    let _ = kf.load_from_file(path(), glib::KeyFileFlags::KEEP_COMMENTS);
-    kf
-}
-
-pub fn look(kf: Option<&glib::KeyFile>) -> Look {
-    let own;
-    let kf = match kf {
-        Some(k) => k,
-        None => {
-            own = read();
-            &own
-        }
-    };
-    let text = |g: &str, k: &str| kf.string(g, k).ok().map(|s| s.to_string()).filter(|s| !s.is_empty());
-    // Até a 0.2.0 o tema tinha dois nomes: "dark" (preto) e "escuro" (grafite).
-    let name = text("aparencia", "tema");
-    let black = kf.boolean("aparencia", "preto_absoluto").unwrap_or(name.as_deref() != Some("escuro"));
-    Look {
-        theme: if name.as_deref() == Some("claro") { Theme::Light } else { Theme::Dark { black } },
-        accent: Accent::find(&text("aparencia", "destaque").unwrap_or_default()),
-        scale: kf.double("aparencia", "escala").ok().filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0),
-        // O nome vai para o estilo e para o compositor: sinais que fechariam o texto antes da hora ficam de fora.
-        font: text("aparencia", "fonte").filter(|f| !f.contains(['"', '\\', '<', '>', '&', '\n', '\''])).unwrap_or_default(),
-        text: pick(&TEXT, text("aparencia", "texto")),
-        contrast: kf.boolean("acessibilidade", "contraste").unwrap_or(false),
-        still: kf.boolean("acessibilidade", "sem_animacoes").unwrap_or(false),
-        wallpaper: text("fundo", "imagem").map(PathBuf::from).unwrap_or_else(default_wallpaper),
-    }
 }
 
 fn parse() -> Data {
@@ -579,29 +509,6 @@ fn parse() -> Data {
     }
 }
 
-/// O valor escrito no arquivo, ou o primeiro da lista, que é o padrão.
-fn pick<T: Copy>(all: &[(T, &str, &str)], text: Option<String>) -> T {
-    all.iter().find(|(_, id, _)| Some(*id) == text.as_deref()).unwrap_or(&all[0]).0
-}
-
-/// Lê uma preferência avulsa, como as de cada monitor.
-pub fn text(group: &str, key: &str) -> Option<String> {
-    read().string(group, key).ok().map(|s| s.to_string()).filter(|s| !s.is_empty())
-}
-
-/// Grava uma preferência. O arquivo é lido de novo antes, para não perder o que outro processo da Wind gravou.
-pub fn save(group: &str, key: &str, value: &str) {
-    let file = path();
-    let kf = read();
-    kf.set_string(group, key, value);
-    if let Some(dir) = file.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Err(e) = kf.save_to_file(&file) {
-        eprintln!("wind-shell: não consegui salvar {}: {e}", file.display());
-    }
-}
-
 /// Troca as chaves de versões antigas pelas de agora, sem mudar o que a pessoa vê. Diz se mexeu em algo.
 fn upgrade(kf: &glib::KeyFile) -> bool {
     // Até a 0.5, "só a lista" escondia também o relógio e o clima.
@@ -626,20 +533,6 @@ fn kept(group: &str, key: &str) -> bool {
         // Os atalhos que a pessoa criou são dela, como os favoritos.
         || group.starts_with(crate::keys::OWN)
         || ["fixados", "favoritos"].contains(&key)
-}
-
-/// Tira uma preferência, que volta ao padrão, ou o grupo inteiro.
-pub fn forget(group: &str, key: Option<&str>) {
-    let kf = read();
-    let gone = match key {
-        Some(k) => kf.remove_key(group, k),
-        None => kf.remove_group(group),
-    };
-    if gone.is_ok()
-        && let Err(e) = kf.save_to_file(path())
-    {
-        eprintln!("wind-shell: não consegui gravar a preferência: {e}");
-    }
 }
 
 fn backup() -> PathBuf {

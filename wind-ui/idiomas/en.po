@@ -1,0 +1,14 @@
+msgid "Cancelar"
+msgstr "Cancel"
+
+msgid "Fechar"
+msgstr "Close"
+
+msgid "Maximizar"
+msgstr "Maximize"
+
+msgid "Minimizar"
+msgstr "Minimize"
+
+msgid "Mais opções"
+msgstr "More options"

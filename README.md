@@ -286,7 +286,7 @@ Com a chave desligada, a Wind não procura nada. O próprio sistema pode ter o s
 ```sh
 sudo apt install build-essential cargo pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev libpam0g-dev libpolkit-agent-1-dev dconf-cli
 ./empacotar.sh        # gera o .deb em dist/
-cargo test
+cargo test --workspace
 ```
 
 Precisa do Rust 1.93 ou mais novo.
@@ -296,14 +296,15 @@ Precisa do Rust 1.93 ou mais novo.
 | Arquivo | Conteúdo |
 |---|---|
 | `src/dock.rs`, `src/menu.rs`, `src/island.rs` | As três partes da interface |
-| `src/ui.rs`, `src/icon.rs`, `data/style.css` | Peças comuns, ícones próprios, formas e tamanhos |
+| `wind-ui/`, `data/style.css`, `data/cores/` | Biblioteca com as peças comuns a todos os programas da Wind: linhas, chaves, perguntas, ícones, cores e tradução |
+| `src/ui.rs` | O que é só da dock, da ilha e dos painéis |
 | `data/cores/` | As cores, um arquivo por tema: `dark.css` (preto), `escuro.css` (grafite) e `claro.css` |
 | `src/wl.rs` | Janelas abertas e papel de parede, direto com o compositor |
 | `src/net.rs`, `src/bt.rs`, `src/audio.rs`, `src/power.rs` | NetworkManager, BlueZ, PipeWire, energia, brilho e sessão |
 | `src/notices.rs`, `src/tray.rs`, `src/awake.rs` | Notificações, bandeja e pedidos de tela acesa |
 | `src/lock.rs`, `src/pam.rs`, `src/secret.rs` | Tela de bloqueio e conferência da senha |
 | `src/greeter.rs`, `src/front.rs`, `data/entrada` | Tela de entrada pelo greetd, e o que ela divide com a de bloqueio |
-| `src/polkit.rs`, `src/ask.rs`, `src/dialog.rs` | Pedidos de administrador, janela de senha e confirmações |
+| `src/polkit.rs`, `src/ask.rs`, `src/dialog.rs` | Pedidos de administrador, janela de senha e perguntas antes de desligar |
 | `src/settings/` | O aplicativo de configurações, uma página por arquivo |
 | `src/updates.rs`, `data/atualizar/` | Atualizador e o ajudante que instala como administrador |
 | `src/session.rs`, `src/portal.rs` | O que a sessão entrega ao compositor e aos aplicativos: tema, cor, teclado |
@@ -315,7 +316,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/support.rs`, `src/helper.rs`, `src/pointer.rs` | Teclado na tela, leitor de tela, luz noturna e mouse pelo teclado |
 | `src/accounts.rs`, `src/store.rs`, `src/system.rs` | Contas e Nextcloud, a loja do GNOME e o que é baixado sob demanda |
 | `src/programs.rs`, `src/space.rs` | Aplicativos instalados e espaço em disco |
-| `src/i18n.rs`, `idiomas/` | Tradução |
+| `idiomas/`, `wind-ui/idiomas/` | Tradução |
 | `src/files.rs`, `src/apps.rs` | Busca de arquivos e aplicativos |
 | `data/labwc/`, `data/themes/` | Configuração e moldura das janelas |
 | `publicar/` | Assinatura e releases; veja [publicar/LEIA-ME.md](publicar/LEIA-ME.md) |

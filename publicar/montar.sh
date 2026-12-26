@@ -12,5 +12,5 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get -q update
 apt-get -q -y install --no-install-recommends build-essential ca-certificates cargo dconf-cli dpkg-dev pkg-config xz-utils \
     libgtk-4-dev libgtk4-layer-shell-dev libpam0g-dev libpolkit-agent-1-dev libpulse-dev
-cargo test --locked
+cargo test --workspace --locked
 ./empacotar.sh

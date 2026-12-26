@@ -8,7 +8,11 @@ license = "GPL-3.0-only"
 repository = "https://github.com/elias001011/Wind-DE"
 publish = false
 
+[workspace]
+members = ["wind-ui"]
+
 [dependencies]
+wind-ui = { path = "wind-ui" }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
 gio-unix = "0.22"
 gtk4-layer-shell = "0.9"
@@ -22,6 +26,9 @@ libpulse-glib-binding = "2.29"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[dev-dependencies]
+wind-ui = { path = "wind-ui", features = ["testes"] }
 
 [profile.release]
 opt-level = "s"

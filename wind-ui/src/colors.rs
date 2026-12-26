@@ -16,9 +16,9 @@ impl Theme {
 
     fn palette(self) -> &'static str {
         match self {
-            Theme::Light => include_str!("../data/cores/claro.css"),
-            Theme::Dark { black: true } => include_str!("../data/cores/dark.css"),
-            Theme::Dark { black: false } => include_str!("../data/cores/escuro.css"),
+            Theme::Light => include_str!("../../data/cores/claro.css"),
+            Theme::Dark { black: true } => include_str!("../../data/cores/dark.css"),
+            Theme::Dark { black: false } => include_str!("../../data/cores/escuro.css"),
         }
     }
 }
@@ -154,6 +154,11 @@ pub fn css(theme: Theme, accent: Accent) -> String {
         out += &format!("  --w-{name}: {};\n", hex(c));
     }
     out + "}\n"
+}
+
+/// Cores fixas das bolinhas, para o estilo. A neutra acompanha o texto.
+pub fn dots() -> String {
+    ACCENTS.iter().skip(1).map(|a| format!(".set-dot.{} {{ background-color: {}; }}\n", a.id, hex(a.rgb(true)))).collect()
 }
 
 #[cfg(test)]

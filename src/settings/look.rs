@@ -1,7 +1,7 @@
 //! Página Aparência: tema, cor de destaque e plano de fundo.
 
 use super::{App, Card, head, page, switch};
-use crate::colors::{ACCENTS, Theme, hex};
+use crate::colors::{ACCENTS, Theme};
 use crate::config;
 use crate::i18n::tr;
 use crate::icon::Icon;
@@ -103,11 +103,6 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     root.append(&grid);
     wallpapers(app, &grid, vec![light_picture, dark_picture]);
     root.upcast()
-}
-
-/// Cores fixas das bolinhas, para o estilo. A neutra acompanha o texto.
-pub fn dots() -> String {
-    ACCENTS.iter().skip(1).map(|a| format!(".set-dot.{} {{ background-color: {}; }}\n", a.id, hex(a.rgb(true)))).collect()
 }
 
 /// Miniatura da tela no tema, sobre o plano de fundo em uso.

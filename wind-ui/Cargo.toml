@@ -1,0 +1,18 @@
+[package]
+name = "wind-ui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+description = "Peças visuais da Wind, para os programas dela terem a mesma cara"
+license = "GPL-3.0-only"
+repository = "https://github.com/elias001011/Wind-DE"
+publish = false
+
+[features]
+# Deixa os textos sempre em português, para os testes de quem usa.
+testes = []
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
+gtk4-layer-shell = "0.9"
+async-channel = "2"

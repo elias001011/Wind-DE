@@ -44,9 +44,6 @@ msgstr "Search"
 msgid "Nenhuma janela aberta aqui"
 msgstr "No open windows here"
 
-msgid "Fechar"
-msgstr "Close"
-
 msgid "Pedido por: {}"
 msgstr "Requested by: {}"
 
@@ -205,9 +202,6 @@ msgstr "Move to trash"
 
 msgid "Lixeira"
 msgstr "Trash"
-
-msgid "Cancelar"
-msgstr "Cancel"
 
 msgid "Desligar o computador?"
 msgstr "Shut down the computer?"
@@ -1111,12 +1105,6 @@ msgstr "Updates"
 
 msgid "Sobre"
 msgstr "About"
-
-msgid "Minimizar"
-msgstr "Minimize"
-
-msgid "Maximizar"
-msgstr "Maximize"
 
 msgid "Baixando o que falta. A senha é pedida uma vez."
 msgstr "Downloading what's missing. You're asked for the password once."
@@ -2236,9 +2224,6 @@ msgstr "Move window to the previous workspace"
 
 msgid "Levar a janela para a próxima área"
 msgstr "Move window to the next workspace"
-
-msgid "Mais opções"
-msgstr "More options"
 
 msgid "Mouse e touchpad"
 msgstr "Mouse and touchpad"

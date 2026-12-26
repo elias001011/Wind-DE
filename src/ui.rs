@@ -1,13 +1,18 @@
-//! Peças de interface usadas em mais de um lugar.
+//! Peças da dock, da ilha e do que abre delas. As que servem a qualquer programa vêm de `wind_ui`.
 
-use crate::colors;
 use crate::config::{Bar, Side};
 use crate::icon::Icon;
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+
+pub use wind_ui::pieces::{
+    Entry, app_image, clear, close_menu, icon_button, label, menu, menus_open, note, on_menu_key, on_menus, on_right_click, set_app_icon,
+    show,
+};
+pub use wind_ui::style::{fit, own_env, prepare, px, recolor, scale, screen, style};
 
 /// Altura padrão da dock e da ilha, e a folga delas até as bordas da tela.
 const BAR: i32 = 68;
@@ -19,28 +24,16 @@ const SHADE: i32 = 10;
 const AIR: i32 = 6;
 
 thread_local! {
-    static SCALE: Cell<f64> = const { Cell::new(1.0) };
-    /// Tamanho só do texto. 1 é o padrão.
-    static TEXT: Cell<f64> = const { Cell::new(1.0) };
     /// Conector do monitor principal.
     static MAIN: RefCell<String> = const { RefCell::new(String::new()) };
-    static STYLE: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
     /// Muda a cada tecla usada nas barras.
     static BAR_ROUND: Cell<u32> = const { Cell::new(0) };
     static BAR_FOCUS: Cell<bool> = const { Cell::new(false) };
     static LOOK: Cell<Bar> = Cell::new(Bar::default());
     /// Ícones das barras com o tamanho deles na barra padrão.
     static BAR_ICONS: RefCell<Vec<(glib::WeakRef<Icon>, i32)>> = const { RefCell::new(Vec::new()) };
-    /// Menus do botão direito abertos.
-    static MENUS: Cell<u32> = const { Cell::new(0) };
-    static MENU: RefCell<Option<glib::WeakRef<gtk::Popover>>> = const { RefCell::new(None) };
     static ON_BUSY: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static POPUPS: RefCell<Vec<Popup>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Converte uma medida do desenho (tela de 1080 linhas) para o tamanho em uso.
-pub fn px(n: i32) -> i32 {
-    (n as f64 * SCALE.get()).round() as i32
 }
 
 /// Aparência das barras em uso.
@@ -50,6 +43,7 @@ pub fn look() -> Bar {
 
 pub fn set_look(b: Bar) {
     LOOK.set(b);
+    wind_ui::style::set_bars(b.size as f64 / BAR as f64, 1.0 - b.clear as f64 / 100.0);
     BAR_ICONS.with_borrow_mut(|all| {
         all.retain(|(i, size)| i.upgrade().map(|i| i.resize(bar_px(*size))).is_some());
     });
@@ -57,7 +51,7 @@ pub fn set_look(b: Bar) {
 
 /// Medida do que fica dentro das barras: acompanha também o tamanho escolhido para elas.
 pub fn bar_px(n: i32) -> i32 {
-    (n as f64 * SCALE.get() * look().size as f64 / BAR as f64).round() as i32
+    (n as f64 * scale() * look().size as f64 / BAR as f64).round() as i32
 }
 
 /// Ícone de uma barra: muda de tamanho junto com ela.
@@ -118,13 +112,6 @@ fn clearance() -> i32 {
     }
 }
 
-/// Área da menor tela ligada, já descontada a escala do monitor.
-pub fn screen() -> Option<(i32, i32)> {
-    let monitors = gdk::Display::default()?.monitors();
-    let sizes = monitors.iter::<gdk::Monitor>().flatten().map(|m| (m.geometry().width(), m.geometry().height()));
-    sizes.filter(|(w, h)| (1..=32_768).contains(w) && (1..=32_768).contains(h)).min_by_key(|(_, h)| *h)
-}
-
 /// Monitor onde ficam a dock, a ilha e o que abre delas. `None` com um monitor só, que não precisa dizer.
 pub fn main_monitor() -> Option<gdk::Monitor> {
     let monitors = gdk::Display::default()?.monitors();
@@ -143,180 +130,11 @@ pub fn set_main_monitor(connector: &str) {
     MAIN.replace(connector.into());
 }
 
-/// Tamanho da interface: 1 em telas de 1080 linhas ou mais, um pouco menor nas baixas.
-/// `wish` é a escala escolhida pela pessoa; o resultado sempre deixa o menu caber na tela.
-pub fn fit(screen: (i32, i32), wish: f64) -> f64 {
-    let (w, h) = (screen.0 as f64, screen.1 as f64);
-    let base = (h / 1080.0).clamp(0.85, 1.0) * wish.clamp(0.5, 2.5);
-    let most = f64::min((h - 60.0) / 640.0, (w - 40.0) / 760.0).max(0.5);
-    (base.min(most) * 100.0).round() / 100.0
-}
-
-pub fn scale() -> f64 {
-    SCALE.get()
-}
-
-pub fn set_scale(k: f64) {
-    SCALE.set(k);
-}
-
 /// Altura do menu iniciar: cerca de 70% da tela, com um máximo para monitores altos.
 pub fn menu_height(screen_h: i32) -> i32 {
     let bar = if look().side.vertical() { 0 } else { px(look().size) + BOTTOM };
     let room = screen_h - bar - 2 * SIDE - 10;
     (screen_h as f64 * 0.685).round().clamp(px(740) as f64, px(880) as f64).min(room as f64) as i32
-}
-
-/// Troca as medidas em "Bx", do que fica dentro das barras, por px.
-fn bar_css(css: &str) -> String {
-    let k = look().size as f64 / BAR as f64;
-    let mut parts = css.split("Bx");
-    let mut out = parts.next().unwrap_or_default().to_string();
-    for next in parts {
-        let start = out.rfind(|c: char| !c.is_ascii_digit() && c != '.').map_or(0, |i| i + 1);
-        let n = out[start..].parse::<f64>().unwrap_or_default();
-        out.truncate(start);
-        out.push_str(&format!("{:.2}px{next}", n * k));
-    }
-    out
-}
-
-/// Aplica a escala a todas as medidas em px do CSS. Linhas de 1 e 2 px continuam finas,
-/// e o que estiver escrito como "Px" fica do tamanho que está.
-pub fn scale_css(css: &str) -> String {
-    let (k, text) = (SCALE.get(), TEXT.get());
-    let mut out = String::with_capacity(css.len() + 256);
-    let mut rest = css;
-    while let Some(at) = rest.find("px") {
-        let head = &rest[..at];
-        let start = head.rfind(|c: char| !c.is_ascii_digit() && c != '.').map_or(0, |i| i + 1);
-        out.push_str(&head[..start]);
-        match head[start..].parse::<f64>() {
-            Ok(n) if n > 2.0 => {
-                let letter = head[..start].trim_end().ends_with("font-size:");
-                out.push_str(&format!("{:.2}", n * k * if letter { text } else { 1.0 }));
-            }
-            _ => out.push_str(&head[start..]),
-        }
-        out.push_str("px");
-        rest = &rest[at + 2..];
-    }
-    (out + rest).replace("Px", "px")
-}
-
-/// Cores, formas e letra. Vale para a interface, a tela de bloqueio e a janela de senha.
-pub fn style(display: &gdk::Display, look: &crate::config::Look) {
-    if let Some(s) = screen() {
-        set_scale(fit(s, look.scale));
-    }
-    let css = gtk::CssProvider::new();
-    gtk::style_context_add_provider_for_display(display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
-    STYLE.replace(Some(css));
-    recolor(look);
-    // Sem "hinting": em letra pequena ele apagava o pingo do i e o topo do f.
-    if let Some(s) = gtk::Settings::default() {
-        s.set_property("gtk-font-rendering", gtk::FontRendering::Manual);
-        s.set_gtk_xft_antialias(1);
-        s.set_gtk_xft_hinting(0);
-        s.set_gtk_xft_hintstyle(Some("hintnone"));
-    }
-}
-
-/// Troca as cores na hora, sem refazer nenhuma janela.
-pub fn recolor(look: &crate::config::Look) {
-    TEXT.set(look.text as f64 / 100.0);
-    STYLE.with_borrow(|css| {
-        if let Some(css) = css {
-            let shapes = scale_css(&bar_css(include_str!("../data/style.css")));
-            // Vale para as janelas prontas do GTK, como a de escolher um arquivo.
-            if let Some(s) = gtk::Settings::default() {
-                if look.still {
-                    s.set_gtk_enable_animations(false);
-                }
-                // Do GTK 4.20 em diante a propriedade é outra, e a antiga só gera aviso.
-                let nick = if look.theme.is_dark() { "dark" } else { "light" };
-                let new = s
-                    .find_property("gtk-interface-color-scheme")
-                    .and_then(|p| glib::EnumClass::with_type(p.value_type())?.to_value_by_nick(nick));
-                if let Some(v) = new {
-                    s.set_property_from_value("gtk-interface-color-scheme", &v);
-                } else {
-                    s.set_gtk_application_prefer_dark_theme(look.theme.is_dark());
-                }
-            }
-            css.load_from_string(&format!(
-                "{}{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; --w-font: \"{}\"; }}\n{shapes}{}",
-                colors::css(look.theme, look.accent),
-                if look.contrast { colors::stronger(look.theme) } else { "" },
-                1.0 - self::look().clear as f64 / 100.0,
-                colors::hex(look.accent.rgb(true)),
-                if look.font.is_empty() { crate::config::FONT } else { &look.font },
-                crate::settings::dots()
-            ));
-        }
-    });
-}
-
-/// Ajustes de ambiente da interface, antes de o GTK abrir.
-pub fn own_env() {
-    for (key, value) in crate::apps::OWN_ENV {
-        if std::env::var_os(key).is_none() {
-            // Seguro: ainda não existe nenhuma outra thread.
-            unsafe { std::env::set_var(key, value) };
-        }
-    }
-}
-
-/// Abre o GTK para as telas que rodam em processo próprio.
-pub fn prepare(look: &crate::config::Look) -> bool {
-    own_env();
-    if gtk::init().is_err() {
-        return false;
-    }
-    let Some(d) = gdk::Display::default() else { return false };
-    style(&d, look);
-    true
-}
-
-pub fn label(text: &str, class: &str) -> gtk::Label {
-    gtk::Label::builder().label(text).css_classes([class]).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build()
-}
-
-/// Frase de apoio abaixo de um bloco. Quebra a linha em vez de alargar a página.
-pub fn note(text: &str) -> gtk::Label {
-    let l = label(text, "set-note");
-    l.set_wrap(true);
-    l.set_ellipsize(gtk::pango::EllipsizeMode::None);
-    l.set_max_width_chars(1);
-    l.set_hexpand(true);
-    l
-}
-
-pub fn icon_button(icon: &str, size: i32, tip: &str, class: &str) -> gtk::Button {
-    let b = gtk::Button::builder().child(&Icon::new(icon, size)).tooltip_text(tip).css_classes([class]).valign(gtk::Align::Center).build();
-    b.update_property(&[gtk::accessible::Property::Label(tip)]);
-    b
-}
-
-pub fn app_image(icon: Option<&gio::Icon>, size: i32) -> gtk::Image {
-    let img = gtk::Image::builder().pixel_size(size).build();
-    set_app_icon(&img, icon);
-    img
-}
-
-/// Aplicativo sem ícone, ou com um ícone que o tema não tem, recebe o ícone genérico.
-pub fn set_app_icon(img: &gtk::Image, icon: Option<&gio::Icon>) {
-    let theme = gtk::IconTheme::for_display(&img.display());
-    match icon.filter(|i| !i.is::<gio::ThemedIcon>() || theme.has_gicon(*i)) {
-        Some(i) => img.set_from_gicon(i),
-        None => img.set_icon_name(Some("application-x-executable")),
-    }
-}
-
-pub fn clear(b: &gtk::Box) {
-    while let Some(c) = b.first_child() {
-        b.remove(&c);
-    }
 }
 
 /// Janela da dock ou da ilha. O lugar vem depois, em `place_bar`.
@@ -389,12 +207,13 @@ pub fn fit_bar(w: &gtk::ApplicationWindow) {
 
 /// Algo está aberto a partir das barras, ou o teclado está nelas?
 pub fn busy() -> bool {
-    MENUS.get() > 0 || BAR_FOCUS.get() || POPUPS.with_borrow(|all| all.iter().any(Popup::is_open))
+    menus_open() || BAR_FOCUS.get() || POPUPS.with_borrow(|all| all.iter().any(Popup::is_open))
 }
 
 /// Chama `f` quando `busy` pode ter mudado.
 pub fn on_busy(f: impl Fn() + 'static) {
     ON_BUSY.set(Some(Rc::new(f)));
+    on_menus(busy_changed);
 }
 
 fn busy_changed() {
@@ -434,19 +253,6 @@ fn leave_bar(w: &gtk::ApplicationWindow) {
         BAR_FOCUS.set(false);
         busy_changed();
     }
-}
-
-/// Chama `f` com a tecla de menu ou Shift + F10 no item em foco.
-pub fn on_menu_key(w: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
-    let keys = gtk::EventControllerKey::new();
-    keys.connect_key_pressed(move |_, key, _, mods| {
-        if key == gdk::Key::Menu || (key == gdk::Key::F10 && mods.contains(gdk::ModifierType::SHIFT_MASK)) {
-            f();
-            return glib::Propagation::Stop;
-        }
-        glib::Propagation::Proceed
-    });
-    w.add_controller(keys);
 }
 
 /// Fecha menu, painel e listas, para uma pergunta aparecer sozinha.
@@ -685,62 +491,10 @@ pub fn place_corner(w: &gtk::ApplicationWindow) {
     }
 }
 
-pub type Entry = (String, Box<dyn Fn()>);
-
-/// Menu do botão direito, preso a `anchor`.
-pub fn menu(anchor: &impl IsA<gtk::Widget>, side: gtk::PositionType, entries: Vec<Entry>) {
-    let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-    let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).position(side).build();
-    for (text, f) in entries {
-        let b = gtk::Button::builder().child(&label(&text, "menu-text")).css_classes(["menu-row"]).build();
-        let p = pop.downgrade();
-        b.connect_clicked(move |_| {
-            if let Some(p) = p.upgrade() {
-                p.popdown();
-            }
-            f();
-        });
-        list.append(&b);
-    }
-    show(&pop, anchor);
-}
-
-/// Fecha o menu do botão direito que estiver aberto, que senão ficaria com o teclado.
-fn close_menu() {
-    if let Some(p) = MENU.take().and_then(|p| p.upgrade()) {
-        p.popdown();
-    }
-}
-
-/// Mostra um menu e o solta quando fecha.
-pub fn show(pop: &gtk::Popover, anchor: &impl IsA<gtk::Widget>) {
-    pop.set_parent(anchor);
-    MENUS.set(MENUS.get() + 1);
-    busy_changed();
-    close_menu();
-    MENU.replace(Some(pop.downgrade()));
-    pop.connect_closed(|p| {
-        MENUS.set(MENUS.get().saturating_sub(1));
-        busy_changed();
-        let p = p.clone();
-        glib::idle_add_local_once(move || p.unparent());
-    });
-    pop.popup();
-}
-
-/// Chama `f` no clique com o botão direito.
-pub fn on_right_click(w: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
-    let g = gtk::GestureClick::builder().button(3).build();
-    g.connect_pressed(move |g, _, _, _| {
-        g.set_state(gtk::EventSequenceState::Claimed);
-        f();
-    });
-    w.add_controller(g);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wind_ui::style::set_scale;
 
     #[test]
     fn escala_cabe_na_tela() {
@@ -757,12 +511,5 @@ mod tests {
         }
         set_scale(1.0);
         assert_eq!(menu_height(1080), 740);
-    }
-
-    #[test]
-    fn css_muda_so_as_medidas() {
-        set_scale(0.5);
-        assert_eq!(scale_css("a{b:10px 1px 3.0px;c:0.4;d:-6px}"), "a{b:5.00px 1px 1.50px;c:0.4;d:-3.00px}");
-        set_scale(1.0);
     }
 }
