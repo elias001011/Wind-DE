@@ -62,6 +62,7 @@
 .wind-bar .horizontal > .island-main { padding: 0 16Bx 0 15Bx; }
 .wind-bar .vertical > .island-part { min-width: 48Bx; min-height: 44Bx; }
 .wind-bar .vertical > .island-main { padding: 14Bx 0 12Bx; border-radius: 24Bx; }
+.wind-bar .sharing { color: var(--w-accent); }
 .wind-bar .island-part:hover { background-color: var(--w-up); }
 .wind-bar .island-part:checked { background-color: var(--w-hover); }
 .island-time { font-size: 20Bx; font-weight: 600; font-feature-settings: "tnum"; }
@@ -301,7 +302,9 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .ask-check { border-spacing: 13px; outline: none; }
 .ask-check > check { all: unset; min-width: 14px; min-height: 14px; padding: 3px; border-radius: 7px; background-color: var(--w-track); color: var(--w-on-accent); -gtk-icon-size: 14px; }
 .ask-check > check:checked { background-color: var(--w-accent); -gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }
-.ask-check:focus-visible > check { outline: 2px solid var(--w-accent); outline-offset: 2px; }
+.ask-check > radio { all: unset; min-width: 8px; min-height: 8px; padding: 6px; border-radius: 99px; background-color: var(--w-track); }
+.ask-check > radio:checked { background-color: var(--w-accent); background-image: radial-gradient(circle, var(--w-on-accent) 0 4px, transparent 4.5px); }
+.ask-check:focus-visible > radio, .ask-check:focus-visible > check { outline: 2px solid var(--w-accent); outline-offset: 2px; }
 .wind-popup .pill-button.strong:focus-visible { outline-offset: 2px; }
 .set-side { padding: 0 14px 14px; }
 .set-name { font-size: 18.5px; font-weight: 600; padding: 24px 12px 24px; }

@@ -1,0 +1,7 @@
+# Quem pede para ver a tela (chamada de vídeo, OBS) passa por aqui, e a pergunta é a da Wind.
+# Sem isto, o portal usa o primeiro seletor que achar e, sem nenhum, entrega uma tela sem perguntar.
+[screencast]
+chooser_type=dmenu
+chooser_cmd=wind-shell compartilhar
+exec_before=wind-shell compartilhando
+exec_after=wind-shell compartilhou

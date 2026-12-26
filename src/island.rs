@@ -196,6 +196,8 @@ pub struct Island {
     pub popup: Popup,
     pub button: gtk::ToggleButton,
     /// Mostra e esconde o teclado na tela. Só existe com a opção ligada.
+    /// Aparece enquanto um aplicativo vê a tela.
+    share: gtk::ToggleButton,
     keys: gtk::ToggleButton,
     net_icon: Icon,
     sound_icon: Icon,
@@ -291,6 +293,14 @@ fn fill_drives(root: &gtk::Box, drives: &Rc<Drives>, list: &[Drive], popup: &Pop
 }
 
 impl Island {
+    /// Alguém está vendo a tela.
+    pub fn show_share(&self, on: bool) {
+        if self.share.get_visible() != on {
+            self.share.set_visible(on);
+            ui::fit_bar(&self.window);
+        }
+    }
+
     pub fn show_keys(&self, on: bool) {
         if self.keys.get_visible() != on {
             self.keys.set_visible(on);
@@ -311,6 +321,9 @@ impl Island {
             pill.append(&b);
             b
         };
+        let share = part(ui::bar_icon("monitor", 22).upcast_ref(), tr("Parar de compartilhar a tela"));
+        share.add_css_class("sharing");
+        share.set_visible(false);
         let keys = part(ui::bar_icon("keyboard", 22).upcast_ref(), tr("Teclado na tela"));
         keys.set_visible(false);
         let a = app.clone();
@@ -439,9 +452,25 @@ impl Island {
         main.append(&note);
         stack.add_named(&main, Some("main"));
 
+        let asked = Rc::new(std::cell::Cell::new(false));
+        share.connect_clicked(move |b| {
+            b.set_active(false);
+            if asked.replace(true) {
+                return;
+            }
+            let asked = asked.clone();
+            glib::spawn_future_local(async move {
+                let lines = [tr("Quem está vendo deixa de ver na hora.").to_string()];
+                if crate::dialog::ask("wind-compartilhar", "monitor", tr("Parar de compartilhar a tela?"), &lines, &[], tr("Parar")).await {
+                    crate::share::stop().await;
+                }
+                asked.set(false);
+            });
+        });
         let me = Rc::new(Island {
             popup,
             button,
+            share,
             keys,
             net_icon,
             sound_icon,

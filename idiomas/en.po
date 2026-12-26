@@ -1355,8 +1355,8 @@ msgstr "No app is playing now"
 msgid "Testar o microfone"
 msgstr "Test the microphone"
 
-msgid "Parar"
-msgstr "Stop"
+msgid "Tela {}"
+msgstr "Screen {}"
 
 msgid "Nada abre junto com a sessão."
 msgstr "Nothing opens with the session."
@@ -2890,3 +2890,39 @@ msgstr "this system does not keep space"
 
 msgid "Abrir o Armazenamento"
 msgstr "Open Storage"
+
+msgid "A tela inteira"
+msgstr "The whole screen"
+
+msgid "Tudo o que aparecer nela, até os avisos."
+msgstr "Everything that shows on it, notifications included."
+
+msgid "Janela sem nome"
+msgstr "Unnamed window"
+
+msgid "Só esta janela"
+msgstr "Only this window"
+
+msgid "Um aplicativo pediu para ver. Escolha o que ele pode ver até parar de compartilhar."
+msgstr "An app asked to see it. Choose what it can see until you stop sharing."
+
+msgid "Compartilhar a tela?"
+msgstr "Share the screen?"
+
+msgid "Compartilhar"
+msgstr "Share"
+
+msgid "Parar de compartilhar a tela"
+msgstr "Stop sharing the screen"
+
+msgid "Parar de compartilhar a tela?"
+msgstr "Stop sharing the screen?"
+
+msgid "Quem está vendo deixa de ver na hora."
+msgstr "Whoever is watching stops seeing it right away."
+
+msgid "Tela {}"
+msgstr "Screen {}"
+
+msgid "Parar"
+msgstr "Stop"

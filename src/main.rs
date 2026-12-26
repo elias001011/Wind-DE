@@ -56,6 +56,7 @@ mod report;
 mod secret;
 mod session;
 mod settings;
+mod share;
 mod shots;
 mod space;
 mod store;
@@ -80,7 +81,7 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 38] = [
+const COMMANDS: [&str; 40] = [
     "menu",
     "fundo",
     "areas",
@@ -108,6 +109,8 @@ const COMMANDS: [&str; 38] = [
     "recarregar",
     "atalhos-parar",
     "atalhos-voltar",
+    share::ON,
+    share::OFF,
     "dock",
     "ilha",
     "app1",
@@ -190,6 +193,7 @@ fn main() -> glib::ExitCode {
         }
         Some(lock::SCREEN) => return lock::screen(std::env::args().nth(2).is_some()),
         Some(ask::WINDOW) => return ask::window(),
+        Some(share::ASK) => return share::window(),
         Some("--version") => {
             println!("wind-shell {}", env!("CARGO_PKG_VERSION"));
             return glib::ExitCode::SUCCESS;
@@ -602,6 +606,12 @@ fn start(app: &gtk::Application) {
         }
     });
     app.add_action(&open);
+
+    for (name, on) in [(share::ON, true), (share::OFF, false)] {
+        let (a, isle) = (gio::SimpleAction::new(name, None), island.clone());
+        a.connect_activate(move |_, _| isle.show_share(on));
+        app.add_action(&a);
+    }
 
     // Se as configurações caírem no meio da escolha de um atalho, os outros voltam sozinhos.
     let round = Rc::new(std::cell::Cell::new(0u32));
