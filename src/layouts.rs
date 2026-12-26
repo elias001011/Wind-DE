@@ -1,4 +1,4 @@
-//! Layouts de janela: uma barra no alto mostra seis jeitos de dividir a tela. A janela em uso vai para a parte
+//! Layouts de janela: um quadro no alto mostra seis jeitos de dividir a tela. A janela em uso vai para a parte
 //! escolhida, e a Wind pergunta qual das outras fica em cada lugar que sobrou.
 //!
 //! Quem move a janela é o compositor. Cada parte é uma região dele, com uma tecla que só a interface aperta.
@@ -49,8 +49,8 @@ const PARTS: [Part; 13] = [
 const LAYOUTS: [&[usize]; 6] = [&[0, 1], &[2, 3], &[0, 5, 7], &[4, 5, 6, 7], &[8, 9, 3], &[10, 11, 12]];
 
 /// Miniatura de um layout e a folga em volta, que também recebe o clique das partes da borda.
-const MINI: (i32, i32) = (76, 44);
-const SLACK: i32 = 7;
+const MINI: (i32, i32) = (72, 42);
+const SLACK: i32 = 5;
 /// Quanto a tela dos lugares espera pelas imagens das janelas antes de abrir sem elas.
 const READY: Duration = Duration::from_millis(300);
 
@@ -215,10 +215,11 @@ impl Layouts {
     /// A barra com os layouts.
     fn bar(self: &Rc<Self>, id: u32, window: &wl::Window) {
         self.clear();
-        let bar = gtk::Box::builder().css_classes(["layout-bar"]).halign(gtk::Align::Center).valign(gtk::Align::Start).build();
+        let bar = gtk::Grid::builder().css_classes(["layout-bar"]).halign(gtk::Align::Center).valign(gtk::Align::Start).build();
         bar.set_margin_top(px(10));
-        for layout in LAYOUTS {
-            bar.append(&self.mini(layout, id, window));
+        // Duas fileiras de três: compacta, como um quadro.
+        for (i, layout) in LAYOUTS.into_iter().enumerate() {
+            bar.attach(&self.mini(layout, id, window), i as i32 % 3, i as i32 / 3, 1, 1);
         }
         self.root.add_overlay(&bar);
         self.solid.replace(Some(bar.upcast()));
