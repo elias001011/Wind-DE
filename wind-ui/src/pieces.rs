@@ -1,6 +1,6 @@
 //! Peças que servem a qualquer janela da Wind: textos, linhas, blocos, chaves, listas de escolha e menus.
 
-use crate::i18n::tr;
+use crate::i18n::{portuguese, tr};
 use crate::icon::Icon;
 use crate::style::px;
 use gtk::prelude::*;
@@ -19,14 +19,36 @@ pub fn label(text: &str, class: &str) -> gtk::Label {
     gtk::Label::builder().label(text).css_classes([class]).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build()
 }
 
-/// Frase de apoio abaixo de um bloco. Quebra a linha em vez de alargar a página.
-pub fn note(text: &str) -> gtk::Label {
-    let l = label(text, "set-note");
+/// Texto que quebra a linha em vez de alargar a janela.
+pub fn wrapped(text: &str, class: &str) -> gtk::Label {
+    let l = label(text, class);
     l.set_wrap(true);
+    l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
     l.set_ellipsize(gtk::pango::EllipsizeMode::None);
     l.set_max_width_chars(1);
     l.set_hexpand(true);
     l
+}
+
+/// Frase de apoio abaixo de um bloco.
+pub fn note(text: &str) -> gtk::Label {
+    wrapped(text, "set-note")
+}
+
+/// "1,6 GB", como as lojas e os discos escrevem: 1 GB é um bilhão de bytes. Zero fica vazio.
+pub fn size(bytes: u64) -> String {
+    let b = bytes as f64;
+    let (v, unit) = match bytes {
+        0 => return String::new(),
+        ..1_000_000 => ((b / 1e3).max(1.0), "kB"),
+        ..1_000_000_000 => (b / 1e6, "MB"),
+        ..1_000_000_000_000 => (b / 1e9, "GB"),
+        _ => (b / 1e12, "TB"),
+    };
+    // Uma casa só onde ela diz alguma coisa.
+    let small = v < 10.0 && matches!(unit, "GB" | "TB");
+    let n = if small { format!("{v:.1}") } else { format!("{v:.0}") };
+    format!("{} {unit}", if portuguese() { n.replace('.', ",") } else { n })
 }
 
 pub fn icon_button(icon: &str, size: i32, tip: &str, class: &str) -> gtk::Button {
@@ -142,11 +164,21 @@ impl Card {
 
 /// Linha com ícone, texto, explicação e o que estiver à direita.
 pub fn row(icon: Option<&str>, title: &str, detail: &str, end: Option<&gtk::Widget>) -> gtk::Box {
+    row_with(icon.map(dim_icon).as_ref().map(|i| i.upcast_ref()), title, detail, end)
+}
+
+/// Ícone apagado, do tamanho dos que ficam no começo das linhas.
+pub fn dim_icon(name: &str) -> Icon {
+    let i = Icon::new(name, px(20));
+    i.add_css_class("set-dim");
+    i
+}
+
+/// Como `row`, com qualquer peça no começo: a imagem de um aplicativo, por exemplo.
+pub fn row_with(start: Option<&gtk::Widget>, title: &str, detail: &str, end: Option<&gtk::Widget>) -> gtk::Box {
     let line = gtk::Box::builder().spacing(px(14)).css_classes(["set-row"]).build();
-    if let Some(i) = icon {
-        let i = Icon::new(i, px(20));
-        i.add_css_class("set-dim");
-        line.append(&i);
+    if let Some(s) = start {
+        line.append(s);
     }
     let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
     texts.append(&label(title, "set-text"));
@@ -163,6 +195,14 @@ pub fn row(icon: Option<&str>, title: &str, detail: &str, end: Option<&gtk::Widg
         line.append(e);
     }
     line
+}
+
+/// Linha que é um botão: leva a outro lugar ou faz alguma coisa.
+pub fn action(line: &gtk::Box, name: &str, f: impl Fn() + 'static) -> gtk::Button {
+    let b = gtk::Button::builder().child(line).css_classes(["set-choice"]).build();
+    b.update_property(&[gtk::accessible::Property::Label(name)]);
+    b.connect_clicked(move |_| f());
+    b
 }
 
 /// Linha com chave. Vale clicar em qualquer ponto dela.

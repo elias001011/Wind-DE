@@ -2,7 +2,7 @@
 //!
 //! As somas leem muitos arquivos: só rodam com a página aberta e param quando ela sai da tela.
 
-use crate::i18n::{portuguese, tr};
+use crate::i18n::tr;
 use gtk::glib;
 use std::collections::HashSet;
 use std::ffi::CString;
@@ -11,21 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Como as lojas e os discos escrevem: 1 GB é um bilhão de bytes. Zero fica vazio.
-pub fn size(bytes: u64) -> String {
-    let b = bytes as f64;
-    let (v, unit) = match bytes {
-        0 => return String::new(),
-        ..1_000_000 => ((b / 1e3).max(1.0), "kB"),
-        ..1_000_000_000 => (b / 1e6, "MB"),
-        ..1_000_000_000_000 => (b / 1e9, "GB"),
-        _ => (b / 1e12, "TB"),
-    };
-    // Uma casa só onde ela diz alguma coisa.
-    let small = v < 10.0 && matches!(unit, "GB" | "TB");
-    let n = if small { format!("{v:.1}") } else { format!("{v:.0}") };
-    format!("{} {unit}", if portuguese() { n.replace('.', ",") } else { n })
-}
+pub use wind_ui::pieces::size;
 
 /// "412.5 MB", como os programas escrevem.
 pub fn parse(text: &str) -> u64 {
