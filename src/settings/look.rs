@@ -197,7 +197,7 @@ fn wallpapers(app: &Rc<App>, grid: &gtk::Grid, previews: Vec<gtk::Picture>) {
 
     let plus = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).valign(gtk::Align::Center).build();
     plus.append(&Icon::new("plus", px(23)));
-    plus.append(&gtk::Label::builder().label(tr("Escolher imagem")).ellipsize(gtk::pango::EllipsizeMode::End).build());
+    plus.append(&gtk::Label::builder().label(tr("Escolher imagem")).wrap(true).justify(gtk::Justification::Center).build());
     let b = gtk::Button::builder().child(&plus).css_classes(["set-plus"]).height_request(px(94)).build();
     let (a, g) = (app.clone(), grid.clone());
     b.connect_clicked(move |_| {

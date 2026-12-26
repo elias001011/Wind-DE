@@ -132,7 +132,15 @@ impl App {
             let shown = p.id != "celular" || crate::phone::installed();
             nav.append(&gtk::ListBoxRow::builder().child(&line).visible(shown).build());
         }
-        side.append(&gtk::ScrolledWindow::builder().child(&nav).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+        // Com o texto maior, a lista alarga em vez de cortar os nomes.
+        side.append(
+            &gtk::ScrolledWindow::builder()
+                .child(&nav)
+                .vexpand(true)
+                .propagate_natural_width(true)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .build(),
+        );
         root.append(&side);
         root.append(&gtk::Box::builder().css_classes(["set-divider"]).build());
 

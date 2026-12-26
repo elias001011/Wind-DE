@@ -19,6 +19,14 @@ pub fn label(text: &str, class: &str) -> gtk::Label {
     gtk::Label::builder().label(text).css_classes([class]).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build()
 }
 
+/// Valor no fim de uma linha. Um curto aparece sempre inteiro, e a explicação ao lado é que cede o lugar; um comprido,
+/// como o nome de uma caixa de som, ainda pode ser cortado.
+fn set_value(l: &gtk::Label, value: &str) {
+    let short = value.chars().count() <= 26;
+    l.set_ellipsize(if short { gtk::pango::EllipsizeMode::None } else { gtk::pango::EllipsizeMode::End });
+    l.set_label(value);
+}
+
 /// Texto que quebra a linha em vez de alargar a janela.
 pub fn wrapped(text: &str, class: &str) -> gtk::Label {
     let l = label(text, class);
@@ -316,7 +324,8 @@ pub fn choice_with(
     pick: impl Fn(usize) + 'static,
 ) -> gtk::Button {
     let end = gtk::Box::builder().spacing(px(7)).css_classes(["set-value"]).build();
-    let text = gtk::Label::builder().label(value).ellipsize(gtk::pango::EllipsizeMode::End).build();
+    let text = gtk::Label::new(None);
+    set_value(&text, value);
     end.append(&text);
     end.append(&Icon::new("up-down", px(17)));
     let button = gtk::Button::builder().child(&row(icon, title, detail, Some(end.upcast_ref()))).css_classes(["set-choice"]).build();
@@ -326,7 +335,7 @@ pub fn choice_with(
     button.connect_clicked(move |b| {
         let (text, title, pick, b) = (text.clone(), title.clone(), pick.clone(), b.clone());
         choose(&end, options(), move |i, value| {
-            text.set_label(value);
+            set_value(&text, value);
             b.update_property(&[gtk::accessible::Property::Label(&name(&title, value))]);
             pick(i);
         });
