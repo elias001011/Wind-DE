@@ -44,11 +44,10 @@
 .wind-bar .dock-item image { margin: 4Bx; }
 .wind-bar .dock-item:hover { background-color: var(--w-up); }
 .wind-bar .dock-item:active { background-color: var(--w-hover); }
-.wind-bar .start { min-width: 50Bx; min-height: 50Bx; border-radius: 999px; background-color: var(--w-up); }
-.wind-bar .horizontal > .start { margin-right: 8Bx; }
-.wind-bar .vertical > .start { margin-bottom: 8Bx; }
-.wind-bar .start:hover { background-color: var(--w-hover); }
-.wind-bar .start:checked { background-color: var(--w-press); }
+.wind-bar .start { min-width: 56Bx; min-height: 56Bx; }
+.wind-bar .horizontal > .start { margin-right: 4Bx; }
+.wind-bar .vertical > .start { margin-bottom: 4Bx; }
+.wind-bar .start:checked { background-color: var(--w-hover); }
 .dot { min-width: 5px; min-height: 4px; border-radius: 9px; background-color: var(--w-dim); transition: min-width 120ms ease-out, min-height 120ms ease-out; }
 .vertical .dot { min-width: 4px; min-height: 5px; }
 .to-bottom .dot { margin-bottom: -4px; }
