@@ -121,9 +121,18 @@ pub fn search<'a>(apps: &'a [App], query: &str, limit: usize) -> Vec<&'a App> {
     hits.into_iter().take(limit).map(|(_, a)| a).collect()
 }
 
-/// O terminal instalado. Primeiro os que vêm com a Wind e com o Debian.
+/// O terminal da dock, do botão direito e do atalho Ctrl + Alt + T. Primeiro os que vêm com a Wind e com o Debian.
 pub fn terminal() -> Option<gio::AppInfo> {
-    let known = ["org.gnome.Ptyxis", "org.gnome.Console", "org.gnome.Terminal", "Alacritty", "kitty", "foot"];
+    let known = [
+        "org.gnome.Ptyxis",
+        "org.gnome.Terminal",
+        "org.gnome.Console",
+        "com.mitchellh.ghostty",
+        "org.kde.konsole",
+        "kitty",
+        "Alacritty",
+        "foot",
+    ];
     known.iter().find_map(|id| find(&format!("{id}.desktop"))).or_else(|| {
         gio::AppInfo::all().into_iter().find(|a| {
             let of = desktop(a).and_then(|d| d.categories()).unwrap_or_default();

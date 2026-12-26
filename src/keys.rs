@@ -27,6 +27,7 @@ pub const GROUPS: [(&str, &[Key]); 4] = [
             key("configuracoes", "Configurações", &["W-i"]),
             key("arquivos", "Arquivos", &["W-e"]),
             key("bloquear", "Bloquear a tela", &["W-l"]),
+            key("terminal", "Terminal", &["C-A-t"]),
             key("monitor", "Monitor do sistema", &["C-S-Escape"]),
             key("copiar", "Histórico do copiar e colar", &["W-v"]),
             key("dock", "Dock pelo teclado", &["W-t"]),

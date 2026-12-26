@@ -345,18 +345,7 @@ pub struct Config(Rc<RefCell<Data>>);
 
 /// Terminal, navegador e arquivos que já estão instalados, nessa ordem.
 fn default_apps() -> Vec<String> {
-    const TERMINALS: [&str; 9] = [
-        "org.gnome.Ptyxis",
-        "org.gnome.Terminal",
-        "org.gnome.Console",
-        "com.mitchellh.ghostty",
-        "org.kde.konsole",
-        "kitty",
-        "Alacritty",
-        "foot",
-        "xterm",
-    ];
-    let terminal = TERMINALS.iter().map(|t| format!("{t}.desktop")).find(|id| crate::apps::find(id).is_some());
+    let terminal = crate::apps::terminal().and_then(|a| a.id()).map(|s| s.to_string());
     let browser = gio::AppInfo::default_for_uri_scheme("https").and_then(|a| a.id()).map(|s| s.to_string());
     let files = gio::AppInfo::default_for_type("inode/directory", false).and_then(|a| a.id()).map(|s| s.to_string());
     [terminal, browser, files].into_iter().flatten().collect()

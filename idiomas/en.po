@@ -494,6 +494,12 @@ msgstr "Too many attempts. Wait a moment."
 msgid "Senha errada"
 msgstr "Wrong password"
 
+msgid "Nenhum terminal instalado"
+msgstr "No terminal installed"
+
+msgid "Instale um pela loja e este atalho abre ele."
+msgstr "Install one from the store and this shortcut will open it."
+
 msgid "Nenhum monitor do sistema"
 msgstr "No system monitor"
 
@@ -892,6 +898,9 @@ msgstr "Move between items"
 
 msgid "Fechar ou voltar"
 msgstr "Close or go back"
+
+msgid "Terminal"
+msgstr "Terminal"
 
 msgid "Monitor do sistema"
 msgstr "System monitor"

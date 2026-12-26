@@ -95,6 +95,7 @@ Estes são os de fábrica. Em Configurações, **Teclado e mouse**, **Atalhos**,
 | Super + Tab | Áreas de trabalho e janelas |
 | Ctrl + Super + setas | Ir para a área ao lado |
 | Shift + Super + setas | Levar a janela para a área ao lado |
+| Ctrl + Alt + T | Terminal |
 | Ctrl + Shift + Esc | Monitor do sistema, se houver um instalado |
 | Super + I | Configurações |
 | Super + 1 a 9 | Abrir ou trazer o aplicativo daquele lugar da dock |

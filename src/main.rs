@@ -86,13 +86,14 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 41] = [
+const COMMANDS: [&str; 42] = [
     "menu",
     "layouts",
     "fundo",
     "areas",
     "copiar",
     "monitor",
+    "terminal",
     "teclado",
     "mouse",
     "leitor",
@@ -141,6 +142,7 @@ Sem comando, inicia a interface. Com a interface aberta:
   notificacoes   abre ou fecha a lista de notificações
   dock, ilha     leva o teclado para a dock ou para a ilha
   app1 a app9    abre ou troca para o aplicativo daquele lugar da dock
+  terminal       abre o terminal
   arquivos       abre a pasta pessoal no gerenciador de arquivos
   captura        abre a barra de foto e vídeo da tela, ou para a gravação em andamento
   captura-area   abre a mesma barra já com uma área
@@ -558,6 +560,7 @@ fn start(app: &gtk::Application) {
         move || i.turn_glow(turn)
     };
     let (d, i, c, c2, tell) = (dock.clone(), island.clone(), config.clone(), config.clone(), notices.clone());
+    let tell2 = notices.clone();
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("fundo", Box::new(move || ground.open())),
@@ -583,6 +586,13 @@ fn start(app: &gtk::Application) {
         ("leitor", Box::new(toggle_reader)),
         ("painel", Box::new(move || toggle_panel())),
         ("notificacoes", Box::new(move || notices.popup.toggle())),
+        (
+            "terminal",
+            Box::new(move || match apps::terminal() {
+                Some(a) => apps::launch(&a),
+                None => tell2.say("info", tr("Nenhum terminal instalado"), tr("Instale um pela loja e este atalho abre ele."), None),
+            }),
+        ),
         (
             "monitor",
             Box::new(move || match apps::monitor() {
