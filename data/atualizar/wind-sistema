@@ -11,6 +11,7 @@
 #   limpar <o quê>...           uma ou mais destas: cache (pacotes já instalados que ficaram guardados), sobras (pacotes
 #                               que ninguém mais usa), registros (com mais de duas semanas) e flatpak (peças sem uso)
 #   limpar sozinho sim|nao      liga ou desliga a limpeza de todo mês, que é esta mesma, com as quatro
+#   nome <nome>                 muda o nome que aparece da conta de quem pediu, e só o dela
 #   reserva <bytes>             quanto espaço o Wind OS guarda para ele, entre os tamanhos que ele mesmo oferece
 #   restauracao criar           cria um ponto de restauração com o Timeshift
 #   restauracao antes sim|nao   cria ou não um ponto antes de cada atualização
@@ -123,7 +124,7 @@ listar_pontos() {
 
 # A janela da senha mostra o comando. Um argumento a mais, que aqui seria ignorado, lá poderia esconder o que vale.
 case "$1/$#" in
-instalar/2 | arquivo/3 | reserva/2 | restauracao/[23]) ;;
+instalar/2 | arquivo/3 | nome/2 | reserva/2 | restauracao/[23]) ;;
 firmware/* | remover/* | limpar/*) ;; # estes conferem todos os que vêm
 *) recusar "pedido desconhecido" ;;
 esac
@@ -267,6 +268,17 @@ limpar)
         echo "$(date +%s) $liberou" >/var/lib/wind/limpeza
     fi
     [ -z "$falhas" ] || recusar "nem tudo pôde ser limpo"
+    ;;
+nome)
+    case "$PKEXEC_UID" in "" | *[!0-9]*) recusar "não sei quem pediu" ;; esac
+    conta=$(getent passwd "$PKEXEC_UID") && [ -n "$conta" ] || recusar "não sei quem pediu"
+    # Dois pontos separam os campos do arquivo de contas, a vírgula separa o nome do resto e o igual confunde o chfn.
+    case "$2" in "" | *[:,=]* | *[[:cntrl:]]*) recusar "nome inválido" ;; esac
+    [ "$(printf %s "$2" | wc -m)" -le 60 ] || recusar "nome inválido"
+    # Sala e telefones, que quase ninguém usa, ficam como estavam.
+    dados=$(echo "$conta" | cut -d: -f5)
+    case "$dados" in *,*) resto=",${dados#*,}" ;; *) resto= ;; esac
+    usermod -c "$2$resto" "$(echo "$conta" | cut -d: -f1)" || recusar "o sistema não aceitou a mudança"
     ;;
 reserva)
     case "$2" in *[!0-9]* | "") recusar "tamanho inválido" ;; esac

@@ -1106,8 +1106,8 @@ msgstr "Online account"
 msgid "Os arquivos do Nextcloud aparecem no aplicativo de arquivos e só baixam quando você abre. O Google Drive ainda não funciona por aqui."
 msgstr "Nextcloud files show up in the file manager and only download when you open them. Google Drive doesn't work here yet."
 
-msgid "Suas contas"
-msgstr "Your accounts"
+msgid "Contas adicionadas"
+msgstr "Added accounts"
 
 msgid "Pesquisa"
 msgstr "Search"
@@ -3031,3 +3031,66 @@ msgstr "Check the date and time."
 
 msgid "Nenhuma cidade com esse nome. Tente uma cidade grande por perto."
 msgstr "No city with that name. Try a large city nearby."
+
+msgid "Você"
+msgstr "You"
+
+msgid "Na internet"
+msgstr "Online"
+
+msgid "Mudar"
+msgstr "Change"
+
+msgid "Mudar o nome"
+msgstr "Change the name"
+
+msgid "Mudar a senha"
+msgstr "Change the password"
+
+msgid "Como você quer ser chamado?"
+msgstr "What should we call you?"
+
+msgid "Vale para entrar, desbloquear a tela e mudar o sistema."
+msgstr "Used to log in, unlock the screen and change the system."
+
+msgid "Senha mudada."
+msgstr "Password changed."
+
+msgid "{} ({} ao entrar)"
+msgstr "{} ({} when logging in)"
+
+msgid "Senha atual"
+msgstr "Current password"
+
+msgid "Senha nova"
+msgstr "New password"
+
+msgid "Senha nova outra vez"
+msgstr "New password again"
+
+msgid "As duas senhas novas não são iguais."
+msgstr "The two new passwords do not match."
+
+msgid "A senha atual não confere."
+msgstr "The current password is not right."
+
+msgid "Escolha uma senha mais comprida."
+msgstr "Choose a longer password."
+
+msgid "Escolha uma senha mais difícil de adivinhar."
+msgstr "Choose a password that is harder to guess."
+
+msgid "A senha nova é igual à atual."
+msgstr "The new password is the same as the current one."
+
+msgid "O sistema não aceitou a senha nova."
+msgstr "The system did not accept the new password."
+
+msgid "Novo nome: {}"
+msgstr "New name: {}"
+
+msgid "nome inválido"
+msgstr "invalid name"
+
+msgid "Nome"
+msgstr "Name"

@@ -1,6 +1,6 @@
-//! Página Contas: adiciona e remove contas na internet. O programa que cuida delas só é baixado na primeira.
+//! Página Contas: o nome e a senha de quem usa o computador, e as contas na internet. O programa que cuida delas só é baixado na primeira.
 
-use super::{App, Card, head, page, row, say, toggle};
+use super::{App, Card, head, me, page, row, say, toggle};
 use crate::accounts::{self, Account};
 use crate::bus::Watch;
 use crate::i18n::tr;
@@ -21,6 +21,8 @@ struct Page {
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
     let root = page();
+    me::fill(&root);
+    root.append(&head(tr("Na internet")));
     let card = Card::new();
     let b = gtk::Button::builder().label(tr("Adicionar")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
     let normal = tr("Nextcloud, Google, Microsoft e outras.");
@@ -98,7 +100,7 @@ impl Page {
         if all.is_empty() {
             return;
         }
-        self.list.append(&head(tr("Suas contas")));
+        self.list.append(&head(tr("Contas adicionadas")));
         let card = Card::new();
         for a in &all {
             card.add(&self.line(a.clone()));

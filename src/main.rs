@@ -4,6 +4,7 @@
 #[macro_use]
 extern crate wind_ui;
 
+mod account;
 mod accounts;
 mod apps;
 mod areas;

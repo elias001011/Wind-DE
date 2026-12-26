@@ -12,6 +12,7 @@ mod energy;
 mod input;
 mod keys;
 mod look;
+mod me;
 mod menu;
 mod online;
 mod phone;
@@ -61,7 +62,7 @@ const PAGES: [Entry; 17] = [
     Entry { id: "teclado", icon: "keyboard", title: "Teclado e mouse", build: input::build },
     Entry { id: "acessibilidade", icon: "access", title: "Acessibilidade", build: access::build },
     Entry { id: "aplicativos", icon: "app", title: "Aplicativos", build: apps::build },
-    Entry { id: "contas", icon: "cloud", title: "Contas", build: online::build },
+    Entry { id: "contas", icon: "user", title: "Contas", build: online::build },
     Entry { id: "celular", icon: "phone", title: "Celular", build: phone::build },
     Entry { id: "armazenamento", icon: "disk", title: "Armazenamento", build: storage::build },
     Entry { id: "restauracao", icon: "history", title: "Restauração", build: restore::build },

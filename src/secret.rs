@@ -47,6 +47,10 @@ impl Secret {
         self.0.as_ptr().cast()
     }
 
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -88,6 +92,11 @@ pub fn protect() {
         let none = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
         libc::setrlimit(libc::RLIMIT_CORE, &none);
     }
+}
+
+/// Volta ao normal num programa que continua aberto depois de a senha sair da memória.
+pub fn unprotect() {
+    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 1) };
 }
 
 pub fn caps_lock() -> bool {

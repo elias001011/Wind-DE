@@ -80,6 +80,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">limpar</annotate>
   </action>
+  <action id="io.github.elias001011.wind.nome">
+    <description>Change your name</description>
+    <description xml:lang="pt">Mudar o seu nome</description>
+    <message>Wind wants to change the name of your account: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer mudar o nome da sua conta: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">nome</annotate>
+  </action>
   <action id="io.github.elias001011.wind.reserva">
     <description>Change the space kept for the system</description>
     <description xml:lang="pt">Mudar o espaço guardado para o sistema</description>

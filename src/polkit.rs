@@ -149,6 +149,9 @@ fn read(args: &Variant) -> Option<Request> {
 /// depois da frase. Quem escreve ele ali é o pkexec, não quem pediu.
 fn subject(args: &str) -> Option<String> {
     let (what, rest) = args.split_once(' ')?;
+    if what == "nome" {
+        return Some(tf!("Novo nome: {}", plain(rest)));
+    }
     if what == "limpar" {
         let part = |w: &str| {
             Some(match w {
@@ -234,6 +237,7 @@ mod tests {
         assert_eq!(of("limpar tudo"), None);
         assert_eq!(of("reserva 5368709120").unwrap(), "Passa a ser 5 GB");
         assert_eq!(of("reserva x"), None);
+        assert_eq!(of("nome Ana Lúcia").unwrap(), "Novo nome: Ana Lúcia");
         assert!(of(&format!("arquivo /{}/fim.deb 0f", "a".repeat(400))).unwrap().ends_with("/fim.deb"));
     }
 }
