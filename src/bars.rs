@@ -3,6 +3,7 @@
 use crate::config::Bar;
 use crate::dock::Dock;
 use crate::island::Island;
+use crate::opening::Opening;
 use crate::ui::{self, px};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -126,6 +127,15 @@ impl Bars {
         self.present();
         if look.hide {
             self.leave();
+        }
+    }
+
+    /// Toca a abertura das barras. Quem as usa durante ela não espera nada.
+    pub fn open(&self) {
+        for w in self.windows() {
+            if let Some(o) = w.child().and_downcast::<Opening>() {
+                o.play();
+            }
         }
     }
 

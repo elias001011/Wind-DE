@@ -3,6 +3,7 @@
 use crate::areas::Places;
 use crate::config::{Config, Side};
 use crate::i18n::tr;
+use crate::opening::Opening;
 use crate::ui::{self, px};
 use crate::{apps, store, wl};
 use gtk::prelude::*;
@@ -51,7 +52,7 @@ impl Dock {
         let row = gtk::Box::builder().spacing(px(4)).build();
         pill.append(&start);
         pill.append(&row);
-        window.set_child(Some(&shell));
+        window.set_child(Some(&Opening::new(&shell)));
 
         let dock = Rc::new(Dock {
             window,

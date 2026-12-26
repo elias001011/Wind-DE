@@ -39,6 +39,7 @@ mod menu;
 mod net;
 mod night;
 mod notices;
+mod opening;
 mod outputs;
 mod pam;
 mod pointer;
@@ -440,7 +441,7 @@ fn start(app: &gtk::Application) {
     let reload = {
         let (config, rules, bars, menu, icons) = (config.clone(), rules.clone(), bars.clone(), menu.clone(), icons.clone());
         move || {
-            let (before, bar) = (config.get().look.clone(), config.get().bar);
+            let (before, bar, always) = (config.get().look.clone(), config.get().bar, config.get().open_always);
             let main_before = config.get().main_monitor.clone();
             let menu_before = (config.get().menu.clone(), config.get().by_category, config.get().favorites.clone());
             config.reload();
@@ -466,6 +467,10 @@ fn start(app: &gtk::Application) {
             if new_bar != (config::Bar { clear: new_bar.clear, ..bar }) || main != main_before {
                 ui::set_main_monitor(&main);
                 bars.arrange(new_bar);
+            }
+            // Ligou a abertura: mostra como ela é.
+            if config.get().open_always && !always && !look.still {
+                bars.open();
             }
             // O menu é montado de novo, com o que mudou, na próxima vez que abrir.
             let menu_now = (config.get().menu.clone(), config.get().by_category, config.get().favorites.clone());
@@ -599,6 +604,10 @@ fn start(app: &gtk::Application) {
     }
 
     bars.arrange(config.get().bar);
+    let opens = opening::wanted(config.get().open_always, config.get().look.still);
+    if opens {
+        bars.open();
+    }
     restore_monitors();
     // Se o monitor desliga e volta, as barras são recolocadas.
     let b = bars.clone();
@@ -610,7 +619,8 @@ fn start(app: &gtk::Application) {
         desk.apply();
     });
 
-    autostart::run(&config);
+    // O que abre sozinho, como o tour da primeira vez, espera a barra terminar.
+    glib::timeout_add_local_once(std::time::Duration::from_millis(if opens { 450 } else { 0 }), move || autostart::run(&config));
 
     // Vive enquanto a sessão existir, mesmo sem nenhuma janela visível.
     std::mem::forget(app.hold());

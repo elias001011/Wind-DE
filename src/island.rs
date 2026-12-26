@@ -8,6 +8,7 @@ use crate::i18n::tr;
 use crate::icon::{self, Icon};
 use crate::media::Media;
 use crate::notices::Notices;
+use crate::opening::Opening;
 use crate::tray::Tray;
 use crate::ui::{self, Popup, px};
 use crate::{apps, bt, bus, net, power, space};
@@ -337,7 +338,7 @@ impl Island {
         }
         let button = part(line.upcast_ref(), tr("Sistema"));
         button.add_css_class("island-main");
-        window.set_child(Some(&shell));
+        window.set_child(Some(&Opening::new(&shell)));
 
         let (b, i) = (bell.clone(), bell_icon.clone());
         notices.on_state(move |news, quiet| {

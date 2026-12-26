@@ -19,7 +19,7 @@ const BAR: i32 = 68;
 const BOTTOM: i32 = 10;
 const SIDE: i32 = 12;
 /// Espaço em volta das barras para a sombra delas.
-const SHADE: i32 = 10;
+pub const SHADE: i32 = 10;
 /// Folga entre a dock e uma janela maximizada.
 const AIR: i32 = 6;
 

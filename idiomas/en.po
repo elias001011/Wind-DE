@@ -2416,3 +2416,9 @@ msgstr "Folder name"
 
 msgid "A pasta não foi criada"
 msgstr "The folder wasn't created"
+
+msgid "Abrir com animação ao entrar"
+msgstr "Open with an animation at sign-in"
+
+msgid "A dock se abre do centro. Já acontece na primeira vez."
+msgstr "The dock opens from the center. It already happens the first time."

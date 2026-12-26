@@ -27,6 +27,8 @@ pub struct Data {
     /// Procura atualizações uma vez por dia e avisa. Desligado, nada roda.
     pub check_updates: bool,
     pub quiet: bool,
+    /// A barra se abre do centro em toda entrada, e não só na primeira.
+    pub open_always: bool,
     pub bar: Bar,
     pub windows: Windows,
     pub night: Night,
@@ -475,6 +477,7 @@ fn parse() -> Data {
         keys: Keys::read(&kf),
         check_updates: flag("atualizacoes", "procurar", false),
         quiet: flag("notificacoes", "nao_perturbe", false),
+        open_always: flag("dock", "abrir_sempre", false),
         bar: Bar {
             full: text("dock", "estilo").as_deref() == Some("largura"),
             side: pick(&Side::ALL, text("dock", "posicao")),
