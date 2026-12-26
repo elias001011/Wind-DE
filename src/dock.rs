@@ -167,6 +167,11 @@ impl Dock {
         self.windows.borrow().values().any(|(_, w)| w.fullscreen && w.active && !w.minimized)
     }
 
+    /// Há uma janela em tela cheia, mesmo que a pessoa esteja em outra?
+    pub fn fullscreen_open(&self) -> bool {
+        self.windows.borrow().values().any(|(_, w)| w.fullscreen && !w.minimized)
+    }
+
     /// Traz para a frente uma janela do aplicativo, ou abre o aplicativo se não houver nenhuma.
     pub fn show_app(&self, id: &str) {
         match self.windows_of(id).last() {

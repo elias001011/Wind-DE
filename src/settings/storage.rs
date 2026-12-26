@@ -1,8 +1,8 @@
 //! Página Armazenamento: quanto sobra em cada disco, o que ocupa e o botão de limpar o sistema.
 //! Nada é apagado sem mostrar a lista antes.
 
-use super::{App, Card, head, page, row, say, switch_with};
-use crate::clean::{self, Found};
+use super::{App, Card, head, page, row, say};
+use crate::clean::{self, Every, Found};
 use crate::i18n::tr;
 use crate::ui::{self, px};
 use crate::usage::{self, Kind, Part, Use};
@@ -295,11 +295,7 @@ impl Page {
                 slot.set_sensitive(false);
                 let done = crate::system::run(&["reserva", &bytes.to_string()]).await;
                 let new = me.reserve(space::Reserve::load().unwrap_or_default());
-                if let (Err(e), Some(row)) = (&done, pieces::find::<gtk::Button>(new.upcast_ref()).and_then(|b| b.child()).and_downcast())
-                    && !e.is_empty()
-                {
-                    say(&row, e);
-                }
+                complain(&new, &done);
                 ui::clear(&slot);
                 slot.append(&new);
                 slot.set_sensitive(true);
@@ -313,42 +309,44 @@ impl Page {
         slot
     }
 
-    fn automatic(self: &Rc<Self>, on: bool) -> gtk::Box {
-        let normal = match clean::last() {
-            Some((at, bytes)) if on => {
+    /// De quanto em quanto tempo limpar. A senha é pedida só ao escolher, nunca quando a limpeza roda.
+    fn automatic(self: &Rc<Self>, now: Every) -> gtk::Box {
+        let detail = match clean::last() {
+            Some((at, bytes)) if now != Every::Never => {
                 let day = glib::DateTime::from_unix_local(at).ok().map(|d| crate::clock::day_and_time(&d)).unwrap_or_default();
                 match space::size(bytes) {
                     s if s.is_empty() => tf!("A última foi em {}.", day),
                     s => tf!("A última foi em {} e liberou {}.", day, s),
                 }
             }
-            _ => tr("Uma vez por mês, com o computador ligado. A senha é pedida só agora.").to_string(),
+            _ => tr("Pede a senha só ao escolher. Com um jogo ou vídeo aberto, a limpeza espera.").to_string(),
         };
-        let (line, quiet): (Rc<glib::WeakRef<gtk::Box>>, Rc<Cell<bool>>) = Default::default();
-        let l = line.clone();
-        let out = switch_with(Some("clock"), tr("Limpar sozinho"), &normal, on, move |on| {
-            if quiet.get() {
-                return;
-            }
-            let (Some(line), quiet) = (l.upgrade(), quiet.clone()) else { return };
+        let slot = page();
+        let options = move || Every::ALL.iter().map(|e| (e.name().to_string(), *e == now)).collect();
+        let (me, s) = (self.clone(), slot.downgrade());
+        let line = pieces::choice_with(Some("clock"), tr("Limpar sozinho"), &detail, now.name(), options, move |i| {
+            let (Some(slot), me) = (s.upgrade(), me.clone()) else { return };
             glib::spawn_future_local(async move {
-                line.set_sensitive(false);
-                if let Err(e) = clean::set_automatic(on).await {
-                    if !e.is_empty() {
-                        say(&line, &e);
-                    }
-                    // Volta a chave sem repetir o pedido.
-                    if let Some(s) = pieces::find::<gtk::Switch>(line.upcast_ref()) {
-                        quiet.set(true);
-                        s.set_active(!on);
-                        quiet.set(false);
-                    }
-                }
-                line.set_sensitive(true);
+                slot.set_sensitive(false);
+                let done = clean::set_automatic(Every::ALL[i]).await;
+                let new = me.automatic(clean::automatic().unwrap_or(Every::Never));
+                complain(&new, &done);
+                ui::clear(&slot);
+                slot.append(&new);
+                slot.set_sensitive(true);
             });
         });
-        line.set(Some(&out));
-        out
+        slot.append(&line);
+        slot
+    }
+}
+
+/// Mostra na linha nova por que o pedido não valeu.
+fn complain(new: &gtk::Box, done: &Result<(), String>) {
+    if let (Err(e), Some(row)) = (done, pieces::find::<gtk::Button>(new.upcast_ref()).and_then(|b| b.child()).and_downcast())
+        && !e.is_empty()
+    {
+        say(&row, e);
     }
 }
 

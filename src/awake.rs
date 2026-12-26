@@ -1,11 +1,16 @@
 //! Pedidos para manter a tela acesa (org.freedesktop.ScreenSaver), usados por navegadores e pela Steam.
 //! Os aplicativos Wayland que usam o pedido do próprio compositor não passam por aqui.
+//!
+//! Também é daqui que o resto do sistema fica sabendo que há um jogo ou um vídeo: a Wind segura o pedido "idle" do
+//! logind, que é o jeito comum de dizer isso. A limpeza automática espera por ele.
 
-use crate::bus;
+use crate::i18n::tr;
+use crate::{bus, power};
 use gtk::gio;
 use gtk::glib::{self, prelude::*};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::os::fd::OwnedFd;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,11 +28,60 @@ struct Requests {
     /// Número do pedido, quem pediu e o vigia que percebe se o programa fechou sem avisar.
     all: RefCell<HashMap<u32, (String, Option<bus::Watch>)>>,
     count: Arc<AtomicU32>,
+    busy: Rc<Busy>,
+}
+
+/// O pedido ao logind, que existe enquanto houver tela cheia ou alguém pedindo a tela acesa.
+#[derive(Default)]
+pub struct Busy {
+    held: RefCell<Option<OwnedFd>>,
+    /// Um pedido por vez: a resposta demora um pouco, e a vontade pode mudar no meio.
+    asking: Cell<bool>,
+    full: Cell<bool>,
+    asked: Cell<bool>,
+}
+
+impl Busy {
+    pub fn fullscreen(self: &Rc<Self>, on: bool) {
+        if self.full.replace(on) != on {
+            self.check();
+        }
+    }
+
+    fn requests(self: &Rc<Self>, any: bool) {
+        if self.asked.replace(any) != any {
+            self.check();
+        }
+    }
+
+    fn check(self: &Rc<Self>) {
+        if self.asking.replace(true) {
+            return;
+        }
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            loop {
+                let want = me.full.get() || me.asked.get();
+                if want == me.held.borrow().is_some() {
+                    break;
+                }
+                let new = if want { power::inhibit("idle", tr("Jogo ou vídeo aberto")).await } else { None };
+                let failed = want && new.is_none();
+                *me.held.borrow_mut() = new;
+                if failed {
+                    break;
+                }
+            }
+            me.asking.set(false);
+        });
+    }
 }
 
 impl Requests {
     fn update(&self) {
-        self.count.store(self.all.borrow().len() as u32, Ordering::Relaxed);
+        let n = self.all.borrow().len() as u32;
+        self.count.store(n, Ordering::Relaxed);
+        self.busy.requests(n > 0);
     }
 
     fn add(&self, sender: &str, watch: Option<bus::Watch>) -> Option<u32> {
@@ -54,8 +108,9 @@ impl Requests {
 }
 
 /// `count` fica acima de zero enquanto algum aplicativo pedir a tela acesa.
-pub fn serve(count: Arc<AtomicU32>) {
-    let r = Rc::new(Requests { count, ..Default::default() });
+pub fn serve(count: Arc<AtomicU32>) -> Rc<Busy> {
+    let busy = Rc::new(Busy::default());
+    let r = Rc::new(Requests { count, busy: busy.clone(), ..Default::default() });
     glib::spawn_future_local(async move {
         let Some(c) = bus::session().await else { return };
         let info = bus::interface(XML);
@@ -97,6 +152,7 @@ pub fn serve(count: Arc<AtomicU32>) {
         }
         let _ = gio::bus_own_name_on_connection(&c, NAME, gio::BusNameOwnerFlags::NONE, |_, _| {}, |_, _| {});
     });
+    busy
 }
 
 #[cfg(test)]

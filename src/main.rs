@@ -370,7 +370,7 @@ fn start(app: &gtk::Application) {
     let clock = clock::Clock::default();
     let awake = std::sync::Arc::default();
     let (events, screen) = wl::start(config.get().look.wallpaper.clone(), std::sync::Arc::clone(&awake));
-    awake::serve(awake);
+    let busy = awake::serve(awake);
     let portal = portal::Portal::serve(config.clone());
     let dock = dock::Dock::new(app, config.clone());
     dock.listen(events);
@@ -378,6 +378,12 @@ fn start(app: &gtk::Application) {
     let notices = notices::Notices::new(app, config.clone(), dock.clone(), &clock);
     let n = notices.clone();
     dock.on_windows(move || n.windows_changed());
+    let d = Rc::downgrade(&dock);
+    dock.on_windows(move || {
+        if let Some(d) = d.upgrade() {
+            busy.fullscreen(d.fullscreen_open());
+        }
+    });
     if space::was_full() {
         let text = tr("Abra o Armazenamento e libere espaço, para nada deixar de ser salvo.");
         let open = [("abrir", tr("Abrir o Armazenamento"))];

@@ -175,7 +175,8 @@ fn subject(args: &str) -> Option<String> {
             })
         };
         return match rest {
-            "sozinho sim" => Some(tr("Limpar sozinho todo mês, daqui para a frente").into()),
+            "sozinho mes" => Some(tr("Limpar sozinho todo mês, daqui para a frente").into()),
+            "sozinho dez" => Some(tr("Limpar sozinho a cada 10 dias, daqui para a frente").into()),
             "sozinho nao" => Some(tr("Parar de limpar sozinho").into()),
             _ => Some(tf!("Sai: {}", rest.split(' ').map(part).collect::<Option<Vec<_>>>()?.join(", "))),
         };

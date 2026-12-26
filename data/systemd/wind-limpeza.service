@@ -1,5 +1,5 @@
 [Unit]
-Description=Limpeza mensal do sistema, ligada em Configurações da Wind
+Description=Limpeza automática do sistema, ligada em Configurações da Wind
 
 [Service]
 Type=oneshot

@@ -10,7 +10,8 @@
 #                               desinstala um programa do apt e, se pedido, o que só ele usava e as configurações
 #   limpar <o quê>...           uma ou mais destas: cache (pacotes já instalados que ficaram guardados), sobras (pacotes
 #                               que ninguém mais usa), registros (com mais de duas semanas) e flatpak (peças sem uso)
-#   limpar sozinho sim|nao      liga ou desliga a limpeza de todo mês, que é esta mesma, com as quatro
+#   limpar sozinho dez|mes|nao  liga a limpeza automática, que é esta mesma com as quatro, a cada 10 dias ou uma vez
+#                               por mês, ou desliga. As datas são as escritas aqui embaixo
 #   impressora rede <endereço> <nome>
 #                               adiciona uma impressora que fala IPP, na rede ou no cabo
 #   impressora cabo <porta> <nome>
@@ -105,6 +106,24 @@ fi
 
 [ "$(id -u)" = 0 ] || { echo "Este programa é chamado pelas configurações da Wind." >&2; exit 1; }
 umask 022
+
+# A limpeza automática não disputa o computador com um jogo ou um filme. Quem está com um em tela cheia, ou pede a tela
+# acesa, segura o aviso "idle" do logind. Espera até meio dia, olhando a cada 5 minutos, e aí fica para a próxima data.
+ocupado() {
+    case "$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager BlockInhibited 2>/dev/null)" in
+    *[\":]idle[\":]*) return 0 ;;
+    esac
+    return 1
+}
+if [ -z "$PKEXEC_UID" ] && [ "$1" = limpar ] && [ "$2" != sozinho ]; then
+    vezes=0
+    while ocupado; do
+        vezes=$((vezes + 1))
+        [ "$vezes" -le 144 ] || exit 0
+        sleep 300
+    done
+fi
+
 trap '' HUP PIPE
 exec </dev/null >/var/log/wind-sistema.log 2>&1
 
@@ -249,9 +268,20 @@ limpar)
     shift
     if [ "$1" = sozinho ]; then
         [ $# = 2 ] || recusar "não sei fazer isso"
+        pasta=/etc/systemd/system/wind-limpeza.timer.d
         case "$2" in
-        sim) systemctl daemon-reload && systemctl enable --now wind-limpeza.timer ;;
-        nao) systemctl disable --now wind-limpeza.timer ;;
+        dez)
+            # Nos dias 1, 11 e 21: assim ninguém precisa acordar todo dia para contar.
+            mkdir -p "$pasta" && printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-01,11,21\n' >"$pasta/dez-dias.conf" &&
+                systemctl daemon-reload && systemctl enable wind-limpeza.timer && systemctl restart wind-limpeza.timer
+            ;;
+        mes)
+            rm -f "$pasta/dez-dias.conf"
+            systemctl daemon-reload && systemctl enable wind-limpeza.timer && systemctl restart wind-limpeza.timer
+            ;;
+        nao)
+            systemctl disable --now wind-limpeza.timer && rm -f "$pasta/dez-dias.conf" && systemctl daemon-reload
+            ;;
         *) recusar "não sei fazer isso" ;;
         esac || recusar "o sistema não aceitou a mudança"
         exit 0

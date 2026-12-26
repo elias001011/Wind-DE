@@ -47,8 +47,9 @@ C
 (cd "$root/pkg" && find etc -type f | sort | sed 's|^|/|') > "$root/pkg/DEBIAN/conffiles"
 cat > "$root/pkg/DEBIAN/prerm" <<'C'
 #!/bin/sh
-# Ao desinstalar, a limpeza mensal sai junto se estava ligada.
+# Ao desinstalar, a limpeza automática sai junto se estava ligada.
 [ "$1" = remove ] && [ -d /run/systemd/system ] && systemctl disable --now wind-limpeza.timer 2>/dev/null
+[ "$1" = remove ] && rm -f /etc/systemd/system/wind-limpeza.timer.d/dez-dias.conf && rmdir /etc/systemd/system/wind-limpeza.timer.d 2>/dev/null
 exit 0
 C
 chmod 755 "$root/pkg/DEBIAN/prerm"

@@ -175,13 +175,51 @@ const TIMER: &str = "/usr/lib/systemd/system/wind-limpeza.timer";
 const ON: &str = "/etc/systemd/system/timers.target.wants/wind-limpeza.timer";
 const LAST: &str = "/var/lib/wind/limpeza";
 
-/// Ligada ou não. `None` onde não dá para agendar.
-pub fn automatic() -> Option<bool> {
-    (Path::new("/run/systemd/system").is_dir() && Path::new(TIMER).exists()).then(|| Path::new(ON).symlink_metadata().is_ok())
+/// O que muda quando a escolha não é a de todo mês.
+const TEN_DAYS: &str = "/etc/systemd/system/wind-limpeza.timer.d/dez-dias.conf";
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Every {
+    Never,
+    TenDays,
+    Month,
 }
 
-pub async fn set_automatic(on: bool) -> Result<(), String> {
-    system::run(&["limpar", "sozinho", if on { "sim" } else { "nao" }]).await
+impl Every {
+    pub const ALL: [Every; 3] = [Every::Never, Every::TenDays, Every::Month];
+
+    /// A palavra que o ajudante entende. Ele tem as datas escritas nele: daqui não vai nenhuma.
+    fn word(self) -> &'static str {
+        match self {
+            Every::Never => "nao",
+            Every::TenDays => "dez",
+            Every::Month => "mes",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Every::Never => tr("Não"),
+            Every::TenDays => tr("A cada 10 dias"),
+            Every::Month => tr("Uma vez por mês"),
+        }
+    }
+}
+
+/// De quanto em quanto tempo. `None` onde não dá para agendar.
+pub fn automatic() -> Option<Every> {
+    if !Path::new("/run/systemd/system").is_dir() || !Path::new(TIMER).exists() {
+        return None;
+    }
+    Some(match (Path::new(ON).symlink_metadata().is_ok(), Path::new(TEN_DAYS).exists()) {
+        (false, _) => Every::Never,
+        (true, true) => Every::TenDays,
+        (true, false) => Every::Month,
+    })
+}
+
+pub async fn set_automatic(every: Every) -> Result<(), String> {
+    system::run(&["limpar", "sozinho", every.word()]).await
 }
 
 /// Quando foi a última automática e quanto ela liberou.
