@@ -9,6 +9,7 @@ mod apps;
 mod datetime;
 mod dock;
 mod energy;
+pub mod find;
 mod input;
 mod keys;
 mod look;

@@ -139,6 +139,7 @@ pub struct Menu {
     pub sky_city: bool,
     pub sky_range: bool,
     pub find_apps: bool,
+    pub find_settings: bool,
     pub find_files: bool,
     pub find_web: bool,
     /// Procurar nas contas do Nextcloud.
@@ -454,6 +455,7 @@ fn parse() -> Data {
             sky_city: flag("clima", "mostrar_cidade", true),
             sky_range: flag("clima", "mostrar_maxima_minima", true),
             find_apps: flag("busca", "aplicativos", true),
+            find_settings: flag("busca", "configuracoes", true),
             find_files: flag("busca", "arquivos", true),
             find_web: flag("busca", "internet", true),
             find_cloud: flag("busca", "nuvem", false),

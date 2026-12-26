@@ -4,6 +4,7 @@ use crate::clock::{self, Clock};
 use crate::config::Config;
 use crate::i18n::tr;
 use crate::icon::Icon;
+use crate::settings::find;
 use crate::ui::{self, Popup, px};
 use crate::weather::Style;
 use crate::weather_view::{Shape, Sky};
@@ -59,6 +60,7 @@ impl Plan {
 enum Row {
     Header(String),
     App(apps::App),
+    Page(find::Found),
     File(files::Found),
     Cloud(accounts::Found),
     Web(String),
@@ -68,6 +70,7 @@ enum Row {
 #[derive(Default)]
 struct Results {
     apps: Vec<Row>,
+    pages: Vec<find::Found>,
     files: Vec<files::Found>,
     cloud: Vec<accounts::Found>,
 }
@@ -584,11 +587,21 @@ impl Menu {
             }
             detail.set_visible(false);
             icons.set_visible_child_name("app");
+            let own = |name: &str| {
+                if let Some(i) = icons.child_by_name("own").and_downcast::<Icon>() {
+                    i.set(name);
+                }
+                icons.set_visible_child_name("own");
+            };
             match &*data {
                 Row::Header(t) => name.set_label(t),
                 Row::App(a) => {
                     name.set_label(&a.name);
                     ui::set_app_icon(&image, a.info.icon().as_ref());
+                }
+                Row::Page(p) => {
+                    name.set_label(p.title);
+                    own(p.icon);
                 }
                 Row::File(f) => {
                     let file = f.path.file_name().unwrap_or_default().to_string_lossy();
@@ -612,7 +625,7 @@ impl Menu {
                 }
                 Row::Web(q) => {
                     name.set_label(&tf!("Pesquisar “{}” na web", q));
-                    icons.set_visible_child_name("own");
+                    own("globe");
                 }
             }
         });
@@ -757,7 +770,8 @@ impl Menu {
             true => apps::search(&self.apps.borrow(), &query, 5).into_iter().cloned().map(Row::App).collect(),
             false => Vec::new(),
         };
-        *self.found.borrow_mut() = Results { apps: hits, ..Default::default() };
+        let pages = if prefs.find_settings { find::search(&query, 3) } else { Vec::new() };
+        *self.found.borrow_mut() = Results { apps: hits, pages, ..Default::default() };
         self.show_results(&query);
         self.stack.set_visible_child_name("results");
         if query.chars().count() < 2 {
@@ -800,9 +814,12 @@ impl Menu {
         let before = self.selection.selected();
         let found = self.found.borrow();
         let mut rows = Vec::new();
-        let kept = found.apps.len();
+        // O que já estava na lista antes de os arquivos chegarem, com um título a mais se houver dos dois.
+        let both = !found.apps.is_empty() && !found.pages.is_empty();
+        let kept = found.apps.len() + found.pages.len() + usize::from(both);
         for (title, list) in [
             (tr("Aplicativos"), found.apps.clone()),
+            (tr("Configurações"), found.pages.iter().cloned().map(Row::Page).collect()),
             (tr("Arquivos"), found.files.iter().cloned().map(Row::File).collect()),
             ("Nextcloud", found.cloud.iter().cloned().map(Row::Cloud).collect()),
         ] {
@@ -845,6 +862,7 @@ impl Menu {
         match row {
             Row::Header(_) => return,
             Row::App(a) => apps::launch(&a.info),
+            Row::Page(p) => crate::settings_page(p.id),
             Row::File(f) => apps::open_uri(&gio::File::for_path(&f.path).uri()),
             Row::Cloud(f) => apps::open_uri(&f.uri),
             Row::Web(q) => {

@@ -167,6 +167,7 @@ idioma=sistema
 
 [busca]
 aplicativos=true
+configuracoes=true
 arquivos=true
 internet=true
 # pergunta às contas do Nextcloud

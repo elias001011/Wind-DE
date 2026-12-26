@@ -45,6 +45,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     root.append(&head(tr("A pesquisa procura em")));
     let card = Card::new();
     card.add(&toggle(app, "grid", tr("Aplicativos"), "", m.find_apps, "busca", "aplicativos"));
+    card.add(&toggle(app, "settings", tr("Configurações"), "", m.find_settings, "busca", "configuracoes"));
     card.add(&toggle(app, "folder", tr("Arquivos"), "", m.find_files, "busca", "arquivos"));
     card.add(&toggle(app, "globe", tr("Web"), "", m.find_web, "busca", "internet"));
     root.append(&card.0);
