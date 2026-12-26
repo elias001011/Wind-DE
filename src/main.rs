@@ -452,7 +452,7 @@ fn start(app: &gtk::Application) {
     let c = capture.clone();
     let ground = ground::Ground::new(app, config.clone(), notices.clone(), move || c.toggle_soon());
     let g = ground.clone();
-    let desk = desk::Desk::new(app, config.clone(), move || g.open());
+    let desk = desk::Desk::new(app, config.clone(), notices.clone(), move || g.open());
     desk.apply();
     let copies = clips.clone();
     let support = Rc::new(support::Support::new(config.clone()));

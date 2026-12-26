@@ -3,6 +3,7 @@
 
 use crate::config::{Config, IconSize};
 use crate::i18n::tr;
+use crate::notices::Notices;
 use crate::ui::{self, px};
 use crate::{apps, images};
 use gtk::prelude::*;
@@ -19,6 +20,7 @@ const MOST: usize = 200;
 pub struct Desk {
     app: gtk::Application,
     config: Config,
+    notices: Rc<Notices>,
     /// Abre o menu da área de trabalho.
     ground: Rc<dyn Fn()>,
     open: RefCell<Option<Open>>,
@@ -106,6 +108,35 @@ pub fn create_folder(name: &str) -> std::io::Result<()> {
     std::fs::create_dir(folder().ok_or(std::io::ErrorKind::NotFound)?.join(name.trim()))
 }
 
+/// Muda o nome de um item da área de trabalho. Nunca troca o que já existe. Num atalho muda o nome que aparece.
+fn rename(at: &Path, name: &str) -> std::io::Result<()> {
+    if !good_name(name) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    if at.extension().is_some_and(|e| e == "desktop") {
+        const GROUP: &str = "Desktop Entry";
+        let kf = glib::KeyFile::new();
+        let keep = glib::KeyFileFlags::KEEP_COMMENTS | glib::KeyFileFlags::KEEP_TRANSLATIONS;
+        kf.load_from_file(at, keep).map_err(std::io::Error::other)?;
+        // As traduções do nome antigo passariam na frente do que a pessoa escreveu.
+        for k in kf.keys(GROUP).map_err(std::io::Error::other)?.iter().filter(|k| k.starts_with("Name[")) {
+            let _ = kf.remove_key(GROUP, k);
+        }
+        kf.set_string(GROUP, "Name", name.trim());
+        let mode = at.metadata()?.permissions();
+        kf.save_to_file(at).map_err(std::io::Error::other)?;
+        return std::fs::set_permissions(at, mode);
+    }
+    let to = at.with_file_name(name.trim());
+    if to == at {
+        return Ok(());
+    }
+    if to.symlink_metadata().is_ok() {
+        return Err(std::io::Error::other(tr("Já existe algo com esse nome.")));
+    }
+    std::fs::rename(at, to)
+}
+
 /// Põe na área de trabalho o que um aplicativo de arquivos copiou ou recortou. Devolve os nomes que não deram certo.
 /// Pode demorar: chame fora da linha principal.
 pub fn paste(text: &str) -> Vec<String> {
@@ -170,8 +201,8 @@ fn trash() -> PathBuf {
 }
 
 impl Desk {
-    pub fn new(app: &gtk::Application, config: Config, ground: impl Fn() + 'static) -> Rc<Self> {
-        Rc::new(Desk { app: app.clone(), config, ground: Rc::new(ground), open: RefCell::default() })
+    pub fn new(app: &gtk::Application, config: Config, notices: Rc<Notices>, ground: impl Fn() + 'static) -> Rc<Self> {
+        Rc::new(Desk { app: app.clone(), config, notices, ground: Rc::new(ground), open: RefCell::default() })
     }
 
     /// Mostra, esconde ou refaz conforme as preferências.
@@ -299,6 +330,8 @@ impl Desk {
             let mut entries: Vec<ui::Entry> = vec![(tr("Abrir").into(), Box::new(move || i.open()))];
             if let Target::File(p) | Target::App(p) = &it.target {
                 let p = p.clone();
+                let (m, at, now) = (me.clone(), p.clone(), it.name.clone());
+                entries.push((tr("Renomear").into(), Box::new(move || m.clone().rename(at.clone(), now.clone()))));
                 entries.push((
                     tr("Mover para a lixeira").into(),
                     Box::new(move || {
@@ -323,6 +356,24 @@ impl Desk {
             button.add_controller(drag);
         }
         button
+    }
+}
+
+impl Desk {
+    /// Pergunta o nome novo. Em um arquivo, a terminação não vem marcada.
+    fn rename(self: Rc<Self>, at: PathBuf, now: String) {
+        glib::spawn_future_local(async move {
+            // O nome escrito embaixo do ícone de um arquivo pode vir sem a terminação.
+            let app = at.extension().is_some_and(|e| e == "desktop");
+            let old = if app { now } else { at.file_name().unwrap_or_default().to_string_lossy().into_owned() };
+            let Some(name) = crate::dialog::name("text", tr("Renomear"), tr("Nome novo"), &old, tr("Renomear"), good_name).await else {
+                return;
+            };
+            if let Err(e) = rename(&at, &name) {
+                self.notices.say("alert", tr("O nome não mudou"), &e.to_string(), None);
+            }
+            self.refresh();
+        });
     }
 }
 
@@ -412,6 +463,24 @@ impl From<Found> for Item {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renames_without_replacing() {
+        let dir = std::env::temp_dir().join(format!("wind-renomear-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b, app) = (dir.join("a.txt"), dir.join("b.txt"), dir.join("x.desktop"));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        assert!(rename(&a, "b.txt").is_err());
+        assert!(rename(&a, "../fora").is_err());
+        rename(&a, " c.txt ").unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("c.txt")).unwrap(), "a");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b");
+        std::fs::write(&app, "[Desktop Entry]\nName=Files\nName[pt_BR]=Arquivos\nExec=x\n").unwrap();
+        rename(&app, "Meus arquivos").unwrap();
+        assert_eq!(std::fs::read_to_string(&app).unwrap(), "[Desktop Entry]\nName=Meus arquivos\nExec=x\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn pastes_copies_and_moves() {

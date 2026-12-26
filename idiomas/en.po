@@ -2926,3 +2926,24 @@ msgstr "Screen {}"
 
 msgid "Parar"
 msgstr "Stop"
+
+msgid "Renomear"
+msgstr "Rename"
+
+msgid "Nome novo"
+msgstr "New name"
+
+msgid "O nome não mudou"
+msgstr "The name did not change"
+
+msgid "Já existe algo com esse nome."
+msgstr "Something with that name already exists."
+
+msgid "Começo"
+msgstr "Getting started"
+
+msgid "O passo a passo do primeiro dia e trazer arquivos de outro sistema."
+msgstr "The first day walkthrough, and bringing files from another system."
+
+msgid "Boas-vindas"
+msgstr "Welcome"

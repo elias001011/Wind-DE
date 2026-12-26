@@ -61,6 +61,16 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             Some(code.upcast_ref()),
         ));
         parts.append(&card.0);
+        // No Wind OS dá para ver de novo as boas-vindas, com o que traz os arquivos de outro sistema.
+        if let Some(tour) = crate::apps::find("windos-boas-vindas.desktop") {
+            parts.append(&head(tr("Começo")));
+            let card = Card::new();
+            let open = action(tr("Abrir"));
+            open.connect_clicked(move |_| crate::apps::launch(&tour));
+            let text = tr("O passo a passo do primeiro dia e trazer arquivos de outro sistema.");
+            card.add(&row(Some("wind"), tr("Boas-vindas"), text, Some(open.upcast_ref())));
+            parts.append(&card.0);
+        }
         parts.append(&head(tr("Se algo der errado")));
         let card = Card::new();
         card.add(&help(text.clone()));

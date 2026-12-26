@@ -47,3 +47,22 @@ pub fn confirm(action: Action) {
     d.yes.grab_focus();
     OPEN.set(Some(d.window));
 }
+
+/// Pergunta um nome. O campo vem com `first` marcado, menos a terminação de um arquivo.
+pub async fn name(icon: &str, title: &str, label: &str, first: &str, yes: &str, good: fn(&str) -> bool) -> Option<String> {
+    let entry = gtk::Entry::builder().text(first).css_classes(["ask-field"]).build();
+    entry.update_property(&[gtk::accessible::Property::Label(label)]);
+    let d = Dialog::new("wind-nome", icon, title, &[], Some(entry.upcast_ref()), yes);
+    d.note.set_visible(false);
+    entry.set_margin_bottom(ui::px(20));
+    let yes = d.yes.clone();
+    entry.connect_changed(move |e| yes.set_sensitive(good(&e.text())));
+    let yes = d.yes.clone();
+    entry.connect_activate(move |_| yes.emit_clicked());
+    let (e, end) = (entry.clone(), first.rfind('.').filter(|i| *i > 0).map_or(-1, |i| first[..i].chars().count() as i32));
+    glib::idle_add_local_once(move || {
+        e.grab_focus();
+        e.select_region(0, end);
+    });
+    d.answer().await.then(|| entry.text().to_string())
+}

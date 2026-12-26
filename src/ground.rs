@@ -5,7 +5,7 @@
 use crate::config::Config;
 use crate::i18n::tr;
 use crate::notices::Notices;
-use crate::ui::{self, px};
+use crate::ui;
 use crate::{apps, desk, settings_page};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -13,7 +13,6 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
-use wind_ui::dialog::Dialog;
 
 /// Como os aplicativos de arquivos dizem o que foi copiado, e se é para mover.
 const FILES: [&str; 2] = ["x-special/gnome-copied-files", "text/uri-list"];
@@ -148,21 +147,10 @@ async fn read() -> Option<String> {
 /// Pergunta o nome e cria a pasta.
 fn new_folder(notices: Rc<Notices>) {
     glib::spawn_future_local(async move {
-        let entry = gtk::Entry::builder().text(desk::free_name(tr("Nova pasta"))).css_classes(["ask-field"]).build();
-        entry.update_property(&[gtk::accessible::Property::Label(tr("Nome da pasta"))]);
-        let d = Dialog::new("wind-pasta", "folder", tr("Nova pasta"), &[], Some(entry.upcast_ref()), tr("Criar"));
-        d.note.set_visible(false);
-        entry.set_margin_bottom(px(20));
-        let yes = d.yes.clone();
-        entry.connect_changed(move |e| yes.set_sensitive(desk::good_name(&e.text())));
-        let yes = d.yes.clone();
-        entry.connect_activate(move |_| yes.emit_clicked());
-        let e = entry.clone();
-        glib::idle_add_local_once(move || {
-            e.grab_focus();
-        });
-        if d.answer().await
-            && let Err(e) = desk::create_folder(&entry.text())
+        let first = desk::free_name(tr("Nova pasta"));
+        let name = crate::dialog::name("folder", tr("Nova pasta"), tr("Nome da pasta"), &first, tr("Criar"), desk::good_name).await;
+        if let Some(name) = name
+            && let Err(e) = desk::create_folder(&name)
         {
             notices.say("alert", tr("A pasta não foi criada"), &e.to_string(), None);
         }
