@@ -13,7 +13,7 @@ const NAME: &str = "org.kde.kdeconnect";
 const ROOT: &str = "/modules/kdeconnect";
 const DAEMON: &str = "org.kde.kdeconnect.daemon";
 const DEVICE: &str = "org.kde.kdeconnect.device";
-const AUTOSTART: &str = "org.kde.kdeconnect.daemon.desktop";
+pub const AUTOSTART: &str = "org.kde.kdeconnect.daemon.desktop";
 /// O aplicativo com todos os ajustes de cada celular.
 pub const APP: &str = "org.kde.kdeconnect.app.desktop";
 

@@ -133,7 +133,10 @@ fn create(app: &Rc<App>, root: &gtk::Box) -> gtk::Button {
         glib::spawn_future_local(async move {
             let run = match run {
                 Some(run) => Some(run),
-                None => command().await.map(Run::Command),
+                None => {
+                    let text = tr("O que ele deve fazer? Escreva como no terminal.");
+                    command("keyboard", tr("Atalho para um comando"), text).await.map(Run::Command)
+                }
             };
             if let Some(run) = run {
                 change(&a, &Target::New(run)).await;
@@ -167,11 +170,10 @@ fn buttons(root: &gtk::Box) -> Vec<gtk::Button> {
 }
 
 /// Pergunta o comando.
-async fn command() -> Option<String> {
+pub async fn command(icon: &str, title: &str, text: &str) -> Option<String> {
     let entry = gtk::Entry::builder().placeholder_text(tr("Comando")).css_classes(["ask-field"]).activates_default(true).build();
     entry.update_property(&[gtk::accessible::Property::Label(tr("Comando"))]);
-    let text = tr("O que ele deve fazer? Escreva como no terminal.");
-    let d = Dialog::new("wind-atalho", "keyboard", tr("Atalho para um comando"), &[text.into()], Some(entry.upcast_ref()), tr("Continuar"));
+    let d = Dialog::new("wind-atalho", icon, title, &[text.into()], Some(entry.upcast_ref()), tr("Continuar"));
     d.window.set_default_widget(Some(&d.yes));
     d.yes.set_sensitive(false);
     let yes = d.yes.clone();

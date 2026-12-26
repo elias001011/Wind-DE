@@ -2788,3 +2788,39 @@ msgstr "The last one was on {} and freed {}."
 
 msgid "Abrir {}"
 msgstr "Open {}"
+
+msgid "Nenhum aplicativo seu abre junto com a sessão."
+msgstr "None of your apps open with the session."
+
+msgid "O arquivo não está mais lá."
+msgstr "The file is no longer there."
+
+msgid "Escolha um arquivo."
+msgstr "Choose a file."
+
+msgid "Outras contas podem mudar esse arquivo, então ele não pode abrir com a sessão. Guarde uma cópia na sua pasta."
+msgstr "Other accounts can change this file, so it can't open with the session. Keep a copy in your own folder."
+
+msgid "Tirar {}"
+msgstr "Remove {}"
+
+msgid "Um script do computador"
+msgstr "A script from the computer"
+
+msgid "Vai rodar toda vez que você entrar, com acesso a tudo que é seu. Só adicione se souber o que ele faz."
+msgstr "It will run every time you log in, with access to everything that is yours. Only add it if you know what it does."
+
+msgid "Comando ao iniciar"
+msgstr "Command at startup"
+
+msgid "Adicionar este comando?"
+msgstr "Add this command?"
+
+msgid "Escolher script"
+msgstr "Choose script"
+
+msgid "Escolher"
+msgstr "Choose"
+
+msgid "Adicionar {}?"
+msgstr "Add {}?"
