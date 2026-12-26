@@ -71,6 +71,7 @@ mod ui;
 mod uninstall;
 mod updates;
 mod usage;
+mod vpn;
 mod weather;
 mod weather_view;
 mod wl;
@@ -160,6 +161,7 @@ Funciona mesmo com a interface fechada:
   configuracoes [página]
                  abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, hora, teclado,
                  acessibilidade, inicio, contas, impressoras, celular, armazenamento, restauracao, atualizacoes, sobre
+  vpn [ARQUIVO]  adiciona uma VPN de WireGuard ou de OpenVPN
   bloquear       bloqueia a tela até a senha da conta ser digitada
   entrada        tela de entrada do computador, chamada pelo greetd (veja wind-entrada)";
 
@@ -192,6 +194,7 @@ fn main() -> glib::ExitCode {
             };
         }
         Some("preparar") => return session::prepare(),
+        Some(vpn::COMMAND) => return vpn::run(std::env::args().skip(2).collect()),
         Some("bloquear") => return lock::supervise(),
         Some(greeter::COMMAND) => {
             greeter::adopt_locale();

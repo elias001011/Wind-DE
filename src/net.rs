@@ -7,7 +7,7 @@ use gtk::prelude::NetworkMonitorExt;
 use gtk::{gio, glib};
 use std::collections::HashMap;
 
-const NM: &str = "org.freedesktop.NetworkManager";
+pub const NM: &str = "org.freedesktop.NetworkManager";
 const ROOT: &str = "/org/freedesktop/NetworkManager";
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
@@ -24,6 +24,8 @@ pub struct Status {
     pub name: String,
     pub wifi_device: bool,
     pub wifi_on: bool,
+    /// O NetworkManager está cuidando da rede.
+    pub managed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -71,7 +73,7 @@ impl Status {
     }
 }
 
-fn root() -> Object {
+pub fn root() -> Object {
     bus::object(NM, ROOT)
 }
 
@@ -85,12 +87,25 @@ pub async fn status(c: &gio::DBusConnection) -> Status {
         let up = gio::NetworkMonitor::default().is_network_available();
         return Status { link: if up { Link::Wired } else { Link::Offline }, ..Default::default() };
     };
-    let kind = p.text("PrimaryConnectionType");
-    let mut s = Status { wifi_on: p.flag("WirelessEnabled"), ..Default::default() };
+    let mut kind = p.text("PrimaryConnectionType");
+    let mut active = p.text("PrimaryConnection");
+    let mut s = Status { wifi_on: p.flag("WirelessEnabled"), managed: true, ..Default::default() };
+    // Com uma VPN ligada, a principal passa a ser ela. Aqui interessa por onde a internet chega.
+    if matches!(kind.as_str(), "vpn" | "wireguard" | "tun") {
+        for a in p.paths("ActiveConnections") {
+            let Some(x) = bus::props(c, &bus::object(NM, a.as_str()), "org.freedesktop.NetworkManager.Connection.Active").await else {
+                continue;
+            };
+            let k = x.text("Type");
+            if x.uint("State") == 2 && matches!(k.as_str(), "802-11-wireless" | "802-3-ethernet") {
+                (kind, active) = (k, a);
+                break;
+            }
+        }
+    }
     // 60 ou mais: conectado ao menos à rede local.
     if p.uint("State") >= 60 {
         s.link = if kind == "802-11-wireless" { Link::Wifi } else { Link::Wired };
-        let active = p.text("PrimaryConnection");
         if active.len() > 1
             && let Some(a) = bus::props(c, &bus::object(NM, active), "org.freedesktop.NetworkManager.Connection.Active").await
         {
@@ -199,7 +214,7 @@ pub async fn set_wifi(c: &gio::DBusConnection, on: bool) -> Result<(), glib::Err
     bus::set(c, &root(), NM, "WirelessEnabled", on.to_variant()).await
 }
 
-fn path(p: &str) -> Variant {
+pub fn path(p: &str) -> Variant {
     glib::variant::ObjectPath::try_from(p.to_string()).map(|o| o.to_variant()).unwrap_or_else(|_| "/".to_variant())
 }
 
@@ -262,7 +277,7 @@ async fn settle(c: &gio::DBusConnection, n: &Network, active: &str) -> Result<()
     Err(false)
 }
 
-async fn delete(c: &gio::DBusConnection, connection: &str) -> Result<(), glib::Error> {
+pub async fn delete(c: &gio::DBusConnection, connection: &str) -> Result<(), glib::Error> {
     bus::call(c, &bus::object(NM, connection), "org.freedesktop.NetworkManager.Settings.Connection", "Delete", None).await.map(|_| ())
 }
 

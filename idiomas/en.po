@@ -3223,3 +3223,72 @@ msgstr "there is no free driver for this printer"
 
 msgid "a impressora não respondeu"
 msgstr "the printer did not answer"
+
+msgid "A VPN não conectou."
+msgstr "The VPN did not connect."
+
+msgid "A VPN não ficou pronta"
+msgstr "The VPN is not ready"
+
+msgid "Fechar"
+msgstr "Close"
+
+msgid "Arquivos de VPN"
+msgstr "VPN files"
+
+msgid "Escolher o arquivo da VPN"
+msgstr "Choose the VPN file"
+
+msgid "O arquivo não é de WireGuard nem de OpenVPN."
+msgstr "The file is neither WireGuard nor OpenVPN."
+
+msgid "Falta baixar o programa do OpenVPN. A senha é pedida uma vez."
+msgstr "The OpenVPN program has to be downloaded. The password is asked once."
+
+msgid "Ela aparece no painel do sistema, onde você liga e desliga."
+msgstr "It shows in the system panel, where you turn it on and off."
+
+msgid "{} adicionada"
+msgstr "{} added"
+
+msgid "Ligar agora"
+msgstr "Turn on now"
+
+msgid "Depois"
+msgstr "Later"
+
+msgid "O NetworkManager não aceitou o arquivo."
+msgstr "NetworkManager did not accept the file."
+
+msgid "Usuário"
+msgstr "User"
+
+msgid "Quem oferece a VPN dá um usuário e uma senha. Ficam guardados só neste computador."
+msgstr "Your VPN provider gives you a user and a password. They stay on this computer only."
+
+msgid "Entrar em {}"
+msgstr "Sign in to {}"
+
+msgid "Conectando…"
+msgstr "Connecting…"
+
+msgid "Não conectou. Confira o usuário e a senha."
+msgstr "Could not connect. Check the user and the password."
+
+msgid "Desligada"
+msgstr "Off"
+
+msgid "Conectando a {}"
+msgstr "Connecting to {}"
+
+msgid "Mudar o usuário e a senha"
+msgstr "Change the user and the password"
+
+msgid "Remover esta VPN"
+msgstr "Remove this VPN"
+
+msgid "Adicionar de um arquivo"
+msgstr "Add from a file"
+
+msgid "WireGuard ou OpenVPN"
+msgstr "WireGuard or OpenVPN"

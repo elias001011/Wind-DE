@@ -184,7 +184,12 @@ impl Dialog {
             let _ = tx.try_send(false);
         });
         self.window.present();
-        self.no.grab_focus();
+        // Uma janela só com um recado tem um botão só.
+        if self.no.is_visible() {
+            self.no.grab_focus()
+        } else {
+            self.yes.grab_focus()
+        };
         let r = rx.recv().await.unwrap_or(false);
         self.window.destroy();
         r

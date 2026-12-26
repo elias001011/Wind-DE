@@ -5,7 +5,7 @@ Ambiente gráfico leve para Linux, feito para jogos e simplicidade: a interface 
 - **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
 - **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima, se você ligar, fica em um quadro ao lado do relógio ou em uma pílula junto dos botões, com previsão e alertas ao clicar.
 - **Áreas de trabalho** com miniatura das janelas e busca. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
-- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, Bluetooth, energia e música.
+- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, VPN, Bluetooth, energia e música.
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
 - **Bandeja**: aplicativos em segundo plano, como Steam e Discord. A setinha só aparece quando há algum.
 - **Tela de bloqueio** e **senha de administrador** no mesmo estilo.
@@ -322,6 +322,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `data/cores/` | As cores, um arquivo por tema: `dark.css` (preto), `escuro.css` (grafite) e `claro.css` |
 | `src/wl.rs` | Janelas abertas e papel de parede, direto com o compositor |
 | `src/printers.rs` | Impressoras pelo CUPS, que só acorda quando a página abre ou algo é impresso |
+| `src/vpn.rs` | VPN de WireGuard e OpenVPN pelo NetworkManager |
 | `src/net.rs`, `src/bt.rs`, `src/audio.rs`, `src/power.rs` | NetworkManager, BlueZ, PipeWire, energia, brilho e sessão |
 | `src/notices.rs`, `src/tray.rs`, `src/awake.rs` | Notificações, bandeja e pedidos de tela acesa |
 | `src/lock.rs`, `src/pam.rs`, `src/secret.rs` | Tela de bloqueio e conferência da senha |

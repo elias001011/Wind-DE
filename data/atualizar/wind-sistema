@@ -147,6 +147,7 @@ instalar)
         pacotes="cups cups-client cups-ipp-utils ipp-usb avahi-daemon libnss-mdns"
         dormir="cups avahi-daemon"
         ;;
+    vpn) pacotes="network-manager-openvpn" ;;
     leitor) pacotes="orca speech-dispatcher speech-dispatcher-espeak-ng" ;;
     *) recusar "função desconhecida" ;;
     esac
@@ -160,7 +161,8 @@ instalar)
     [ ! -d /run/systemd/system ] || for s in $novos; do
         systemctl disable --now "$s.service"
         systemctl enable --now "$s.socket"
-        [ "$s" != cups ] || systemctl enable --now cups.path
+        # Ele não dorme com a página de configuração ligada, nem guardando por um dia o que já imprimiu.
+        [ "$s" != cups ] || { systemctl enable --now cups.path; cupsctl WebInterface=No PreserveJobFiles=No; }
     done
     if [ "$2" = restauracao ]; then
         mkdir -p /etc/wind

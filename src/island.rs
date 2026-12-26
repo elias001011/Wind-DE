@@ -11,6 +11,7 @@ use crate::notices::Notices;
 use crate::opening::Opening;
 use crate::tray::Tray;
 use crate::ui::{self, Popup, px};
+use crate::vpn::{self, Vpn};
 use crate::{bt, bus, net, power, space};
 use gtk::prelude::*;
 use gtk::{gio, glib};
@@ -228,10 +229,13 @@ pub struct Island {
     t_mic: Tile,
     t_shot: Tile,
     t_plane: Tile,
+    t_vpn: Tile,
     p_sound: Page,
     p_wifi: Page,
     p_bt: Page,
     p_energy: Page,
+    p_vpn: Page,
+    vpns: RefCell<Vec<Vpn>>,
     net: RefCell<net::Status>,
     /// O que deu errado ao entrar na última rede. Fica à vista enquanto a lista se atualiza.
     wifi_error: RefCell<String>,
@@ -496,10 +500,13 @@ impl Island {
             t_mic: Tile::new("mic", tr("Microfone"), false),
             t_shot: Tile::new("capture", tr("Capturar"), false),
             t_plane: Tile::new("plane", tr("Modo avião"), false),
+            t_vpn: Tile::new("shield", "VPN", true),
             p_sound: Page::new(&stack, "sound", tr("Som")),
             p_wifi: Page::new(&stack, "wifi", "Wi-Fi"),
             p_bt: Page::new(&stack, "bluetooth", "Bluetooth"),
             p_energy: Page::new(&stack, "energy", tr("Energia")),
+            p_vpn: Page::new(&stack, "vpn", "VPN"),
+            vpns: RefCell::default(),
             stack,
             net: RefCell::default(),
             wifi_error: RefCell::default(),
@@ -549,7 +556,12 @@ impl Island {
         let me = Rc::downgrade(&self);
         let net_watch = net::watch(&c, move || {
             if let Some(me) = me.upgrade() {
-                me.spawn(|me, c| async move { me.refresh_net(&c).await });
+                me.spawn(|me, c| async move {
+                    if me.popup.is_open() {
+                        me.refresh_vpn(&c).await;
+                    }
+                    me.refresh_net(&c).await;
+                });
             }
         });
         self.base.borrow_mut().push(net_watch);
@@ -604,7 +616,8 @@ impl Island {
         };
         self.t_net.set(s.link != net::Link::Offline, &detail);
         if let Some(m) = &self.t_net.more {
-            m.set_visible(s.wifi_device);
+            // Sem Wi-Fi e sem nenhuma VPN, a seta é o caminho para adicionar uma.
+            m.set_visible(s.wifi_device || (s.managed && self.vpns.borrow().is_empty()));
         }
         if !s.wifi_device {
             self.leave("wifi");
@@ -671,10 +684,41 @@ impl Island {
         });
 
         self.goto(&self.volume.more, "sound", |_| {});
-        for (tile, page) in [(&self.t_net, "wifi"), (&self.t_bt, "bluetooth"), (&self.t_energy, "energy")] {
+        self.goto(self.t_vpn.more.as_ref().unwrap(), "vpn", |me| me.fill_vpn());
+        let me = Rc::downgrade(self);
+        self.t_net.more.as_ref().unwrap().connect_clicked(move |_| {
+            let Some(me) = me.upgrade() else { return };
+            let wifi = me.net.borrow().wifi_device;
+            if wifi {
+                me.open_wifi()
+            } else {
+                me.fill_vpn()
+            }
+            me.stack.set_visible_child_name(if wifi { "wifi" } else { "vpn" });
+        });
+        let me = Rc::downgrade(self);
+        self.t_vpn.main.connect_clicked(move |_| {
+            let Some(me) = me.upgrade() else { return };
+            me.note.set_visible(false);
+            me.spawn(|me, c| async move {
+                let all = me.vpns.borrow().clone();
+                let on: Vec<&Vpn> = all.iter().filter(|v| v.state != vpn::State::Off).collect();
+                if on.is_empty() {
+                    if let Some(v) = vpn::favourite(&all) {
+                        me.t_vpn.set(false, &tf!("Conectando a {}", v.name));
+                        me.start_vpn(&c, v).await;
+                    }
+                } else {
+                    for v in on {
+                        me.report(&me.t_vpn, vpn::turn_off(&c, v).await);
+                    }
+                }
+                me.refresh_vpn(&c).await;
+            });
+        });
+        for (tile, page) in [(&self.t_bt, "bluetooth"), (&self.t_energy, "energy")] {
             let more = tile.more.as_ref().unwrap();
             match page {
-                "wifi" => self.goto(more, page, |me| me.open_wifi()),
                 "bluetooth" => self.goto(more, page, |me| me.open_bt()),
                 _ => self.goto(more, page, |_| {}),
             }
@@ -791,6 +835,7 @@ impl Island {
             if me.popup.is_open() {
                 me.live.borrow_mut().extend(w);
             }
+            me.refresh_vpn(&c).await;
             me.refresh_net(&c).await;
             me.refresh_bt(&c).await;
             me.refresh_energy(&c).await;
@@ -833,6 +878,7 @@ impl Island {
             (&self.t_energy, self.t_energy.works.get()),
             (&self.t_mic, self.t_mic.works.get()),
             (&self.t_plane, wifi || blue),
+            (&self.t_vpn, !self.vpns.borrow().is_empty()),
             (&self.t_shot, true),
         ]
         .into_iter()
@@ -1284,6 +1330,99 @@ impl Island {
         }
     }
 
+    // VPN.
+
+    async fn refresh_vpn(self: &Rc<Self>, c: &gio::DBusConnection) {
+        let all = vpn::all(c).await;
+        let on = all.iter().find(|v| v.state == vpn::State::On);
+        let detail = match on.or_else(|| all.iter().find(|v| v.state == vpn::State::Turning)) {
+            Some(v) if v.state == vpn::State::On => tf!("Conectado a {}", v.name),
+            Some(v) => tf!("Conectando a {}", v.name),
+            None => tr("Desligada").into(),
+        };
+        self.t_vpn.set(on.is_some(), &detail);
+        let changed = *self.vpns.borrow() != all;
+        *self.vpns.borrow_mut() = all;
+        self.layout();
+        if changed && self.stack.visible_child_name().is_some_and(|p| p == "vpn") {
+            self.fill_vpn();
+        }
+    }
+
+    /// Liga e mostra o que deu errado. Sem a senha certa, abre a janela que pergunta.
+    async fn start_vpn(self: &Rc<Self>, c: &gio::DBusConnection, v: &Vpn) {
+        match vpn::turn_on(c, v).await {
+            Ok(()) => {}
+            Err(vpn::Failed::Login) => {
+                self.popup.close();
+                vpn::open_login(v);
+            }
+            Err(vpn::Failed::Other(e)) => {
+                self.p_vpn.say(&e);
+                self.note.set_label(&e);
+                self.note.set_visible(true);
+            }
+        }
+    }
+
+    fn fill_vpn(self: &Rc<Self>) {
+        ui::clear(&self.p_vpn.list);
+        self.p_vpn.say("");
+        for v in self.vpns.borrow().iter() {
+            let detail = match v.state {
+                vpn::State::On => tr("Conectado"),
+                vpn::State::Turning => tr("Conectando…"),
+                vpn::State::Off => tr("Desligada"),
+            };
+            let (me, one) = (Rc::downgrade(self), v.clone());
+            let b = self.p_vpn.row("shield", &v.name, detail, v.state == vpn::State::On, move |_| {
+                let (Some(me), v) = (me.upgrade(), one.clone()) else { return };
+                me.p_vpn.say(&format!(
+                    "{} {}…",
+                    if v.state == vpn::State::Off { tr("Conectando a") } else { tr("Desconectando de") },
+                    v.name
+                ));
+                me.spawn(move |me, c| async move {
+                    if v.state == vpn::State::Off {
+                        me.start_vpn(&c, &v).await;
+                    } else {
+                        me.report(&me.t_vpn, vpn::turn_off(&c, &v).await);
+                        me.p_vpn.say("");
+                    }
+                    me.refresh_vpn(&c).await;
+                });
+            });
+            let (me, v, anchor) = (Rc::downgrade(self), v.clone(), b.downgrade());
+            ui::on_right_click(&b, move || {
+                let Some(a) = anchor.upgrade() else { return };
+                let mut entries: Vec<ui::Entry> = Vec::new();
+                if v.login {
+                    let (me, v) = (me.clone(), v.clone());
+                    let ask = move || {
+                        me.upgrade().inspect(|me| me.popup.close());
+                        vpn::open_login(&v);
+                    };
+                    entries.push((tr("Mudar o usuário e a senha").into(), Box::new(ask)));
+                }
+                let (me, v) = (me.clone(), v.clone());
+                let remove = move || {
+                    let (Some(me), v) = (me.upgrade(), v.clone()) else { return };
+                    me.spawn(move |me, c| async move {
+                        me.report(&me.t_vpn, vpn::remove(&c, &v).await);
+                        me.refresh_vpn(&c).await;
+                    });
+                };
+                entries.push((tr("Remover esta VPN").into(), Box::new(remove)));
+                ui::menu(&a, gtk::PositionType::Bottom, entries);
+            });
+        }
+        let me = Rc::downgrade(self);
+        self.p_vpn.row("plus", tr("Adicionar de um arquivo"), tr("WireGuard ou OpenVPN"), false, move |_| {
+            me.upgrade().inspect(|me| me.popup.close());
+            vpn::open_add();
+        });
+    }
+
     // Wi-Fi.
 
     fn open_wifi(self: &Rc<Self>) {
@@ -1349,6 +1488,16 @@ impl Island {
                 });
             }
             b.set_sensitive(n.active || n.is_saved() || n.security != net::Security::Enterprise);
+        }
+        // Com uma VPN salva, ela tem o seu próprio botão no painel.
+        if self.vpns.borrow().is_empty() {
+            let me = Rc::downgrade(self);
+            self.p_wifi.row("shield", "VPN", tr("Adicionar de um arquivo"), false, move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.fill_vpn();
+                    me.stack.set_visible_child_name("vpn");
+                }
+            });
         }
         let error = self.wifi_error.borrow().clone();
         self.p_wifi.say(if !self.net.borrow().wifi_on {
