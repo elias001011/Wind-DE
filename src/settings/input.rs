@@ -1,6 +1,6 @@
 //! Página Teclado e mouse. Os atalhos ficam em `keys`.
 
-use super::{App, Card, choice, head, keys, more, page, parts, pick, range, slider, switch};
+use super::{App, Card, choice, head, keys, more, page, parts_from, pick, range, slider, switch};
 use crate::config::{self, Input, Swap};
 use crate::i18n::{portuguese, tr};
 use crate::session;
@@ -43,11 +43,15 @@ fn has_touchpad(devices: &str) -> bool {
 pub fn build(app: &Rc<App>) -> gtk::Widget {
     let touchpad = has_touchpad(&std::fs::read_to_string("/proc/bus/input/devices").unwrap_or_default());
     let (k, m, s) = (app.clone(), app.clone(), app.clone());
-    parts(vec![
-        (tr("Teclado"), Box::new(move || keyboard(&k))),
-        (if touchpad { tr("Mouse e touchpad") } else { tr("Mouse") }, Box::new(move || mouse(&m, touchpad))),
-        (tr("Atalhos"), Box::new(move || keys::build(&s))),
-    ])
+    let first = if app.to_keys.take() { 2 } else { 0 };
+    parts_from(
+        first,
+        vec![
+            (tr("Teclado"), Box::new(move || keyboard(&k))),
+            (if touchpad { tr("Mouse e touchpad") } else { tr("Mouse") }, Box::new(move || mouse(&m, touchpad))),
+            (tr("Atalhos"), Box::new(move || keys::build(&s))),
+        ],
+    )
     .upcast()
 }
 

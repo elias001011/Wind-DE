@@ -32,6 +32,7 @@ pub const GROUPS: [(&str, &[Key]); 4] = [
             key("copiar", "Histórico do copiar e colar", &["W-v"]),
             key("dock", "Dock pelo teclado", &["W-t"]),
             key("ilha", "Ilha e bandeja pelo teclado", &["W-b"]),
+            key("rapidos", "Botão de atalhos", &["W-s"]),
             key("mouse", "Mouse pelo teclado", &["W-m"]),
             key("leitor", "Leitor de tela", &["W-A-s"]),
         ],
@@ -90,6 +91,24 @@ pub struct Own {
     pub group: String,
     pub keys: String,
     pub run: Run,
+    /// Nome e ícone que a pessoa deu a um comando. Um aplicativo usa os dele.
+    pub name: Option<String>,
+    pub icon: Option<String>,
+    /// Aparece no botão de atalhos.
+    pub quick: bool,
+}
+
+/// Ícones para um comando. O primeiro é o de quem não escolheu nenhum.
+pub const ICONS: [&str; 16] = [
+    "terminal", "star", "gamepad", "video", "camera", "music", "folder", "globe", "mail", "monitor", "sun", "moon", "download", "restart",
+    "lock", "power",
+];
+
+impl Own {
+    /// O ícone de um comando. O nome vem de um arquivo: só vale um dos nossos.
+    pub fn icon(&self) -> &'static str {
+        ICONS.iter().find(|i| Some(**i) == self.icon.as_deref()).unwrap_or(&ICONS[0])
+    }
 }
 
 /// O que a pessoa mudou e criou.
@@ -130,7 +149,14 @@ impl Keys {
         for group in file.groups().iter().filter(|g| g.starts_with(OWN)) {
             let run = text(group, "aplicativo").map(Run::App).or_else(|| text(group, "comando").map(Run::Command));
             if let Some(run) = run {
-                own.push(Own { group: group.to_string(), keys: combo(group, "teclas").unwrap_or(NONE.into()), run });
+                own.push(Own {
+                    group: group.to_string(),
+                    keys: combo(group, "teclas").unwrap_or(NONE.into()),
+                    run,
+                    name: text(group, "nome"),
+                    icon: text(group, "icone"),
+                    quick: text(group, "no_botao").as_deref() == Some("true"),
+                });
             }
         }
         Keys { changed, own }
@@ -390,7 +416,14 @@ mod tests {
     #[test]
     fn sabe_quem_ja_usa() {
         let mut k = changed(&[("dock", "W-j")]);
-        k.own.push(Own { group: "atalho 1".into(), keys: "W-Return".into(), run: Run::App("foot.desktop".into()) });
+        k.own.push(Own {
+            group: "atalho 1".into(),
+            keys: "W-Return".into(),
+            run: Run::App("foot.desktop".into()),
+            name: None,
+            icon: None,
+            quick: false,
+        });
         let who = |c: &str, zoom: bool| k.user(c, RC, if zoom { &["W-0"] } else { &[] });
         assert_eq!(who("W-a", false), Some(User::Wind("painel")));
         assert_eq!(who("S-W-S", false), Some(User::Wind("area")));
@@ -405,7 +438,7 @@ mod tests {
 
     #[test]
     fn comando_da_pessoa_nao_quebra_o_arquivo() {
-        let own = |run| Own { group: "atalho 1".into(), keys: "W-x".into(), run };
+        let own = |run| Own { group: "atalho 1".into(), keys: "W-x".into(), run, name: None, icon: None, quick: false };
         let k =
             Keys { changed: vec![], own: vec![own(Run::Command("echo \"a\" > ~/x && b='1'".into())), own(Run::App("a b.desktop".into()))] };
         let lines = k.own_lines();
@@ -417,12 +450,13 @@ mod tests {
     #[test]
     fn le_do_arquivo_e_ignora_o_que_nao_serve() {
         let kf = glib::KeyFile::new();
-        let text = "[atalhos]\npainel=W-p\nilha=\"><x\ninventado=W-y\n[atalho 1]\nteclas=W-Return\naplicativo=foot.desktop\n[atalho 2]\nteclas=W-k\n[atalho 3]\ncomando=x\n";
+        let text = "[atalhos]\npainel=W-p\nilha=\"><x\ninventado=W-y\n[atalho 1]\nteclas=W-Return\naplicativo=foot.desktop\n[atalho 2]\nteclas=W-k\n[atalho 3]\ncomando=x\nnome=Teste\nicone=\"><x\nno_botao=true\n";
         kf.load_from_data(text, glib::KeyFileFlags::NONE).unwrap();
         let k = Keys::read(&kf);
         assert_eq!(k.changed, [("painel".to_string(), "W-p".to_string())]);
         assert_eq!(k.own.len(), 2);
         assert_eq!((k.own[1].keys.as_str(), &k.own[1].run), (NONE, &Run::Command("x".into())));
+        assert_eq!((k.own[1].name.as_deref(), k.own[1].icon(), k.own[1].quick, k.own[0].quick), (Some("Teste"), "terminal", true, false));
     }
 
     #[test]

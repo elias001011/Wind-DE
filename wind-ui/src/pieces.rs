@@ -101,13 +101,18 @@ pub fn on_menu_key(w: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
 
 /// Partes de uma página, uma de cada vez, escolhidas no alto. Cada uma é montada quando aparece.
 pub fn parts(all: Vec<(&'static str, Box<dyn Fn() -> gtk::Widget>)>) -> gtk::Box {
+    parts_from(0, all)
+}
+
+/// O mesmo, já aberta na parte `at`.
+pub fn parts_from(at: usize, all: Vec<(&'static str, Box<dyn Fn() -> gtk::Widget>)>) -> gtk::Box {
     let root = page();
     let bar = gtk::Box::builder().css_classes(["set-segments"]).homogeneous(true).margin_bottom(px(18)).build();
     let body = page();
     root.append(&bar);
     root.append(&body);
-    let mut first: Option<gtk::ToggleButton> = None;
-    for (name, build) in all {
+    let (mut first, mut open): (Option<gtk::ToggleButton>, Option<gtk::ToggleButton>) = (None, None);
+    for (i, (name, build)) in all.into_iter().enumerate() {
         let b = gtk::ToggleButton::builder().label(name).css_classes(["set-segment"]).build();
         b.set_group(first.as_ref());
         let body = body.clone();
@@ -118,9 +123,12 @@ pub fn parts(all: Vec<(&'static str, Box<dyn Fn() -> gtk::Widget>)>) -> gtk::Box
             }
         });
         bar.append(&b);
+        if i == at {
+            open = Some(b.clone());
+        }
         first.get_or_insert(b);
     }
-    if let Some(b) = first {
+    if let Some(b) = open {
         b.set_active(true);
     }
     root

@@ -3376,3 +3376,45 @@ msgstr "invalid checksum"
 
 msgid "um dos pacotes sem uso é do sistema"
 msgstr "one of the unused packages belongs to the system"
+
+msgid "Botão de atalhos"
+msgstr "Shortcut button"
+
+msgid "Fica do outro lado da ilha, com os atalhos marcados."
+msgstr "Sits opposite the island, with the shortcuts you star."
+
+msgid "Numa janela"
+msgstr "In a window"
+
+msgid "Em fila"
+msgstr "In a row"
+
+msgid "Mostrar no botão de atalhos"
+msgstr "Show on the shortcut button"
+
+msgid "A estrela põe o atalho no botão. Clique em um atalho para trocar as teclas."
+msgstr "The star puts a shortcut on the button. Click a shortcut to change its keys."
+
+msgid "Tirar do botão"
+msgstr "Remove from the button"
+
+msgid "Configurar atalhos"
+msgstr "Shortcut settings"
+
+msgid "Marque com a estrela os atalhos que devem aparecer aqui."
+msgstr "Star the shortcuts you want to see here."
+
+msgid "Escolher atalhos"
+msgstr "Choose shortcuts"
+
+msgid "Nome, se quiser"
+msgstr "Name (optional)"
+
+msgid "Ícone {}"
+msgstr "Icon {}"
+
+msgid "Escolha a combinação, ou crie sem teclas, para usar só pelo botão. Esc cancela."
+msgstr "Choose the keys, or create it without any and use it from the button. Esc cancels."
+
+msgid "Mudar comando, nome e ícone"
+msgstr "Change command, name and icon"

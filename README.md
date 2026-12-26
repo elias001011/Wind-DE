@@ -101,6 +101,7 @@ Estes são os de fábrica. Em Configurações, **Teclado e mouse**, **Atalhos**,
 | Super + 1 a 9 | Abrir ou trazer o aplicativo daquele lugar da dock |
 | Super + T | Usar a dock pelo teclado |
 | Super + B | Usar a ilha e a bandeja pelo teclado |
+| Super + S | Lista do botão de atalhos (o botão vem desligado; a escolha fica em Teclado e mouse) |
 | Super + L | Bloquear a tela |
 | Super + E | Arquivos |
 | Super + setas | Encaixar, maximizar e restaurar a janela |

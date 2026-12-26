@@ -35,6 +35,8 @@
     <!-- Dock e ilha pelo teclado: setas andam, Enter abre, a tecla de menu mostra as opções e Esc sai. -->
     <keybind key="W-t"><action name="Execute" command="wind-shell dock" /></keybind>
     <keybind key="W-b"><action name="Execute" command="wind-shell ilha" /></keybind>
+    <!-- Só faz alguma coisa com o botão de atalhos ligado. -->
+    <keybind key="W-s"><action name="Execute" command="wind-shell rapidos" /></keybind>
     <keybind key="W-1"><action name="Execute" command="wind-shell app1" /></keybind>
     <keybind key="W-2"><action name="Execute" command="wind-shell app2" /></keybind>
     <keybind key="W-3"><action name="Execute" command="wind-shell app3" /></keybind>

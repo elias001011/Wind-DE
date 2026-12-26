@@ -30,6 +30,8 @@ pub struct Data {
     /// A barra se abre do centro em toda entrada, e não só na primeira.
     pub open_always: bool,
     pub bar: Bar,
+    /// Botão de atalhos, do outro lado da ilha.
+    pub quick: Quick,
     pub windows: Windows,
     pub night: Night,
     /// Conector do monitor onde ficam a dock e a ilha. Vazio é o primeiro.
@@ -190,6 +192,21 @@ impl Default for Bar {
     fn default() -> Self {
         Bar { full: false, side: Side::Bottom, size: 68, clear: 0, hide: false, start: true }
     }
+}
+
+/// Como o botão de atalhos mostra os que a pessoa marcou.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Quick {
+    Off,
+    /// Um botão só, que abre a lista com os nomes.
+    Window,
+    /// Um ícone para cada atalho.
+    Row,
+}
+
+impl Quick {
+    pub const ALL: [(Quick, &str, &str); 3] =
+        [(Quick::Off, "nao", "Desligado"), (Quick::Window, "janela", "Numa janela"), (Quick::Row, "fila", "Em fila")];
 }
 
 /// Um valor para quando está na tomada e outro para a bateria.
@@ -475,6 +492,7 @@ fn parse() -> Data {
             hide: flag("dock", "ocultar", false),
             start: flag("dock", "botao_wind", true),
         },
+        quick: pick(&Quick::ALL, text("dock", "atalhos")),
         windows: Windows {
             snap: flag("janelas", "encaixar", true),
             maximize: flag("janelas", "maximizar", true),

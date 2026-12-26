@@ -171,11 +171,28 @@ pub fn bar(app: &gtk::Application, name: &str) -> gtk::ApplicationWindow {
     w
 }
 
-/// Prende a barra no lado escolhido. `corner` é a ilha, que fica no canto.
-pub fn place_bar(w: &gtk::ApplicationWindow, corner: bool) {
+/// O lugar de uma barra ao longo da borda.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Seat {
+    /// A dock.
+    Middle,
+    /// A ilha.
+    End,
+    /// O botão de atalhos.
+    Start,
+}
+
+/// Prende a barra no lado escolhido.
+pub fn place_bar(w: &gtk::ApplicationWindow, seat: Seat) {
     let b = look();
     let edge = edge();
-    let corner_edge = if b.side.vertical() { Edge::Bottom } else { Edge::Right };
+    let corner = seat != Seat::Middle;
+    let corner_edge = match (seat, b.side.vertical()) {
+        (Seat::Start, true) => Edge::Top,
+        (Seat::Start, false) => Edge::Left,
+        (_, true) => Edge::Bottom,
+        (_, false) => Edge::Right,
+    };
     w.set_monitor(main_monitor().as_ref());
     let across = if b.side.vertical() { [Edge::Top, Edge::Bottom] } else { [Edge::Left, Edge::Right] };
     for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
@@ -196,17 +213,20 @@ pub fn place_bar(w: &gtk::ApplicationWindow, corner: bool) {
     w.set_exclusive_zone(if corner || b.hide { -1 } else { zone });
 }
 
-/// Onde uma janela encosta nas barras: pontos 3 px para dentro da tela, ao longo da dock e da ilha, em um
-/// monitor de `screen`. `dock` e `island` são os comprimentos delas, sem a sombra.
-pub fn reach(screen: (i32, i32), dock: i32, island: i32) -> Vec<(i32, i32)> {
+/// Onde uma janela encosta nas barras: pontos 3 px para dentro da tela, ao longo delas, em um monitor
+/// de `screen`. `dock`, `island` e `quick` são os comprimentos delas, sem a sombra; sem o botão de atalhos, `quick` é 0.
+pub fn reach(screen: (i32, i32), dock: i32, island: i32, quick: i32) -> Vec<(i32, i32)> {
     /// Mais curto do que qualquer janela.
     const STEP: i32 = 48;
     let b = look();
     let (long, deep) = if b.side.vertical() { (screen.1, screen.0) } else { screen };
-    let ranges = match b.full {
+    let mut ranges = match b.full {
         true => vec![(0, long - 1)],
         false => vec![((long - dock) / 2, (long + dock) / 2), (long - SIDE - island, long - SIDE)],
     };
+    if !b.full && quick > 0 {
+        ranges.push((SIDE, SIDE + quick));
+    }
     let far = px(b.size) + if b.full { 0 } else { BOTTOM } + 3;
     let across = if matches!(b.side, Side::Top | Side::Left) { far } else { deep - 1 - far };
     let along = ranges.into_iter().flat_map(|(a, b)| {
@@ -295,6 +315,8 @@ pub enum Spot {
     Middle,
     /// No canto da ilha.
     Corner,
+    /// Junto do botão de atalhos.
+    Quick,
     /// Na tela inteira, por baixo da dock e da ilha.
     Screen,
     /// Na área que sobra para as janelas, toda transparente: quem usa desenha o que quiser nela.
@@ -392,6 +414,14 @@ impl Popup {
         }
         let along = match self.spot == Spot::Corner {
             true => End,
+            // Na barra inteira ele fica junto da ilha.
+            false if self.spot == Spot::Quick => {
+                if look().full {
+                    End
+                } else {
+                    Start
+                }
+            }
             // Na barra inteira os ícones começam na ponta, e o menu abre em cima do botão dele.
             false if look().full => Start,
             false => Center,

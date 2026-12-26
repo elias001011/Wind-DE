@@ -4,7 +4,8 @@ use crate::config::Bar;
 use crate::dock::Dock;
 use crate::island::Island;
 use crate::opening::Opening;
-use crate::ui::{self, px};
+use crate::quick::QuickKeys;
+use crate::ui::{self, Seat, px};
 use crate::wl::{self, Commands};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -24,6 +25,7 @@ const CLEAR: Duration = Duration::from_millis(120);
 pub struct Bars {
     dock: Rc<Dock>,
     island: Rc<Island>,
+    quick: Rc<QuickKeys>,
     /// Faixa fina na borda que traz as barras de volta. Só existe na tela com "ocultar" ligado.
     border: gtk::ApplicationWindow,
     /// O tempo da gravação em andamento, ao lado da ilha.
@@ -35,14 +37,21 @@ pub struct Bars {
     /// Uma janela está em cima das barras: diz a vigia ou, para as janelas transparentes, a lista de janelas.
     covered: Cell<bool>,
     maximized: Cell<bool>,
-    /// O mouse está em cima da dock, da ilha ou da faixa da borda.
-    over: [Cell<bool>; 3],
+    /// O mouse está em cima da dock, da ilha, do botão de atalhos ou da faixa da borda.
+    over: [Cell<bool>; 4],
     /// Muda a cada pedido, para uma espera antiga não valer.
     round: Cell<u32>,
 }
 
 impl Bars {
-    pub fn new(app: &gtk::Application, dock: Rc<Dock>, island: Rc<Island>, record: gtk::Box, screen: Commands) -> Rc<Self> {
+    pub fn new(
+        app: &gtk::Application,
+        dock: Rc<Dock>,
+        island: Rc<Island>,
+        quick: Rc<QuickKeys>,
+        record: gtk::Box,
+        screen: Commands,
+    ) -> Rc<Self> {
         let border = gtk::ApplicationWindow::builder().application(app).css_classes(["wind-bar", "wind-border"]).build();
         // Sem tamanho próprio, o GTK faria uma faixa de 200 px.
         border.set_default_size(2, 2);
@@ -56,6 +65,7 @@ impl Bars {
         let me = Rc::new(Bars {
             dock,
             island,
+            quick,
             border,
             record,
             shown: Cell::new(true),
@@ -66,7 +76,7 @@ impl Bars {
             over: Default::default(),
             round: Cell::default(),
         });
-        for (i, w) in [&me.dock.window, &me.island.window, &me.border].into_iter().enumerate() {
+        for (i, w) in [&me.dock.window, &me.island.window, &me.quick.window, &me.border].into_iter().enumerate() {
             w.connect_close_request(|w| {
                 w.set_visible(false);
                 glib::Propagation::Stop
@@ -143,10 +153,10 @@ impl Bars {
         ui::set_look(look);
         let (dock, island) = (&self.dock, &self.island);
         let axis = ui::axis();
-        for w in [&dock.window, &island.window, &self.border] {
+        for w in [&dock.window, &island.window, &self.quick.window, &self.border] {
             w.set_visible(false);
         }
-        for shell in [&dock.shell, &island.shell] {
+        for shell in self.shells() {
             ui::clear(shell);
             shell.set_orientation(axis);
         }
@@ -155,7 +165,7 @@ impl Bars {
             true => "vertical",
             false => "horizontal",
         };
-        for (pill, name) in [(&dock.pill, "dock"), (&island.pill, "island")] {
+        for (pill, name) in [(&dock.pill, "dock"), (&island.pill, "island"), (&self.quick.pill, "island")] {
             pill.set_css_classes(&["pill", name, side]);
             let (w, h) = if look.side.vertical() { (ui::bar_thickness(), -1) } else { (-1, ui::bar_thickness()) };
             pill.set_size_request(w, h);
@@ -165,27 +175,24 @@ impl Bars {
         if look.full {
             let space = gtk::Box::builder().hexpand(!look.side.vertical()).vexpand(look.side.vertical()).build();
             dock.shell.append(&space);
+            dock.shell.append(&self.quick.pill);
             dock.shell.append(&island.pill);
         } else {
             island.shell.append(&island.pill);
+            self.quick.shell.append(&self.quick.pill);
         }
         let away = away_class(look);
-        for shell in [&dock.shell, &island.shell] {
+        for shell in self.shells() {
             shell.set_css_classes(&[if look.full { "bar-full" } else { "bar-loose" }, away]);
             shell.remove_css_class("away");
         }
 
-        let screen = ui::screen().unwrap_or((1920, 1080));
-        let length = if look.side.vertical() { screen.1 } else { screen.0 };
-        // A bandeja pode aparecer depois: conta com ela.
-        let island_length = island.pill.measure(axis, -1).1 + ui::bar_px(44);
-        let start = if look.start { ui::bar_px(74) } else { ui::bar_px(20) };
-        let room = if look.full { length - island_length - start - px(24) } else { length - 2 * (island_length + px(24)) - start };
-        dock.lay(room);
+        self.share();
         self.place_record();
 
-        ui::place_bar(&dock.window, false);
-        ui::place_bar(&island.window, true);
+        ui::place_bar(&dock.window, Seat::Middle);
+        ui::place_bar(&island.window, Seat::End);
+        ui::place_bar(&self.quick.window, Seat::Start);
         for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             self.border.set_anchor(e, dock.window.is_anchor(e));
         }
@@ -199,6 +206,38 @@ impl Bars {
         self.present();
         self.watch();
         self.leave();
+    }
+
+    /// Divide o comprimento da tela entre a dock, a ilha e o botão de atalhos.
+    fn share(&self) {
+        let (look, axis) = (ui::look(), ui::axis());
+        let screen = ui::screen().unwrap_or((1920, 1080));
+        let length = if look.side.vertical() { screen.1 } else { screen.0 };
+        // A bandeja pode aparecer depois: conta com ela.
+        let island = self.island.pill.measure(axis, -1).1 + ui::bar_px(44);
+        // Dos dois lados da dock o espaço é o mesmo: os atalhos usam o que a ilha já toma ou um sexto da tela.
+        self.quick.lay(island.max(length / 6));
+        let quick = if self.quick.on() { self.quick.pill.measure(axis, -1).1 } else { 0 };
+        let start = if look.start { ui::bar_px(74) } else { ui::bar_px(20) };
+        let taken = if look.full { island + quick + px(24) } else { 2 * (island.max(quick) + px(24)) };
+        self.dock.lay(length - taken - start);
+    }
+
+    /// Os atalhos marcados mudaram: refaz só o que depende deles.
+    pub fn refresh_quick(&self) {
+        if !self.quick.on() || !self.quick.stale() {
+            return;
+        }
+        self.share();
+        self.place_record();
+        for w in self.windows() {
+            ui::fit_bar(&w);
+        }
+        self.watch();
+    }
+
+    fn shells(&self) -> [&gtk::Box; 3] {
+        [&self.dock.shell, &self.island.shell, &self.quick.shell]
     }
 
     /// Uma janela maximizada chega às barras mesmo que seja transparente e o compositor não a conte como coberta.
@@ -215,7 +254,12 @@ impl Bars {
         let long = |w: &gtk::Box| w.measure(ui::axis(), -1).1 - 2 * ui::SHADE;
         let spots = monitor().filter(|_| ui::look().hide).map(|m| wl::Spots {
             output: m.connector().unwrap_or_default().into(),
-            points: ui::reach((m.geometry().width(), m.geometry().height()), long(&self.dock.pill), long(&self.island.pill)),
+            points: ui::reach(
+                (m.geometry().width(), m.geometry().height()),
+                long(&self.dock.pill),
+                long(&self.island.pill),
+                if self.quick.on() { long(&self.quick.pill) } else { 0 },
+            ),
         });
         if *self.watched.borrow() != spots {
             self.watched.replace(spots.clone());
@@ -279,7 +323,8 @@ impl Bars {
             if along { "along" } else { "across" },
         ]);
         // Na barra inteira ele divide o espaço com todos: apertado, fica só o botão de parar.
-        let left = if vertical { screen.1 } else { screen.0 } - long(&self.dock.pill) - long(&self.island.pill);
+        let quick = if self.quick.on() { long(&self.quick.pill) } else { 0 };
+        let left = if vertical { screen.1 } else { screen.0 } - long(&self.dock.pill) - long(&self.island.pill) - quick;
         let mut child = self.record.first_child();
         while let Some(c) = child {
             child = c.next_sibling();
@@ -325,6 +370,9 @@ impl Bars {
         let mut out = vec![self.dock.window.clone()];
         if !ui::look().full {
             out.push(self.island.window.clone());
+            if self.quick.on() {
+                out.push(self.quick.window.clone());
+            }
         }
         out
     }
@@ -357,7 +405,7 @@ impl Bars {
 
     /// Põe as barras por cima da tela de áreas, que ocupa tudo.
     pub fn above(&self, on: bool) {
-        for w in [&self.dock.window, &self.island.window, &self.border] {
+        for w in [&self.dock.window, &self.island.window, &self.quick.window, &self.border] {
             w.set_layer(if on { Layer::Overlay } else { Layer::Top });
         }
     }
@@ -367,11 +415,11 @@ impl Bars {
         if !ui::look().hide || self.shown.replace(true) {
             return;
         }
-        for shell in [&self.dock.shell, &self.island.shell] {
+        for shell in self.shells() {
             shell.add_css_class("away");
         }
         self.windows().iter().for_each(|w| w.present());
-        let shells = [self.dock.shell.clone(), self.island.shell.clone()];
+        let shells = self.shells().map(Clone::clone);
         // No quadro seguinte, para o deslize começar de fora da tela.
         glib::timeout_add_local_once(Duration::from_millis(16), move || {
             shells.iter().for_each(|s| s.remove_css_class("away"));
@@ -395,7 +443,7 @@ impl Bars {
                 return;
             }
             me.shown.set(false);
-            for shell in [&me.dock.shell, &me.island.shell] {
+            for shell in me.shells() {
                 shell.add_css_class("away");
             }
             glib::timeout_add_local_once(SLIDE, move || {

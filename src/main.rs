@@ -55,6 +55,7 @@ mod power;
 mod printers;
 mod programs;
 mod proxy;
+mod quick;
 mod record;
 mod report;
 mod secret;
@@ -86,7 +87,7 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 42] = [
+const COMMANDS: [&str; 43] = [
     "menu",
     "layouts",
     "fundo",
@@ -120,6 +121,7 @@ const COMMANDS: [&str; 42] = [
     share::OFF,
     "dock",
     "ilha",
+    "rapidos",
     "app1",
     "app2",
     "app3",
@@ -141,6 +143,7 @@ Sem comando, inicia a interface. Com a interface aberta:
   painel         abre ou fecha o painel do sistema
   notificacoes   abre ou fecha a lista de notificações
   dock, ilha     leva o teclado para a dock ou para a ilha
+  rapidos        abre a lista do botão de atalhos, se ele estiver ligado
   app1 a app9    abre ou troca para o aplicativo daquele lugar da dock
   terminal       abre o terminal
   arquivos       abre a pasta pessoal no gerenciador de arquivos
@@ -395,7 +398,8 @@ fn start(app: &gtk::Application) {
     let rules = energy::Rules::start(config.clone(), screen.clone(), notices.clone());
     let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app), drives::Drives::new(notices.clone()));
     let recorder = record::Recorder::new(app, notices.clone());
-    let bars = bars::Bars::new(app, dock.clone(), island.clone(), recorder.pill.clone(), screen.clone());
+    let quick = quick::QuickKeys::new(app, config.clone());
+    let bars = bars::Bars::new(app, dock.clone(), island.clone(), quick.clone(), recorder.pill.clone(), screen.clone());
     glib::spawn_future_local(polkit::serve());
     glib::spawn_future_local(listen_lock());
     clock.sync();
@@ -487,7 +491,7 @@ fn start(app: &gtk::Application) {
         let (config, rules, bars, menu, icons) = (config.clone(), rules.clone(), bars.clone(), menu.clone(), icons.clone());
         move || {
             let (before, bar, always) = (config.get().look.clone(), config.get().bar, config.get().open_always);
-            let main_before = config.get().main_monitor.clone();
+            let (main_before, quick_before) = (config.get().main_monitor.clone(), config.get().quick);
             let menu_before = (config.get().menu.clone(), config.get().by_category, config.get().favorites.clone());
             config.reload();
             // O fuso ou a hora podem ter mudado nas configurações.
@@ -511,9 +515,11 @@ fn start(app: &gtk::Application) {
             }
             // A transparência é só cor: não precisa montar de novo.
             let main = config.get().main_monitor.clone();
-            if new_bar != (config::Bar { clear: new_bar.clear, ..bar }) || main != main_before {
+            if new_bar != (config::Bar { clear: new_bar.clear, ..bar }) || main != main_before || config.get().quick != quick_before {
                 ui::set_main_monitor(&main);
                 bars.arrange(new_bar);
+            } else {
+                bars.refresh_quick();
             }
             // Ligou a abertura: mostra como ela é.
             if config.get().open_always && !always && !look.still {
@@ -610,6 +616,7 @@ fn start(app: &gtk::Application) {
         ("captura-agora", Box::new(move || capture.now())),
         ("arquivos", Box::new(|| apps::open_uri(&gio::File::for_path(glib::home_dir()).uri()))),
         ("recarregar", Box::new(reload)),
+        ("rapidos", Box::new(move || quick.toggle())),
         ("dock", Box::new(move || d.focus())),
         ("ilha", Box::new(move || i.focus())),
         ("desligar", Box::new(|| dialog::confirm(power::Action::PowerOff))),

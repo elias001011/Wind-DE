@@ -27,7 +27,7 @@ mod windows;
 
 use wind_ui::pieces;
 pub use wind_ui::pieces::{
-    Card, Options, action, card_choice, choice, find, head, more, page, parts, row, say, slider, switch, switch_with, walk,
+    Card, Options, action, card_choice, choice, find, head, more, page, parts, parts_from, row, say, slider, switch, switch_with, walk,
 };
 use wind_ui::window::{self, Buttons};
 
@@ -38,7 +38,7 @@ use crate::icons;
 use crate::ui::{self, px};
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind.Configuracoes";
@@ -82,6 +82,8 @@ pub struct App {
     nav: gtk::ListBox,
     stack: gtk::Stack,
     badge: gtk::Label,
+    /// A parte de Teclado e mouse que abre primeiro, quando alguém pediu os atalhos.
+    pub to_keys: Cell<bool>,
     /// Tema de ícones do sistema. Guardado porque o aviso de mudança para quando ele some.
     icons: Option<gio::Settings>,
 }
@@ -156,7 +158,7 @@ impl App {
         over.add_overlay(&buttons.0);
         window.set_child(Some(&over));
 
-        let me = Rc::new(App { config, window, title, name, buttons, nav, stack, badge, icons });
+        let me = Rc::new(App { config, window, title, name, buttons, nav, stack, badge, to_keys: Cell::new(false), icons });
         me.place_buttons();
         let weak = Rc::downgrade(&me);
         me.nav.connect_row_selected(move |_, row| {
@@ -188,15 +190,29 @@ impl App {
     }
 
     /// Abre a página pelo nome; um nome desconhecido fica na atual.
-    pub fn go(&self, id: &str) {
+    pub fn go(self: &Rc<Self>, id: &str) {
         // Nome antigo da página.
         let id = if id == "inicio" { "aplicativos" } else { id };
+        let id = if id == "atalhos" {
+            self.to_keys.set(true);
+            // Montada de novo, a página abre na parte certa.
+            if let Some(old) = self.stack.child_by_name("teclado") {
+                self.stack.remove(&old);
+            }
+            "teclado"
+        } else {
+            id
+        };
         let at = PAGES.iter().position(|p| p.id == id);
         if at.is_none() && self.nav.selected_row().is_some() {
             return;
         }
         let row = self.nav.row_at_index(at.unwrap_or(0) as i32);
         self.nav.select_row(row.as_ref());
+        // Já escolhida, a lista não avisa, e a página pode ter acabado de sair.
+        if self.stack.child_by_name(PAGES[at.unwrap_or(0)].id).is_none() {
+            self.show(&PAGES[at.unwrap_or(0)]);
+        }
         if let Some(r) = row {
             r.grab_focus();
         }
@@ -261,7 +277,7 @@ impl App {
 fn shortcuts(app: &Rc<App>) -> gtk::ShortcutController {
     let all = gtk::ShortcutController::new();
     all.set_scope(gtk::ShortcutScope::Global);
-    let add = |keys: &str, f: Box<dyn Fn(&App)>| {
+    let add = |keys: &str, f: Box<dyn Fn(&Rc<App>)>| {
         let app = Rc::downgrade(app);
         let action = gtk::CallbackAction::new(move |_, _| {
             if let Some(a) = app.upgrade() {
