@@ -274,7 +274,7 @@ impl Page {
         trash.connect_clicked(move |b| {
             let (me, l, id, b) = (me.clone(), l.clone(), own.clone(), b.clone());
             glib::spawn_future_local(async move {
-                let lines = [tf!("{}. Depois disso não dá para voltar a ele.", when(&id))];
+                let lines = [tf!("{}. Depois disso não dá para voltar a esse momento.", when(&id))];
                 if dialog::ask("wind-restauracao", "trash", title, &lines, &[], tr("Apagar")).await {
                     me.work(&b, &l, tr("Apagando…"), vec!["restauracao".into(), "apagar".into(), id]);
                 }

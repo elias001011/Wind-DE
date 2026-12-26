@@ -1178,8 +1178,8 @@ msgstr "Delete the restore point from {}"
 msgid "Apagar este ponto?"
 msgstr "Delete this restore point?"
 
-msgid "{}. Depois disso não dá para voltar a ele."
-msgstr "{}. After this you can't go back to it."
+msgid "{}. Depois disso não dá para voltar a esse momento."
+msgstr "{}. After this you can't go back to that moment."
 
 msgid "Apagar"
 msgstr "Delete"
