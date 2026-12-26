@@ -164,6 +164,13 @@ fn subject(args: &str) -> Option<String> {
     if what == "nome" {
         return Some(tf!("Novo nome: {}", plain(rest)));
     }
+    if what == "idioma" {
+        return match rest {
+            "pt" => Some("Português (Brasil)".into()),
+            "en" => Some("English (United States)".into()),
+            _ => None,
+        };
+    }
     if what == "limpar" {
         let part = |w: &str| {
             Some(match w {

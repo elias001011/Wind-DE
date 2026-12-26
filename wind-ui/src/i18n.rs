@@ -33,7 +33,8 @@ pub fn portuguese() -> bool {
     *PT.get_or_init(|| cfg!(any(test, feature = "testes")) || speaks(|k| std::env::var(k).ok()))
 }
 
-fn speaks(var: impl Fn(&str) -> Option<String>) -> bool {
+/// Um ambiente com estas variáveis está em português?
+pub fn speaks(var: impl Fn(&str) -> Option<String>) -> bool {
     let get = |k| var(k).filter(|v| !v.is_empty());
     let Some(locale) = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(get) else { return false };
     // Como no gettext: LANGUAGE manda, menos quando não há idioma nenhum.

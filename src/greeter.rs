@@ -119,7 +119,7 @@ fn locale(files: &[String]) -> Vec<String> {
     files.iter().map(|f| f.lines().filter_map(line).collect::<Vec<_>>()).find(|v| !v.is_empty()).unwrap_or_default()
 }
 
-fn system_locale() -> Vec<String> {
+pub fn system_locale() -> Vec<String> {
     let files = ["/etc/locale.conf", "/etc/default/locale"].map(|f| std::fs::read_to_string(f).unwrap_or_default());
     locale(&files)
 }

@@ -32,6 +32,7 @@ pub struct Data {
     pub bar: Bar,
     /// Botão de atalhos, do outro lado da ilha.
     pub quick: Quick,
+    pub language: Language,
     pub windows: Windows,
     pub night: Night,
     /// Conector do monitor onde ficam a dock e a ilha. Vazio é o primeiro.
@@ -207,6 +208,23 @@ pub enum Quick {
 impl Quick {
     pub const ALL: [(Quick, &str, &str); 3] =
         [(Quick::Off, "nao", "Desligado"), (Quick::Window, "janela", "Numa janela"), (Quick::Row, "fila", "Em fila")];
+}
+
+/// Idioma da sessão. Cada um aparece escrito nele mesmo.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Language {
+    /// O escolhido na instalação.
+    System,
+    Portuguese,
+    English,
+}
+
+impl Language {
+    pub const ALL: [(Language, &str, &str); 3] = [
+        (Language::System, "sistema", "O do sistema"),
+        (Language::Portuguese, "pt", "Português (Brasil)"),
+        (Language::English, "en", "English (United States)"),
+    ];
 }
 
 /// Um valor para quando está na tomada e outro para a bateria.
@@ -492,6 +510,7 @@ fn parse() -> Data {
             hide: flag("dock", "ocultar", false),
             start: flag("dock", "botao_wind", true),
         },
+        language: pick(&Language::ALL, text("sistema", "idioma")),
         quick: pick(&Quick::ALL, text("dock", "atalhos")),
         windows: Windows {
             snap: flag("janelas", "encaixar", true),

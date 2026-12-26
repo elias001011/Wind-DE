@@ -12,6 +12,14 @@ for d in /var/lib/flatpak/exports/share "${XDG_DATA_HOME:-$HOME/.local/share}/fl
 done
 export XDG_DATA_DIRS="$data"
 
+# Idioma escolhido nas configurações, por cima do que o sistema usa. Sem ele instalado, fica o do sistema.
+idioma=$(sed -n '/^\[sistema\]/,/^\[/s/^idioma=//p' "${XDG_CONFIG_HOME:-$HOME/.config}/wind/wind.conf" 2>/dev/null)
+case "$idioma" in pt) idioma=pt_BR ;; en) idioma=en_US ;; *) idioma= ;; esac
+if [ -n "$idioma" ] && locale -a 2>/dev/null | grep -qixE "$idioma\.utf-?8"; then
+    unset LC_ALL LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES LC_PAPER LC_NAME LC_ADDRESS LC_TELEPHONE LC_MEASUREMENT LC_IDENTIFICATION
+    export LANG="$idioma.UTF-8" LANGUAGE="$idioma"
+fi
+
 # Documentos, Imagens e as outras pastas de uma conta nova, no idioma dela. Leva milésimos e não muda as que existem.
 [ -z "$WIND_NESTED" ] && command -v xdg-user-dirs-update >/dev/null && xdg-user-dirs-update
 
@@ -25,7 +33,7 @@ else
 fi
 
 if [ -z "$WIND_NESTED" ] && command -v dbus-update-activation-environment >/dev/null; then
-    dbus-update-activation-environment --systemd XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_DATA_DIRS DCONF_PROFILE QT_QPA_PLATFORMTHEME 2>/dev/null
+    dbus-update-activation-environment --systemd LANG LANGUAGE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_DATA_DIRS DCONF_PROFILE QT_QPA_PLATFORMTHEME 2>/dev/null
 fi
 # O que a Wind e o labwc avisam vai para o diário do systemd, que já cuida do tamanho. É de lá que sai o relato de erro.
 if [ -z "$WIND_NESTED" ] && command -v systemd-cat >/dev/null && [ -S /run/systemd/journal/stdout ]; then

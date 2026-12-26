@@ -1,8 +1,10 @@
-//! Página Data e hora.
+//! Página Data, hora e idioma.
 
-use super::{Card, action, head, page, row, say, switch_with};
+use super::{App, Card, action, head, page, pieces, row, say, switch_with};
+use crate::config::Language;
 use crate::datetime::{self, State, Zone};
 use crate::i18n::tr;
+use crate::language;
 use crate::ui::{self, px};
 use gtk::glib;
 use gtk::prelude::*;
@@ -21,7 +23,7 @@ struct Page {
     state: RefCell<Option<State>>,
 }
 
-pub fn build(_: &Rc<super::App>) -> gtk::Widget {
+pub fn build(app: &Rc<App>) -> gtk::Widget {
     let root = page();
     let (top, zone, found) = (page(), page(), page());
     let hint = tr("Procurar cidade ou país");
@@ -33,6 +35,10 @@ pub fn build(_: &Rc<super::App>) -> gtk::Widget {
     root.append(&zone);
     root.append(&entry);
     root.append(&found);
+    root.append(&head(tr("Idioma")));
+    let speech = page();
+    root.append(&speech);
+    fill_language(app, &speech, &Ok(()));
     let me = Rc::new(Page { top, zone, found, entry, all: RefCell::default(), state: RefCell::default() });
     let m = me.clone();
     me.entry.connect_changed(move |_| m.search());
@@ -49,6 +55,41 @@ pub fn build(_: &Rc<super::App>) -> gtk::Widget {
         me.read().await;
     });
     root.upcast()
+}
+
+/// A escolha do idioma e, quando ela ainda não vale, como fazer valer.
+fn fill_language(app: &Rc<App>, root: &gtk::Box, done: &Result<(), String>) {
+    ui::clear(root);
+    let now = app.config.get().language;
+    let waits = language::waits(now);
+    let detail = if waits { tr("Vale quando você sair e entrar de novo.") } else { tr("Da Wind e dos aplicativos, só na sua conta.") };
+    let name = Language::ALL.iter().find(|l| l.0 == now).map_or("", |l| tr(l.2));
+    let options = move || Language::ALL.iter().map(|l| (tr(l.2).to_string(), l.0 == now)).collect();
+    let (a, r) = (app.clone(), root.clone());
+    let line = pieces::choice_with(Some("text"), tr("Idioma"), detail, name, options, move |i| {
+        let (a, r) = (a.clone(), r.clone());
+        glib::spawn_future_local(async move {
+            r.set_sensitive(false);
+            let done = language::prepare(Language::ALL[i].0).await;
+            if done.is_ok() {
+                a.save("sistema", "idioma", Language::ALL[i].1);
+            }
+            fill_language(&a, &r, &done);
+            r.set_sensitive(true);
+        });
+    });
+    if let (Err(e), Some(row)) = (done, line.child().and_downcast::<gtk::Box>())
+        && !e.is_empty()
+    {
+        say(&row, e);
+    }
+    let card = Card::new();
+    card.add(&line);
+    if waits {
+        let out = tr("Sair agora");
+        card.add(&action(&row(Some("exit"), out, "", None), out, || crate::tell("sair")));
+    }
+    root.append(&card.0);
 }
 
 impl Page {

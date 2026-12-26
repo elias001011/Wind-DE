@@ -18,6 +18,7 @@
 #                               adiciona uma impressora antiga, no cabo, com um programa livre feito para ela
 #   impressora remover <fila>   tira uma impressora
 #   nome <nome>                 muda o nome que aparece da conta de quem pediu, e só o dela
+#   idioma pt|en                prepara os textos e formatos de um idioma que o sistema ainda não tem
 #   reserva <bytes>             quanto espaço o Wind OS guarda para ele, entre os tamanhos que ele mesmo oferece
 #   restauracao criar           cria um ponto de restauração com o Timeshift
 #   restauracao antes sim|nao   cria ou não um ponto antes de cada atualização
@@ -148,7 +149,7 @@ listar_pontos() {
 
 # A janela da senha mostra o comando. Um argumento a mais, que aqui seria ignorado, lá poderia esconder o que vale.
 case "$1/$#" in
-instalar/2 | arquivo/3 | impressora/[34] | nome/2 | reserva/2 | restauracao/[23]) ;;
+instalar/2 | arquivo/3 | impressora/[34] | nome/2 | idioma/2 | reserva/2 | restauracao/[23]) ;;
 firmware/* | remover/* | limpar/*) ;; # estes conferem todos os que vêm
 *) recusar "pedido desconhecido" ;;
 esac
@@ -390,6 +391,15 @@ nome)
     dados=$(echo "$conta" | cut -d: -f5)
     case "$dados" in *,*) resto=",${dados#*,}" ;; *) resto= ;; esac
     usermod -c "$2$resto" "$(echo "$conta" | cut -d: -f1)" || recusar "o sistema não aceitou a mudança"
+    ;;
+idioma)
+    case "$2" in pt) nome=pt_BR.UTF-8 ;; en) nome=en_US.UTF-8 ;; *) recusar "idioma desconhecido" ;; esac
+    command -v locale-gen >/dev/null || apt install --no-install-recommends locales || { apt update; apt install --no-install-recommends locales; } || exit 1
+    if ! grep -q "^$nome UTF-8" /etc/locale.gen 2>/dev/null; then
+        sed -i "s/^# *\\($nome UTF-8\\)/\\1/" /etc/locale.gen
+        grep -q "^$nome UTF-8" /etc/locale.gen || echo "$nome UTF-8" >>/etc/locale.gen
+    fi
+    locale-gen || recusar "o sistema não aceitou a mudança"
     ;;
 reserva)
     case "$2" in *[!0-9]* | "") recusar "tamanho inválido" ;; esac

@@ -3002,8 +3002,8 @@ msgstr "Middle half"
 msgid "Quarto direito"
 msgstr "Right quarter"
 
-msgid "Data e hora"
-msgstr "Date & time"
+msgid "Data, hora e idioma"
+msgstr "Date & language"
 
 msgid "Fuso horário"
 msgstr "Time zone"
@@ -3418,3 +3418,18 @@ msgstr "Choose the keys, or create it without any and use it from the button. Es
 
 msgid "Mudar comando, nome e ícone"
 msgstr "Change command, name and icon"
+
+msgid "Idioma"
+msgstr "Language"
+
+msgid "Vale quando você sair e entrar de novo."
+msgstr "Takes effect after you log out and back in."
+
+msgid "Da Wind e dos aplicativos, só na sua conta."
+msgstr "For Wind and your apps, only on your account."
+
+msgid "Sair agora"
+msgstr "Log out now"
+
+msgid "idioma desconhecido"
+msgstr "unknown language"

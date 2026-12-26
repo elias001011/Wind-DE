@@ -36,6 +36,7 @@ mod images;
 mod island;
 mod keyring;
 mod keys;
+mod language;
 mod layouts;
 mod lock;
 mod markup;

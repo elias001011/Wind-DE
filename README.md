@@ -161,6 +161,10 @@ relogio=true
 botao=menu
 tecla_super=menu
 
+[sistema]
+# sistema, pt ou en; vale na próxima entrada
+idioma=sistema
+
 [busca]
 aplicativos=true
 arquivos=true
