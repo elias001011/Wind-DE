@@ -119,35 +119,45 @@ impl Dialog {
     }
 }
 
-/// Pergunta e espera a resposta, mostrando a lista inteira do que vai mudar, se houver.
-/// O foco começa em Cancelar, para um Enter sem querer não confirmar.
-pub async fn ask(name: &str, icon: &str, title: &str, lines: &[String], list: &[String], yes: &str) -> bool {
+/// Lista do que vai mudar, que rola quando é comprida.
+pub fn list(items: &[String], most: i32) -> gtk::ScrolledWindow {
     let rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(3)).css_classes(["ask-list"]).build();
-    for text in list {
+    for text in items {
         let l = label(text, "ask-item");
         l.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
         rows.append(&l);
     }
-    let scroll = gtk::ScrolledWindow::builder()
+    gtk::ScrolledWindow::builder()
         .child(&rows)
         .css_classes(["ask-scroll"])
         .hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)
-        .max_content_height(px(230))
-        .build();
-    let middle = (!list.is_empty()).then(|| scroll.upcast_ref::<gtk::Widget>());
-    let d = Dialog::new(name, icon, title, lines, middle, yes);
-    let (tx, rx) = async_channel::bounded(1);
-    let t = tx.clone();
-    d.yes.connect_clicked(move |_| {
-        let _ = t.try_send(true);
-    });
-    d.on_cancel(move || {
-        let _ = tx.try_send(false);
-    });
-    d.window.present();
-    d.no.grab_focus();
-    let r = rx.recv().await.unwrap_or(false);
-    d.window.destroy();
-    r
+        .max_content_height(px(most))
+        .build()
+}
+
+/// Pergunta e espera a resposta, mostrando a lista inteira do que vai mudar, se houver.
+pub async fn ask(name: &str, icon: &str, title: &str, lines: &[String], all: &[String], yes: &str) -> bool {
+    let scroll = (!all.is_empty()).then(|| list(all, 230));
+    Dialog::new(name, icon, title, lines, scroll.as_ref().map(|s| s.upcast_ref()), yes).answer().await
+}
+
+impl Dialog {
+    /// Mostra a janela, espera a resposta e fecha.
+    /// O foco começa em Cancelar, para um Enter sem querer não confirmar.
+    pub async fn answer(&self) -> bool {
+        let (tx, rx) = async_channel::bounded(1);
+        let t = tx.clone();
+        self.yes.connect_clicked(move |_| {
+            let _ = t.try_send(true);
+        });
+        self.on_cancel(move || {
+            let _ = tx.try_send(false);
+        });
+        self.window.present();
+        self.no.grab_focus();
+        let r = rx.recv().await.unwrap_or(false);
+        self.window.destroy();
+        r
+    }
 }

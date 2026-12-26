@@ -79,8 +79,11 @@
   </keyboard>
   <mouse>
     <default />
-    <!-- O menu da área de trabalho abre só com o botão direito. -->
+    <!-- O menu da área de trabalho é da Wind e abre só com o botão direito. -->
     <context name="Root">
+      <mousebind button="Right" action="Press">
+        <action name="Execute" command="wind-shell fundo" />
+      </mousebind>
       <mousebind button="Left" action="Press" />
       <mousebind button="Middle" action="Press" />
       <!-- Rolar sobre o fundo não troca de área sem querer. -->

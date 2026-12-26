@@ -188,6 +188,21 @@ pub fn switch_with(icon: Option<&str>, title: &str, detail: &str, on: bool, f: i
     line
 }
 
+/// Caixa de marcar com título e explicação, para as perguntas.
+pub fn check(title: &str, detail: &str, on: bool) -> gtk::CheckButton {
+    let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(2)).hexpand(true).build();
+    texts.append(&label(title, "set-text"));
+    if !detail.is_empty() {
+        let l = label(detail, "set-detail");
+        l.set_wrap(true);
+        l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        l.set_max_width_chars(1);
+        l.set_hexpand(true);
+        texts.append(&l);
+    }
+    gtk::CheckButton::builder().child(&texts).active(on).css_classes(["ask-check"]).build()
+}
+
 /// Troca a explicação embaixo do título de uma linha.
 pub fn say(line: &gtk::Box, text: &str) {
     let mut found = None;
@@ -423,12 +438,43 @@ fn menus_changed() {
 
 pub type Entry = (String, Box<dyn Fn()>);
 
-/// Menu do botão direito, preso a `anchor`.
+/// Menu do botão direito, preso a `anchor`. Um item sem texto é um traço.
 pub fn menu(anchor: &impl IsA<gtk::Widget>, side: gtk::PositionType, entries: Vec<Entry>) {
+    let pop = filled(entries);
+    pop.set_position(side);
+    show(&pop, anchor);
+}
+
+/// O mesmo, aberto em um ponto de `anchor`, como onde a pessoa clicou.
+pub fn menu_at(anchor: &impl IsA<gtk::Widget>, (x, y): (f64, f64), entries: Vec<Entry>) -> gtk::Popover {
+    let pop = filled(entries);
+    pop.set_halign(gtk::Align::Start);
+    pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    show(&pop, anchor);
+    pop
+}
+
+/// O traço entre partes de um menu.
+pub fn dash() -> Entry {
+    (String::new(), Box::new(|| {}))
+}
+
+/// Lista de itens pronta para mostrar com `show`. Traços seguidos ou nas pontas não aparecem.
+pub fn filled(entries: Vec<Entry>) -> gtk::Popover {
     let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-    let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).position(side).build();
+    let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).build();
+    let mut line = false;
     for (text, f) in entries {
-        let b = gtk::Button::builder().child(&label(&text, "menu-text")).css_classes(["menu-row"]).build();
+        if text.is_empty() {
+            line = list.first_child().is_some();
+            continue;
+        }
+        if std::mem::take(&mut line) {
+            list.append(&gtk::Box::builder().css_classes(["menu-line"]).build());
+        }
+        let text = label(&text, "menu-text");
+        text.set_max_width_chars(40);
+        let b = gtk::Button::builder().child(&text).css_classes(["menu-row"]).build();
         let p = pop.downgrade();
         b.connect_clicked(move |_| {
             if let Some(p) = p.upgrade() {
@@ -438,7 +484,7 @@ pub fn menu(anchor: &impl IsA<gtk::Widget>, side: gtk::PositionType, entries: Ve
         });
         list.append(&b);
     }
-    show(&pop, anchor);
+    pop
 }
 
 /// Fecha o menu do botão direito que estiver aberto, que senão ficaria com o teclado.
@@ -461,6 +507,11 @@ pub fn show(pop: &gtk::Popover, anchor: &impl IsA<gtk::Widget>) {
         let p = p.clone();
         glib::idle_add_local_once(move || p.unparent());
     });
+    // Antes do primeiro desenho os itens ainda estão um em cima do outro, e o mouse parado acenderia o último.
+    if let Some(c) = pop.child() {
+        c.set_can_target(false);
+        glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || c.set_can_target(true));
+    }
     pop.popup();
 }
 

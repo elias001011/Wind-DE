@@ -7,7 +7,7 @@ use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::weather::Style;
 use crate::weather_view::{Shape, Sky};
-use crate::{accounts, apps, bus, dialog, dock, files, power};
+use crate::{accounts, apps, bus, desk, dialog, dock, files, notices, power, programs, uninstall};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -76,6 +76,7 @@ pub struct Menu {
     pub popup: Popup,
     config: Config,
     dock: Rc<dock::Dock>,
+    notices: Rc<notices::Notices>,
     apps: RefCell<Vec<apps::App>>,
     stale: Cell<bool>,
     entry: gtk::Entry,
@@ -115,7 +116,7 @@ fn date_for(narrow: bool) -> String {
 }
 
 impl Menu {
-    pub fn new(app: &gtk::Application, config: Config, dock: Rc<dock::Dock>, clock: &Clock) -> Rc<Self> {
+    pub fn new(app: &gtk::Application, config: Config, dock: Rc<dock::Dock>, notices: Rc<notices::Notices>, clock: &Clock) -> Rc<Self> {
         let popup = Popup::new(app, "wind-menu", ui::Spot::Middle);
         popup.panel.add_css_class("start-menu");
         popup.panel.set_spacing(px(16));
@@ -211,6 +212,7 @@ impl Menu {
             popup,
             config,
             dock,
+            notices,
             apps: RefCell::default(),
             stale: Cell::new(true),
             entry,
@@ -617,51 +619,107 @@ impl Menu {
         f
     }
 
-    /// Botão direito em um aplicativo: favoritos e dock.
+    /// O que o botão direito em um aplicativo oferece.
+    fn entries(self: &Rc<Self>, a: &apps::App) -> Vec<ui::Entry> {
+        let config = self.config.get();
+        let mut all: Vec<ui::Entry> = Vec::new();
+        for (text, f) in apps::actions(&a.info) {
+            let me = Rc::downgrade(self);
+            all.push((
+                text,
+                Box::new(move || {
+                    if let Some(me) = me.upgrade() {
+                        me.popup.close();
+                    }
+                    f();
+                }),
+            ));
+        }
+        all.push(ui::dash());
+        // Com os favoritos escondidos, mexer neles não mostraria nada.
+        if config.menu.show_favorites {
+            let on = config.favorites.contains(&a.id);
+            let (me, id) = (Rc::downgrade(self), a.id.clone());
+            all.push((
+                if on { tr("Tirar dos favoritos") } else { tr("Adicionar aos favoritos") }.into(),
+                Box::new(move || {
+                    // Espera o menu sumir antes de refazer o que o segura.
+                    let (me, id) = (me.clone(), id.clone());
+                    glib::idle_add_local_once(move || {
+                        if let Some(me) = me.upgrade() {
+                            me.config.toggle_favorite(&id);
+                            me.fill_favorites();
+                        }
+                    });
+                }),
+            ));
+        }
+        let on = config.pinned.contains(&a.id);
+        let (me, id) = (Rc::downgrade(self), a.id.clone());
+        all.push((
+            if on { tr("Tirar da dock") } else { tr("Fixar na dock") }.into(),
+            Box::new(move || {
+                if let Some(me) = me.upgrade() {
+                    me.config.toggle_pinned(&id);
+                    me.dock.rebuild();
+                }
+            }),
+        ));
+        drop(config);
+        let Some(file) = apps::file(&a.info) else { return all };
+        if desk::takes_files(&self.config) {
+            let f = file.clone();
+            all.push((
+                tr("Criar atalho na área de trabalho").into(),
+                Box::new(move || {
+                    if let Err(e) = desk::shortcut(&f) {
+                        eprintln!("wind-shell: não consegui criar o atalho: {e}");
+                    }
+                }),
+            ));
+        }
+        if let Some(l) = programs::local(&file) {
+            let me = Rc::downgrade(self);
+            all.push((
+                tr("Abrir local do arquivo").into(),
+                Box::new(move || {
+                    if let Some(me) = me.upgrade() {
+                        me.popup.close();
+                    }
+                    apps::show_in_folder(&l.path);
+                }),
+            ));
+        }
+        if programs::may_go(&file) {
+            all.push(ui::dash());
+            let (me, name) = (Rc::downgrade(self), a.name.clone());
+            all.push((
+                tr("Desinstalar").into(),
+                Box::new(move || {
+                    let Some(me) = me.upgrade() else { return };
+                    me.popup.close();
+                    let (name, file) = (name.clone(), file.clone());
+                    glib::spawn_future_local(async move {
+                        match uninstall::run(&name, file, None, || {}).await {
+                            Ok(true) => me.notices.say("check", &tf!("{} foi desinstalado.", name), "", None),
+                            Ok(false) => {}
+                            Err(e) if e.is_empty() => {}
+                            Err(e) => me.notices.say("alert", &tf!("{} não foi desinstalado", name), &e, None),
+                        }
+                    });
+                }),
+            ));
+        }
+        all
+    }
+
+    /// Botão direito em um aplicativo.
     fn app_options(self: &Rc<Self>, widget: &gtk::Widget, app: impl Fn() -> Option<apps::App> + 'static) {
         let me = Rc::downgrade(self);
         let anchor = widget.downgrade();
         let show = Rc::new(move |x: f64, y: f64| {
             let (Some(me), Some(w), Some(a)) = (me.upgrade(), anchor.upgrade(), app()) else { return };
-            let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-            let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).halign(gtk::Align::Start).build();
-            pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-            let fav = me.config.get().favorites.contains(&a.id);
-            let pin = me.config.get().pinned.contains(&a.id);
-            for (text, favorite) in [
-                (if fav { tr("Tirar dos favoritos") } else { tr("Adicionar aos favoritos") }, true),
-                (if pin { tr("Tirar da dock") } else { tr("Fixar na dock") }, false),
-            ] {
-                // Com os favoritos escondidos, mexer neles não mostraria nada.
-                if favorite && !me.config.get().menu.show_favorites {
-                    continue;
-                }
-                let b = gtk::Button::builder().child(&ui::label(text, "menu-text")).css_classes(["menu-row"]).build();
-                let (me, id, p) = (Rc::downgrade(&me), a.id.clone(), pop.downgrade());
-                b.connect_clicked(move |_| {
-                    if let Some(p) = p.upgrade() {
-                        p.popdown();
-                    }
-                    let (me, id) = (me.clone(), id.clone());
-                    glib::idle_add_local_once(move || {
-                        let Some(me) = me.upgrade() else { return };
-                        if favorite {
-                            me.config.toggle_favorite(&id);
-                            me.fill_favorites();
-                        } else {
-                            me.config.toggle_pinned(&id);
-                            me.dock.rebuild();
-                        }
-                    });
-                });
-                list.append(&b);
-            }
-            pop.set_parent(&w);
-            pop.connect_closed(|p| {
-                let p = p.clone();
-                glib::idle_add_local_once(move || p.unparent());
-            });
-            pop.popup();
+            ui::menu_at(&w, (x, y), me.entries(&a));
         });
         let click = gtk::GestureClick::builder().button(3).build();
         let f = show.clone();

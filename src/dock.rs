@@ -288,20 +288,8 @@ impl Dock {
     }
 
     fn context_menu(self: &Rc<Self>, anchor: &gtk::Button, id: &str) {
-        let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        let pop = gtk::Popover::builder().child(&list).has_arrow(false).css_classes(["wind-menu"]).position(ui::away()).build();
-        ui::offset_away(&pop, 8);
-        let add = |text: &str, f: Box<dyn Fn()>| {
-            let b = gtk::Button::builder().child(&ui::label(text, "menu-text")).css_classes(["menu-row"]).build();
-            let p = pop.downgrade();
-            b.connect_clicked(move |_| {
-                if let Some(p) = p.upgrade() {
-                    p.popdown();
-                }
-                f();
-            });
-            list.append(&b);
-        };
+        let mut all: Vec<ui::Entry> = Vec::new();
+        let mut add = |text: &str, f: Box<dyn Fn()>| all.push((text.to_string(), f));
         let open = self.windows_of(id);
         if open.len() > 1 {
             for w in &open {
@@ -309,9 +297,17 @@ impl Dock {
                 let title = if w.title.is_empty() { tr("Janela") } else { &w.title };
                 add(title, Box::new(move || w2.activate()));
             }
+            add("", Box::new(|| {}));
         }
         if let Some(info) = apps::find(id) {
-            add(if open.is_empty() { tr("Abrir") } else { tr("Nova janela") }, Box::new(move || apps::launch(&info)));
+            // O que o aplicativo oferece já costuma ter "Nova janela".
+            let own = apps::actions(&info);
+            let new = tr("Nova janela");
+            if open.is_empty() || !own.iter().any(|(t, _)| apps::fold(t).contains(&apps::fold(new))) {
+                add(if open.is_empty() { tr("Abrir") } else { new }, Box::new(move || apps::launch(&info)));
+            }
+            own.into_iter().for_each(|(text, f)| add(&text, f));
+            add("", Box::new(|| {}));
             let me = Rc::downgrade(self);
             let key = id.to_string();
             let pinned = self.config.get().pinned.iter().any(|p| p == id);
@@ -330,6 +326,9 @@ impl Dock {
             let all = open.clone();
             add(if open.len() > 1 { tr("Fechar todas") } else { tr("Fechar") }, Box::new(move || all.iter().for_each(|w| w.close())));
         }
+        let pop = ui::filled(all);
+        pop.set_position(ui::away());
+        ui::offset_away(&pop, 8);
         ui::show(&pop, anchor);
     }
 

@@ -299,6 +299,10 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .ask-scroll { border-radius: 14px; background-color: var(--w-up); }
 .ask-list { padding: 12px 16px; }
 .ask-item { font-size: 14px; font-weight: 400; }
+.ask-check { border-spacing: 13px; outline: none; }
+.ask-check > check { all: unset; min-width: 14px; min-height: 14px; padding: 3px; border-radius: 7px; background-color: var(--w-track); color: var(--w-on-accent); -gtk-icon-size: 14px; }
+.ask-check > check:checked { background-color: var(--w-accent); -gtk-icon-source: -gtk-icontheme("object-select-symbolic"); }
+.ask-check:focus-visible > check { outline: 2px solid var(--w-accent); outline-offset: 2px; }
 .wind-popup .pill-button.strong:focus-visible { outline-offset: 2px; }
 .set-side { padding: 0 14px 14px; }
 .set-name { font-size: 18.5px; font-weight: 600; padding: 24px 12px 24px; }
@@ -462,6 +466,8 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
 .wind-popup button.area-search:hover { background-color: var(--w-up); }
 
 /* Ícones sobre o papel de parede. */
+/* Quase invisível: sem nada para desenhar, a janela não receberia o mouse. */
+.wind-veil { background-color: rgba(0, 0, 0, 0.004); }
 .wind-desk { background: none; font-family: var(--w-font), "Inter", "Inter Variable", "Ubuntu Sans", "Cantarell", sans-serif; }
 .wind-desk button.desk-item { all: unset; padding: 8px 4px 4px; border-radius: 12px; }
 .wind-desk button.desk-item:hover { background-color: rgba(255, 255, 255, 0.12); }

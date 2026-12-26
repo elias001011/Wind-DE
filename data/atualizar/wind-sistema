@@ -3,15 +3,94 @@
 # Os argumentos vêm de fora: cada um é conferido antes de usar.
 #
 #   instalar <função>           baixa o programa que uma função opcional usa
-#   remover <pacote>...         desinstala programas do apt, sem apagar as preferências deles
+#   calcular <pacote>           só diz o que sairia, sem mudar nada. Não precisa de senha
+#   remover [--sobras] [--configuracoes] <pacote>
+#                               desinstala um programa do apt e, se pedido, o que só ele usava e as configurações
 #   limpar cache|sobras         apaga os pacotes já instalados que ficaram guardados, ou os que ninguém mais usa
 #   restauracao criar           cria um ponto de restauração com o Timeshift
 #   restauracao antes sim|nao   cria ou não um ponto antes de cada atualização
 #   restauracao apagar <ponto>  apaga um ponto de restauração
-[ "$(id -u)" = 0 ] || { echo "Este programa é chamado pelas configurações da Wind." >&2; exit 1; }
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
 export APT_LISTCHANGES_FRONTEND=none NEEDRESTART_MODE=l
 unset APT_CONFIG
+
+recusar() {
+    echo "E: $1"
+    exit 2
+}
+
+# Os pacotes que uma simulação do apt tiraria, um por linha.
+sairiam() {
+    apt-get -s "$@" 2>/dev/null | sed -n 's/^Remv \([^ ]*\).*/\1/p' | sort -u
+}
+
+# $1 está na lista $2?
+esta() {
+    echo "$2" | grep -qxF -- "$1"
+}
+
+# Sem isto o computador não liga ou não tem o básico.
+do_sistema() {
+    case "$1" in linux-image* | linux-headers* | linux-modules* | linux-base* | firmware-* | grub* | shim-* | *-microcode) return 0 ;; esac
+    case "$(dpkg-query -W -f '${Essential}/${Protected}/${Priority}' "$1" 2>/dev/null)" in
+    yes/* | */yes/* | */required | */important | "") return 0 ;;
+    esac
+    return 1
+}
+
+# Calcula o que sai com o pacote $1:
+#   junto   depende dele e sai de qualquer jeito
+#   sobra   só ele usava, e ninguém mais vai usar
+#   manter  ficaria sem dono sem ter sido dele, como os outros programas de um pacote que junta vários
+calcular() {
+    case "$1" in
+    *[!a-z0-9.+:-]* | "" | [!a-z0-9]*) recusar "nome de pacote inválido" ;;
+    esac
+    [ "${1%%:*}" != wind ] || recusar "a Wind não se remove por aqui"
+    case "$(dpkg-query -W -f '${db:Status-Status}' "$1" 2>/dev/null)" in installed) ;; *) recusar "ele já não está instalado" ;; esac
+    ! do_sistema "$1" || recusar "ele faz parte do sistema"
+    usados=$(dpkg-query -W -f '${Depends}, ${Recommends}' wind 2>/dev/null | tr ',|' '\n\n' | sed 's/^ *//; s/[ :(].*//')
+    ! esta "${1%%:*}" "$usados" || recusar "a Wind precisa dele para funcionar"
+    # Cada conta do apt leva quase um segundo: vão todas ao mesmo tempo.
+    contas=$(mktemp -d) || recusar "o apt não conseguiu calcular"
+    sairiam remove "$1" >"$contas/junto" &
+    sairiam autoremove >"$contas/antes" &
+    sairiam --auto-remove remove "$1" >"$contas/depois" &
+    apt-cache depends --recurse --installed --no-conflicts --no-breaks --no-replaces --no-enhances --no-suggests "$1" 2>/dev/null |
+        grep '^[a-z0-9]' >"$contas/alcance" &
+    wait
+    junto=$(cat "$contas/junto") antes=$(cat "$contas/antes") depois=$(cat "$contas/depois") alcance=$(cat "$contas/alcance")
+    rm -rf "$contas"
+    [ -n "$junto" ] || recusar "o apt não conseguiu calcular"
+    for p in $junto; do
+        case "$p" in wind | wind-*) recusar "a Wind precisa dele para funcionar" ;; esac
+        [ "$p" = "$1" ] && continue
+        ! do_sistema "$p" || recusar "isso levaria junto uma parte do sistema: $p"
+        ! esta "${p%%:*}" "$usados" || recusar "isso levaria junto algo que a Wind usa: $p"
+    done
+    sobra= manter=
+    for p in $depois; do
+        esta "$p" "$junto" || esta "$p" "$antes" && continue
+        if esta "$p" "$alcance" && ! do_sistema "$p"; then
+            sobra="$sobra $p"
+        else
+            manter="$manter $p"
+        fi
+    done
+    # Tirar as sobras não pode levar mais nada junto. Se levar, elas ficam.
+    if [ -n "$sobra" ] && [ "$(sairiam remove "$1" $sobra)" != "$(printf '%s\n' $junto $sobra | sort -u)" ]; then
+        sobra=
+    fi
+}
+
+if [ "$1" = calcular ]; then
+    calcular "$2"
+    for p in $junto; do [ "$p" = "$2" ] || echo "junto $p"; done
+    for p in $sobra; do echo "sobra $p"; done
+    exit 0
+fi
+
+[ "$(id -u)" = 0 ] || { echo "Este programa é chamado pelas configurações da Wind." >&2; exit 1; }
 umask 022
 trap '' HUP PIPE
 exec </dev/null >/var/log/wind-sistema.log 2>&1
@@ -25,11 +104,6 @@ listar_pontos() {
     mkdir -p /var/lib/wind
     timeshift --list --scripted >/var/lib/wind/pontos.novo 2>/dev/null
     mv /var/lib/wind/pontos.novo /var/lib/wind/pontos
-}
-
-recusar() {
-    echo "E: $1"
-    exit 2
 }
 
 case "$1" in
@@ -52,21 +126,26 @@ instalar)
     ;;
 remover)
     shift
-    [ $# -gt 0 ] && [ $# -le 20 ] || recusar "nenhum pacote"
-    for p in "$@"; do
-        case "$p" in
-        *[!a-z0-9.+:-]* | "" | [!a-z0-9]*) recusar "nome de pacote inválido" ;;
+    acao=remove com_sobras=
+    while :; do
+        case "$1" in
+        --sobras) com_sobras=1 ;;
+        --configuracoes) acao=purge ;;
+        *) break ;;
         esac
-        # O sistema e a própria Wind não saem por aqui.
-        case "$(dpkg-query -W -f '${Essential}/${Priority}' "$p" 2>/dev/null)" in
-        yes/* | */required | "") recusar "$p faz parte do sistema" ;;
-        esac
-        [ "${p%%:*}" != wind ] || recusar "a Wind não se remove por aqui"
+        shift
     done
-    # Se a remoção levaria junto algo essencial ou a Wind, não faz nada.
-    plano=$(apt-get -s remove "$@") || recusar "o apt não conseguiu calcular"
-    echo "$plano" | grep -q "^Remv wind " && recusar "isso removeria a Wind"
-    apt remove "$@"
+    [ $# = 1 ] || recusar "nenhum pacote"
+    # A conta é refeita agora, sem confiar em quem pediu.
+    calcular "$1"
+    [ -n "$com_sobras" ] || sobra=
+    ficam=
+    [ -z "$manter" ] || for p in $(dpkg-query -W -f '${Depends}, ${Recommends}, ' $junto | tr ',|' '\n\n' | sed 's/^ *//; s/[ (].*//' | sort -u); do
+        case " $manter " in *" $p "*) ficam="$ficam $p" ;; esac
+    done
+    apt $acao $junto $sobra || exit 1
+    # Os programas que um pacote desses juntava continuam: uma limpeza depois não pode levar eles.
+    [ -z "$ficam" ] || apt-mark manual $ficam
     ;;
 limpar)
     case "$2" in

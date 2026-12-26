@@ -1,8 +1,10 @@
 //! Aplicativos instalados: lista, categorias, busca e abertura.
 
 use crate::i18n::tr;
+use crate::ui::Entry;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
 pub struct App {
@@ -115,9 +117,26 @@ pub fn search<'a>(apps: &'a [App], query: &str, limit: usize) -> Vec<&'a App> {
     hits.into_iter().take(limit).map(|(_, a)| a).collect()
 }
 
+/// O terminal instalado. Primeiro os que vêm com a Wind e com o Debian.
+pub fn terminal() -> Option<gio::AppInfo> {
+    let known = ["org.gnome.Ptyxis", "org.gnome.Console", "org.gnome.Terminal", "Alacritty", "kitty", "foot"];
+    known.iter().find_map(|id| find(&format!("{id}.desktop"))).or_else(|| {
+        gio::AppInfo::all().into_iter().find(|a| {
+            let of = desktop(a).and_then(|d| d.categories()).unwrap_or_default();
+            a.should_show() && of.split(';').any(|c| c == "TerminalEmulator")
+        })
+    })
+}
+
 /// O monitor do sistema instalado, para o atalho Ctrl + Shift + Esc.
 pub fn monitor() -> Option<gio::AppInfo> {
-    let known = ["net.nokyan.Resources", "io.missioncenter.MissionCenter", "org.gnome.SystemMonitor", "org.kde.plasma-systemmonitor"];
+    let known = [
+        "org.gnome.Resources",
+        "net.nokyan.Resources",
+        "io.missioncenter.MissionCenter",
+        "org.gnome.SystemMonitor",
+        "org.kde.plasma-systemmonitor",
+    ];
     known.iter().find_map(|id| find(&format!("{id}.desktop"))).or_else(|| {
         gio::AppInfo::all().into_iter().find(|a| {
             let of = desktop(a).and_then(|d| d.categories()).unwrap_or_default();
@@ -161,6 +180,42 @@ pub fn launch(info: &gio::AppInfo) {
     if let Err(e) = info.launch(&[], context().as_ref()) {
         eprintln!("wind-shell: não consegui abrir {}: {e}", info.display_name());
     }
+}
+
+/// O que o próprio aplicativo oferece no menu dele, como "Nova janela anônima".
+pub fn actions(info: &gio::AppInfo) -> Vec<Entry> {
+    let Some(d) = desktop(info) else { return Vec::new() };
+    let all = d.list_actions();
+    all.iter()
+        .map(|a| {
+            let (d, a) = (d.clone(), a.to_string());
+            (d.action_name(&a).to_string(), Box::new(move || d.launch_action(&a, context().as_ref())) as Box<dyn Fn()>)
+        })
+        .filter(|(name, _)| !name.is_empty())
+        .take(8)
+        .collect()
+}
+
+pub fn file(info: &gio::AppInfo) -> Option<PathBuf> {
+    desktop(info)?.filename()
+}
+
+/// Abre a pasta no aplicativo de arquivos, com o item já selecionado se ele souber fazer isso.
+pub fn show_in_folder(path: &Path) {
+    let (uri, folder) = (gio::File::for_path(path).uri(), path.parent().map(|p| gio::File::for_path(p).uri()));
+    glib::spawn_future_local(async move {
+        let asked = async {
+            let bus = gio::bus_get_future(gio::BusType::Session).await?;
+            let args = (vec![uri.as_str()], "").to_variant();
+            let (name, at) = ("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1");
+            bus.call_future(Some(name), at, name, "ShowItems", Some(&args), None, gio::DBusCallFlags::NONE, 5000).await
+        };
+        if asked.await.is_err()
+            && let Some(f) = folder
+        {
+            open_uri(&f);
+        }
+    });
 }
 
 pub fn open_uri(uri: &str) {

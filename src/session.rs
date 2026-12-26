@@ -158,17 +158,7 @@ fn block(name: &str, lines: &str) -> String {
 
 /// Os menus de botão direito da Wind no idioma da pessoa. Os que ela mesma escreveu ficam como estão.
 fn menu(xml: String) -> String {
-    const LABELS: [&str; 9] = [
-        "Minimizar",
-        "Maximizar",
-        "Tela cheia",
-        "Sempre no topo",
-        "Fechar",
-        "Menu iniciar",
-        "Painel do sistema",
-        "Configurações",
-        "Capturar tela",
-    ];
+    const LABELS: [&str; 5] = ["Minimizar", "Maximizar", "Tela cheia", "Sempre no topo", "Fechar"];
     LABELS.iter().fold(xml, |x, l| x.replace(&format!("label=\"{l}\""), &format!("label=\"{}\"", tr(l))))
 }
 

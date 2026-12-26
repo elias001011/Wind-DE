@@ -25,6 +25,7 @@ mod energy;
 mod files;
 mod front;
 mod greeter;
+mod ground;
 mod helper;
 mod i18n;
 mod images;
@@ -56,6 +57,7 @@ mod support;
 mod system;
 mod tray;
 mod ui;
+mod uninstall;
 mod updates;
 mod weather;
 mod weather_view;
@@ -71,8 +73,9 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 36] = [
+const COMMANDS: [&str; 37] = [
     "menu",
+    "fundo",
     "areas",
     "copiar",
     "monitor",
@@ -364,11 +367,11 @@ fn start(app: &gtk::Application) {
     // O menu nasce no primeiro uso, para a sessão começar mais leve.
     let menu: Rc<RefCell<Option<Rc<menu::Menu>>>> = Rc::default();
     let get_menu = {
-        let (menu, app, dock, config) = (menu.clone(), app.clone(), dock.clone(), config.clone());
+        let (menu, app, dock, config, notices) = (menu.clone(), app.clone(), dock.clone(), config.clone(), notices.clone());
         Rc::new(move || {
             let existing = menu.borrow().clone();
             existing.unwrap_or_else(|| {
-                let m = menu::Menu::new(&app, config.clone(), dock.clone(), &clock);
+                let m = menu::Menu::new(&app, config.clone(), dock.clone(), notices.clone(), &clock);
                 let start = dock.start.clone();
                 m.popup.on_change(move |open| start.set_active(open));
                 *menu.borrow_mut() = Some(m.clone());
@@ -423,7 +426,10 @@ fn start(app: &gtk::Application) {
     let b = island.button.clone();
     island.popup.on_change(move |open| b.set_active(open));
 
-    let desk = desk::Desk::new(app, config.clone());
+    let i = island.clone();
+    let ground = ground::Ground::new(app, config.clone(), notices.clone(), move || i.capture(false));
+    let g = ground.clone();
+    let desk = desk::Desk::new(app, config.clone(), move || g.open());
     desk.apply();
     let clips = clips::Clips::new(app, config.clone());
     let copies = clips.clone();
@@ -502,6 +508,7 @@ fn start(app: &gtk::Application) {
     let (d, i, c, c2, tell) = (dock.clone(), island.clone(), config.clone(), config.clone(), notices.clone());
     for (name, f) in [
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
+        ("fundo", Box::new(move || ground.open())),
         ("areas", Box::new(move || toggle_areas())),
         ("copiar", Box::new(move || clips.toggle())),
         (

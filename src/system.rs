@@ -5,7 +5,7 @@ use crate::i18n::{known, tr};
 use gtk::gio;
 use std::process::{Command, Stdio};
 
-const HELPER: &str = "/usr/lib/wind/wind-sistema";
+pub const HELPER: &str = "/usr/lib/wind/wind-sistema";
 const LOG: &str = "/var/log/wind-sistema.log";
 
 /// O programa está instalado?
@@ -43,7 +43,16 @@ fn reason(log: &str) -> String {
     if line.contains("Unable to locate package") || line.contains("Failed to fetch") {
         return tr("Não consegui baixar. Confira a internet.").into();
     }
-    if line.is_empty() { tr("Não deu certo.").into() } else { tf!("Não deu certo: {}.", known(line.trim_end_matches('.'))) }
+    if line.is_empty() { tr("Não deu certo.").into() } else { tf!("Não deu certo: {}.", translated(line)) }
+}
+
+/// Um motivo do ajudante. Alguns terminam em ": " e o nome de um pacote.
+pub fn translated(line: &str) -> String {
+    let line = line.trim_end_matches('.');
+    match line.rsplit_once(": ") {
+        Some((what, name)) => format!("{}: {name}", known(what)),
+        None => known(line).into(),
+    }
 }
 
 #[cfg(test)]
@@ -54,7 +63,7 @@ mod tests {
     fn motivos_em_portugues() {
         assert!(reason("x\nE: Could not get lock /var/lib/dpkg/lock\n").starts_with("Outro programa"));
         assert!(reason("E: Unable to locate package wlsunset").contains("internet"));
-        assert_eq!(reason("E: sudo faz parte do sistema"), "Não deu certo: sudo faz parte do sistema.");
+        assert_eq!(reason("E: ele faz parte do sistema"), "Não deu certo: ele faz parte do sistema.");
         assert_eq!(reason(""), "Não deu certo.");
     }
 }

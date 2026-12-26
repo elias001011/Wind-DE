@@ -2,12 +2,13 @@
 
 use super::{App, Card, choice, page, parts, startup};
 use crate::i18n::tr;
-use crate::programs::{self, Installed, Origin};
+use crate::programs::{Installed, Origin};
 use crate::ui::{self, px};
-use crate::{apps, dialog, space};
+use crate::{apps, space, uninstall};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
@@ -128,23 +129,28 @@ impl List {
         let known = self.known.borrow().clone();
         let card = Card::new();
         for a in shown {
-            let origin =
-                a.info.downcast_ref::<gio_unix::DesktopAppInfo>().and_then(|d| d.filename()).map_or(Origin::Fixed, |f| known.origin(&f));
+            let file = a.info.downcast_ref::<gio_unix::DesktopAppInfo>().and_then(|d| d.filename());
+            let origin = file.as_ref().map_or(Origin::Fixed, |f| known.origin(f));
             let from = match &origin {
                 Origin::Apt(_) => tr("Pacote do sistema"),
                 Origin::Flatpak { .. } => "Flatpak",
+                Origin::Local(_) => tr("Baixado"),
                 Origin::Shortcut => tr("Atalho"),
                 Origin::Fixed => "",
             };
             let size = space::size(known.bytes(&origin));
             let detail = [from, &size].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", ");
-            let end = matches!(origin, Origin::Apt(_) | Origin::Flatpak { .. }).then(|| {
+            let goes = match &origin {
+                Origin::Local(l) => l.remove.is_some(),
+                o => matches!(o, Origin::Apt(_) | Origin::Flatpak { .. }),
+            };
+            let end = file.filter(|_| goes).map(|file| {
                 let b = ui::icon_button("trash", px(18), &tf!("Desinstalar {}", a.name), "round");
                 b.set_valign(gtk::Align::Center);
-                let (me, name, origin) = (self.clone(), a.name.clone(), origin.clone());
+                let (me, name) = (self.clone(), a.name.clone());
                 b.connect_clicked(move |_| {
-                    let (me, name, origin) = (me.clone(), name.clone(), origin.clone());
-                    glib::spawn_future_local(async move { me.remove(&name, origin).await });
+                    let (me, name, file) = (me.clone(), name.clone(), file.clone());
+                    glib::spawn_future_local(async move { me.remove(&name, file).await });
                 });
                 b
             });
@@ -161,50 +167,25 @@ impl List {
         self.note.set_visible(!text.is_empty());
     }
 
-    async fn remove(self: &Rc<Self>, name: &str, origin: Origin) {
+    async fn remove(self: &Rc<Self>, name: &str, file: PathBuf) {
         if self.busy.replace(true) {
             return;
         }
-        let r = self.try_remove(name, origin).await;
-        self.busy.set(false);
-        self.rows.set_sensitive(true);
-        if let Err(e) = r {
-            self.say(&e);
-        }
-    }
-
-    async fn try_remove(self: &Rc<Self>, name: &str, origin: Origin) -> Result<(), String> {
         self.say("");
-        let (known, o) = (Installed::clone(&self.known.borrow()), origin.clone());
-        let plan = gio::spawn_blocking(move || programs::plan(&known, &o)).await.map_err(|_| tr("A conta falhou.").to_string());
-        let title = tf!("Desinstalar {}?", name);
-        let plan = match plan.and_then(|p| p) {
-            Ok(p) => p,
-            Err(e) => return Err(format!("{name}: {e}")),
+        let known = Installed::clone(&self.known.borrow());
+        let going = || {
+            self.rows.set_sensitive(false);
+            self.say(&tf!("Desinstalando {}…", name));
         };
-        let mut lines = Vec::new();
-        let freed = space::size(plan.bytes);
-        lines.push(if freed.is_empty() {
-            tr("Suas preferências nele ficam guardadas.").into()
-        } else {
-            tf!("Libera {}. Suas preferências nele ficam guardadas.", freed)
-        });
-        if !plan.others.is_empty() {
-            lines.push(tr("Junto com ele saem:").into());
-        }
-        if !dialog::ask("wind-desinstalar", "trash", &title, &lines, &plan.others, tr("Desinstalar")).await {
-            return Ok(());
-        }
-        self.rows.set_sensitive(false);
-        self.say(&tf!("Desinstalando {}…", name));
-        match programs::remove(&origin).await {
-            Ok(()) => {
+        match uninstall::run(name, file, Some(known), going).await {
+            Ok(true) => {
                 self.say(&tf!("{} foi desinstalado.", name));
                 self.read().await;
             }
-            Err(e) if e.is_empty() => self.say(""),
-            Err(e) => return Err(e),
+            Ok(false) => {}
+            Err(e) => self.say(&e),
         }
-        Ok(())
+        self.busy.set(false);
+        self.rows.set_sensitive(true);
     }
 }

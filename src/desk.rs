@@ -9,7 +9,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib, pango};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -19,6 +19,8 @@ const MOST: usize = 200;
 pub struct Desk {
     app: gtk::Application,
     config: Config,
+    /// Abre o menu da área de trabalho.
+    ground: Rc<dyn Fn()>,
     open: RefCell<Option<Open>>,
 }
 
@@ -52,13 +54,124 @@ fn folder() -> Option<PathBuf> {
     glib::user_special_dir(glib::UserDirectory::Desktop).filter(|d| *d != glib::home_dir())
 }
 
+/// Quem criou o atalho foi a Wind: some junto com o aplicativo.
+const MARK: &str = "X-Wind-Atalho=true";
+
+/// Dá para pôr atalhos e arquivos na área de trabalho agora?
+pub fn takes_files(config: &Config) -> bool {
+    config.get().windows.icons && folder().is_some()
+}
+
+/// Cria o atalho de um aplicativo. Se já houver um, troca por este.
+pub fn shortcut(file: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let at = folder().ok_or(std::io::ErrorKind::NotFound)?.join(file.file_name().unwrap_or_default());
+    let text = std::fs::read_to_string(file)?.replacen("[Desktop Entry]\n", &format!("[Desktop Entry]\n{MARK}\n"), 1);
+    std::fs::write(&at, text)?;
+    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755))
+}
+
+/// O aplicativo saiu: o atalho que a Wind criou para ele sai também.
+pub fn forget(file: &Path) {
+    let Some(at) = folder().map(|d| d.join(file.file_name().unwrap_or_default())) else { return };
+    if std::fs::read_to_string(&at).is_ok_and(|t| t.lines().any(|l| l == MARK)) {
+        let _ = std::fs::remove_file(at);
+    }
+}
+
+/// O nome serve para uma pasta?
+pub fn good_name(name: &str) -> bool {
+    let n = name.trim();
+    !n.is_empty() && n.len() < 250 && !n.contains('/') && n != "." && n != ".."
+}
+
+/// O nome pedido, ou "nome (2)" se já existir um igual.
+pub fn free_name(name: &str) -> String {
+    folder().map_or(name.into(), |d| free_in(&d, name))
+}
+
+fn free_in(dir: &Path, name: &str) -> String {
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s, format!(".{e}")),
+        _ => (name, String::new()),
+    };
+    let taken = |n: &str| dir.join(n).symlink_metadata().is_ok();
+    std::iter::once(name.to_string()).chain((2..).map(|i| format!("{stem} ({i}){ext}"))).find(|n| !taken(n)).unwrap_or_default()
+}
+
+pub fn create_folder(name: &str) -> std::io::Result<()> {
+    if !good_name(name) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    std::fs::create_dir(folder().ok_or(std::io::ErrorKind::NotFound)?.join(name.trim()))
+}
+
+/// Põe na área de trabalho o que um aplicativo de arquivos copiou ou recortou. Devolve os nomes que não deram certo.
+/// Pode demorar: chame fora da linha principal.
+pub fn paste(text: &str) -> Vec<String> {
+    folder().map(|d| paste_in(&d, text)).unwrap_or_default()
+}
+
+fn paste_in(dir: &Path, text: &str) -> Vec<String> {
+    let mut left = Vec::new();
+    let cut = text.lines().next() == Some("cut");
+    for uri in text.lines().map(str::trim).filter(|l| l.contains("://")) {
+        let from = gio::File::for_uri(uri);
+        let name = from.basename().unwrap_or_default().to_string_lossy().into_owned();
+        // O que está em outro computador ou no lixo passa pelo aplicativo de arquivos.
+        let Some(from) = from.path().filter(|p| p.symlink_metadata().is_ok()) else {
+            left.push(name);
+            continue;
+        };
+        if cut && from.parent() == Some(dir) {
+            continue;
+        }
+        let to = dir.join(free_in(dir, &name));
+        // Uma pasta não cabe dentro dela mesma.
+        let done = if dir.starts_with(&from) {
+            false
+        } else if cut && std::fs::rename(&from, &to).is_ok() {
+            true
+        } else {
+            let copied = copy(&from, &to).is_ok();
+            if copied && cut {
+                let _ = if from.is_dir() && !from.is_symlink() { std::fs::remove_dir_all(&from) } else { std::fs::remove_file(&from) };
+            }
+            copied
+        };
+        if !done {
+            left.push(name);
+        }
+    }
+    left
+}
+
+fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+    let m = from.symlink_metadata()?;
+    if m.is_symlink() {
+        return std::os::unix::fs::symlink(std::fs::read_link(from)?, to);
+    }
+    if m.is_dir() {
+        std::fs::create_dir(to)?;
+        for e in std::fs::read_dir(from)? {
+            let e = e?;
+            copy(&e.path(), &to.join(e.file_name()))?;
+        }
+        return std::fs::set_permissions(to, m.permissions());
+    }
+    if !m.is_file() {
+        return Err(std::io::ErrorKind::Unsupported.into());
+    }
+    std::fs::copy(from, to).map(|_| ())
+}
+
 fn trash() -> PathBuf {
     glib::user_data_dir().join("Trash/files")
 }
 
 impl Desk {
-    pub fn new(app: &gtk::Application, config: Config) -> Rc<Self> {
-        Rc::new(Desk { app: app.clone(), config, open: RefCell::default() })
+    pub fn new(app: &gtk::Application, config: Config, ground: impl Fn() + 'static) -> Rc<Self> {
+        Rc::new(Desk { app: app.clone(), config, ground: Rc::new(ground), open: RefCell::default() })
     }
 
     /// Mostra, esconde ou refaz conforme as preferências.
@@ -87,6 +200,10 @@ impl Desk {
         window.connect_close_request(|_| glib::Propagation::Stop);
         let grid = gtk::Grid::builder().row_spacing(px(8)).column_spacing(px(8)).build();
         window.set_child(Some(&grid));
+        let empty = gtk::GestureClick::builder().button(3).build();
+        let ground = self.ground.clone();
+        empty.connect_pressed(move |_, _, _, _| ground());
+        window.add_controller(empty);
 
         let watch = [folder(), Some(trash())]
             .into_iter()
@@ -289,5 +406,34 @@ impl From<Found> for Item {
         let kind = if f.is_dir { "inode/directory".into() } else { gio::content_type_guess(Some(&path), None::<&[u8]>).0 };
         let picture = kind.starts_with("image/").then(|| path.clone());
         Item { name, icon: Some(gio::content_type_get_icon(&kind)), picture, target: Target::File(path) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pastes_copies_and_moves() {
+        let root = std::env::temp_dir().join(format!("wind-colar-{}", std::process::id()));
+        let (from, to) = (root.join("de"), root.join("para"));
+        std::fs::create_dir_all(from.join("pasta/dentro")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(from.join("a.txt"), "a").unwrap();
+        std::fs::write(from.join("pasta/dentro/b"), "b").unwrap();
+        std::os::unix::fs::symlink("a.txt", from.join("elo")).unwrap();
+        let uri = |n: &str| format!("file://{}/{n}", from.display());
+        let all = format!("copy\n{}\n{}\n{}", uri("a.txt"), uri("pasta"), uri("elo"));
+        assert!(paste_in(&to, &all).is_empty() && paste_in(&to, &all).is_empty());
+        assert_eq!(std::fs::read_to_string(to.join("a (2).txt")).unwrap(), "a");
+        assert_eq!(std::fs::read_to_string(to.join("pasta (2)/dentro/b")).unwrap(), "b");
+        assert!(to.join("elo").is_symlink());
+        // Recortar tira da origem; colar uma pasta nela mesma não faz nada.
+        assert!(paste_in(&to, &format!("cut\n{}", uri("a.txt"))).is_empty());
+        assert!(!from.join("a.txt").exists() && to.join("a (3).txt").exists());
+        assert_eq!(paste_in(&from.join("pasta"), &uri("pasta")), ["pasta"]);
+        assert_eq!(paste_in(&to, "copy\nsmb://casa/x.txt\n"), ["x.txt"]);
+        std::fs::remove_dir_all(root).unwrap();
+        assert!(good_name("Fotos 2026") && !good_name("a/b") && !good_name(" ") && !good_name(".."));
     }
 }

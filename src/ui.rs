@@ -9,8 +9,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub use wind_ui::pieces::{
-    Entry, app_image, clear, close_menu, icon_button, label, menu, menus_open, note, on_menu_key, on_menus, on_right_click, set_app_icon,
-    show,
+    Entry, app_image, clear, close_menu, dash, filled, icon_button, label, menu, menu_at, menus_open, note, on_menu_key, on_menus,
+    on_right_click, set_app_icon, show,
 };
 pub use wind_ui::style::{fit, own_env, prepare, px, recolor, scale, screen, style};
 

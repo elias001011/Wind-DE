@@ -725,9 +725,6 @@ msgstr "Uninstall {}?"
 msgid "Suas preferências nele ficam guardadas."
 msgstr "Your settings in it are kept."
 
-msgid "Libera {}. Suas preferências nele ficam guardadas."
-msgstr "Frees {}. Your settings in it are kept."
-
 msgid "Junto com ele saem:"
 msgstr "These go with it:"
 
@@ -1937,9 +1934,6 @@ msgstr "Wind can't remove itself from here"
 msgid "o apt não conseguiu calcular"
 msgstr "apt couldn't work it out"
 
-msgid "isso removeria a Wind"
-msgstr "this would remove Wind"
-
 msgid "não sei limpar isso"
 msgstr "can't clean that"
 
@@ -2326,3 +2320,99 @@ msgstr "Windows"
 
 msgid "Escolha a combinação. Esc cancela."
 msgstr "Choose the combination. Esc cancels."
+
+msgid "Não dá para desinstalar: {}."
+msgstr "It can't be uninstalled: {}."
+
+msgid "O aplicativo saiu, mas uma pasta dele não pôde ser apagada."
+msgstr "The app is gone, but one of its folders couldn't be deleted."
+
+msgid "O atalho dele está com defeito."
+msgstr "Its shortcut is broken."
+
+msgid "O programa que desinstala não abriu."
+msgstr "The uninstaller didn't open."
+
+msgid "Vendo o que sai junto…"
+msgstr "Checking what goes with it…"
+
+msgid "1 pacote, {}. Nenhum outro programa precisa dele."
+msgstr "1 package, {}. No other program needs it."
+
+msgid "{} pacotes, {}. Nenhum outro programa precisa deles."
+msgstr "{} packages, {}. No other program needs them."
+
+msgid "A base dele, {}. Nenhum outro aplicativo usa."
+msgstr "Its runtime, {}. No other app uses it."
+
+msgid "Remover o que só ele usava"
+msgstr "Remove what only it used"
+
+msgid "Apagar também as configurações"
+msgstr "Delete its settings too"
+
+msgid "As que ele tem no sistema."
+msgstr "The ones it has in the system."
+
+msgid "As preferências e os dados que ele guardou."
+msgstr "The settings and data it saved."
+
+msgid "Não dá para desfazer."
+msgstr "This can't be undone."
+
+msgid "Não tenho certeza se é só dele, então fica: {}."
+msgstr "I'm not sure this is only its own, so it stays: {}."
+
+msgid "Libera {}."
+msgstr "Frees {}."
+
+msgid "Baixado"
+msgstr "Downloaded"
+
+msgid "Criar atalho na área de trabalho"
+msgstr "Create desktop shortcut"
+
+msgid "Abrir local do arquivo"
+msgstr "Open file location"
+
+msgid "{} não foi desinstalado"
+msgstr "{} wasn't uninstalled"
+
+msgid "ele já não está instalado"
+msgstr "it's no longer installed"
+
+msgid "ele faz parte do sistema"
+msgstr "it's part of the system"
+
+msgid "a Wind precisa dele para funcionar"
+msgstr "Wind needs it to work"
+
+msgid "isso levaria junto uma parte do sistema"
+msgstr "this would take part of the system with it"
+
+msgid "isso levaria junto algo que a Wind usa"
+msgstr "this would take something Wind uses with it"
+
+msgid "Nova pasta"
+msgstr "New folder"
+
+msgid "Colar"
+msgstr "Paste"
+
+msgid "Abrir terminal"
+msgstr "Open terminal"
+
+msgid "Mudar plano de fundo"
+msgstr "Change background"
+
+msgid "Nem tudo foi colado"
+msgstr "Not everything was pasted"
+
+msgid "Não consegui copiar: {}."
+msgstr "I couldn't copy: {}."
+
+msgid "Nome da pasta"
+msgstr "Folder name"
+
+msgid "A pasta não foi criada"
+msgstr "The folder wasn't created"
