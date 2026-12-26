@@ -27,6 +27,8 @@ pub struct Dock {
     icon_size: Cell<i32>,
     /// Avisa quando a lista de janelas muda.
     listeners: RefCell<Vec<Box<dyn Fn()>>>,
+    /// Avisa quando uma janela chega às barras ou sai delas.
+    pub on_cover: RefCell<Option<Box<dyn Fn(bool)>>>,
     /// Áreas de trabalho e a de cada janela.
     pub places: Rc<Places>,
 }
@@ -66,6 +68,7 @@ impl Dock {
             buttons: RefCell::default(),
             icon_size: Cell::new(px(48)),
             listeners: RefCell::default(),
+            on_cover: RefCell::default(),
             places: Rc::default(),
         });
         dock
@@ -96,6 +99,12 @@ impl Dock {
                             apps::for_window(&w.app_id).and_then(|a| a.id()).map(|s| s.to_string()).unwrap_or_else(|| w.app_id.clone())
                         });
                         me.windows.borrow_mut().insert(id, (key, w));
+                    }
+                    wl::Event::Covered(on) => {
+                        if let Some(f) = me.on_cover.borrow().as_ref() {
+                            f(on);
+                        }
+                        continue;
                     }
                     wl::Event::Suspend => {
                         crate::energy::run(crate::power::Action::Suspend);

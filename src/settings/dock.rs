@@ -36,7 +36,15 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 
     root.append(&head(tr("Comportamento")));
     let card = Card::new();
-    card.add(&toggle(app, "hide", tr("Ocultar sozinha"), tr("Aparece ao encostar o mouse na borda da tela."), bar.hide, "dock", "ocultar"));
+    card.add(&toggle(
+        app,
+        "hide",
+        tr("Ocultar sozinha"),
+        tr("Some quando uma janela chega nela e volta com o mouse na borda da tela."),
+        bar.hide,
+        "dock",
+        "ocultar",
+    ));
     card.add(&toggle(app, "wind", tr("Mostrar o botão da Wind"), "", bar.start, "dock", "botao_wind"));
     let always = app.config.get().open_always;
     card.add(&toggle(

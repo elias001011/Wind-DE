@@ -5,16 +5,21 @@ use crate::dock::Dock;
 use crate::island::Island;
 use crate::opening::Opening;
 use crate::ui::{self, px};
+use crate::wl::{self, Commands};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
 /// Tempo da animação de esconder (style.css, `.away`) e espera depois que o mouse sai.
 const SLIDE: Duration = Duration::from_millis(170);
 const LEAVE: Duration = Duration::from_millis(450);
+/// A mesma espera quando quem chega é uma janela.
+const REACHED: Duration = Duration::from_millis(60);
+/// Espera depois que as janelas saem de perto, para uma troca de janela não fazer as barras piscarem.
+const CLEAR: Duration = Duration::from_millis(120);
 
 pub struct Bars {
     dock: Rc<Dock>,
@@ -24,12 +29,20 @@ pub struct Bars {
     /// O tempo da gravação em andamento, ao lado da ilha.
     record: gtk::Box,
     shown: Cell<bool>,
+    screen: Commands,
+    /// Onde o compositor está vigiando as janelas. Só com "ocultar" ligado.
+    watched: RefCell<Option<wl::Spots>>,
+    /// Uma janela está em cima das barras: diz a vigia ou, para as janelas transparentes, a lista de janelas.
+    covered: Cell<bool>,
+    maximized: Cell<bool>,
+    /// O mouse está em cima da dock, da ilha ou da faixa da borda.
+    over: [Cell<bool>; 3],
     /// Muda a cada pedido, para uma espera antiga não valer.
     round: Cell<u32>,
 }
 
 impl Bars {
-    pub fn new(app: &gtk::Application, dock: Rc<Dock>, island: Rc<Island>, record: gtk::Box) -> Rc<Self> {
+    pub fn new(app: &gtk::Application, dock: Rc<Dock>, island: Rc<Island>, record: gtk::Box, screen: Commands) -> Rc<Self> {
         let border = gtk::ApplicationWindow::builder().application(app).css_classes(["wind-bar", "wind-border"]).build();
         // Sem tamanho próprio, o GTK faria uma faixa de 200 px.
         border.set_default_size(2, 2);
@@ -40,8 +53,20 @@ impl Bars {
         border.set_exclusive_zone(-1);
         border.set_child(Some(&gtk::Box::builder().width_request(2).height_request(2).build()));
 
-        let me = Rc::new(Bars { dock, island, border, record, shown: Cell::new(true), round: Cell::default() });
-        for w in [&me.dock.window, &me.island.window, &me.border] {
+        let me = Rc::new(Bars {
+            dock,
+            island,
+            border,
+            record,
+            shown: Cell::new(true),
+            screen,
+            watched: RefCell::default(),
+            covered: Cell::default(),
+            maximized: Cell::default(),
+            over: Default::default(),
+            round: Cell::default(),
+        });
+        for (i, w) in [&me.dock.window, &me.island.window, &me.border].into_iter().enumerate() {
             w.connect_close_request(|w| {
                 w.set_visible(false);
                 glib::Propagation::Stop
@@ -50,12 +75,14 @@ impl Bars {
             let weak = Rc::downgrade(&me);
             motion.connect_enter(move |_, _, _| {
                 if let Some(me) = weak.upgrade() {
+                    me.over[i].set(true);
                     me.show();
                 }
             });
             let weak = Rc::downgrade(&me);
             motion.connect_leave(move |_| {
                 if let Some(me) = weak.upgrade() {
+                    me.over[i].set(false);
                     me.leave();
                 }
             });
@@ -88,6 +115,24 @@ impl Bars {
         ui::on_busy(move || {
             if let Some(me) = weak.upgrade() {
                 if ui::busy() { me.show() } else { me.leave() }
+            }
+        });
+        let weak = Rc::downgrade(&me);
+        *me.dock.on_cover.borrow_mut() = Some(Box::new(move |on| {
+            if let Some(me) = weak.upgrade() {
+                me.covered.set(on);
+                me.follow();
+            }
+        }));
+        let weak = Rc::downgrade(&me);
+        me.dock.on_windows(move || {
+            if let Some(me) = weak.upgrade().filter(|_| ui::look().hide) {
+                // Com outro aplicativo aberto a dock muda de comprimento.
+                me.watch();
+                let before = me.maximized.replace(me.has_maximized());
+                if before != me.maximized.get() {
+                    me.follow();
+                }
             }
         });
         me
@@ -150,10 +195,52 @@ impl Bars {
         self.border.set_anchor(b, true);
 
         self.shown.set(true);
+        self.maximized.set(look.hide && self.has_maximized());
         self.present();
-        if look.hide {
-            self.leave();
+        self.watch();
+        self.leave();
+    }
+
+    /// Uma janela maximizada chega às barras mesmo que seja transparente e o compositor não a conte como coberta.
+    fn has_maximized(&self) -> bool {
+        let home = monitor().and_then(|m| m.connector()).unwrap_or_default();
+        self.dock
+            .all_windows()
+            .iter()
+            .any(|(id, _, w)| (w.maximized || w.fullscreen) && !w.minimized && w.output == home && self.dock.places.here(*id))
+    }
+
+    /// Pede ao compositor para avisar quando uma janela chegar às barras.
+    fn watch(&self) {
+        let long = |w: &gtk::Box| w.measure(ui::axis(), -1).1 - 2 * ui::SHADE;
+        let spots = monitor().filter(|_| ui::look().hide).map(|m| wl::Spots {
+            output: m.connector().unwrap_or_default().into(),
+            points: ui::reach((m.geometry().width(), m.geometry().height()), long(&self.dock.pill), long(&self.island.pill)),
+        });
+        if *self.watched.borrow() != spots {
+            self.watched.replace(spots.clone());
+            self.covered.set(false);
+            self.screen.send(wl::Command::Watch(spots));
         }
+    }
+
+    /// As janelas chegaram às barras ou saíram de perto delas.
+    fn follow(self: &Rc<Self>) {
+        if self.taken() {
+            return self.leave_in(REACHED);
+        }
+        self.round.set(self.round.get() + 1);
+        let (me, mine) = (self.clone(), self.round.get());
+        glib::timeout_add_local_once(CLEAR, move || {
+            if me.round.get() == mine {
+                me.show();
+            }
+        });
+    }
+
+    /// Há uma janela no lugar das barras?
+    fn taken(&self) -> bool {
+        self.covered.get() || self.maximized.get()
     }
 
     /// O tempo da gravação cabe entre a dock e a ilha, com 8 px de cada lado?
@@ -262,6 +349,12 @@ impl Bars {
         }
     }
 
+    /// Um monitor saiu ou voltou: o que estava sendo vigiado pode não existir mais.
+    pub fn watch_again(&self) {
+        self.watched.replace(None);
+        self.watch();
+    }
+
     /// Põe as barras por cima da tela de áreas, que ocupa tudo.
     pub fn above(&self, on: bool) {
         for w in [&self.dock.window, &self.island.window, &self.border] {
@@ -287,13 +380,18 @@ impl Bars {
 
     /// O mouse saiu ou um menu fechou: esconde, se nada mais estiver usando as barras.
     fn leave(self: &Rc<Self>) {
-        if !ui::look().hide || !self.shown.get() {
+        self.leave_in(LEAVE);
+    }
+
+    fn leave_in(self: &Rc<Self>, wait: Duration) {
+        if !ui::look().hide || !self.shown.get() || !self.taken() {
             return;
         }
         self.round.set(self.round.get() + 1);
         let (me, mine) = (self.clone(), self.round.get());
-        glib::timeout_add_local_once(LEAVE, move || {
-            if me.round.get() != mine || ui::busy() || !ui::look().hide {
+        glib::timeout_add_local_once(wait, move || {
+            let over = me.over.iter().any(Cell::get);
+            if me.round.get() != mine || ui::busy() || over || !ui::look().hide || !me.taken() {
                 return;
             }
             me.shown.set(false);
@@ -307,6 +405,11 @@ impl Bars {
             });
         });
     }
+}
+
+/// O monitor das barras, também quando só há um.
+fn monitor() -> Option<gdk::Monitor> {
+    ui::main_monitor().or_else(|| gdk::Display::default()?.monitors().item(0).and_downcast())
 }
 
 fn away_class(look: Bar) -> &'static str {

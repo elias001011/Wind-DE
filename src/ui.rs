@@ -196,6 +196,26 @@ pub fn place_bar(w: &gtk::ApplicationWindow, corner: bool) {
     w.set_exclusive_zone(if corner || b.hide { -1 } else { zone });
 }
 
+/// Onde uma janela encosta nas barras: pontos 3 px para dentro da tela, ao longo da dock e da ilha, em um
+/// monitor de `screen`. `dock` e `island` são os comprimentos delas, sem a sombra.
+pub fn reach(screen: (i32, i32), dock: i32, island: i32) -> Vec<(i32, i32)> {
+    /// Mais curto do que qualquer janela.
+    const STEP: i32 = 48;
+    let b = look();
+    let (long, deep) = if b.side.vertical() { (screen.1, screen.0) } else { screen };
+    let ranges = match b.full {
+        true => vec![(0, long - 1)],
+        false => vec![((long - dock) / 2, (long + dock) / 2), (long - SIDE - island, long - SIDE)],
+    };
+    let far = px(b.size) + if b.full { 0 } else { BOTTOM } + 3;
+    let across = if matches!(b.side, Side::Top | Side::Left) { far } else { deep - 1 - far };
+    let along = ranges.into_iter().flat_map(|(a, b)| {
+        let n = ((b - a) / STEP).max(1);
+        (0..=n).map(move |i| a + (b - a) * i / n)
+    });
+    along.map(|t| if b.side.vertical() { (across, t) } else { (t, across) }).collect()
+}
+
 /// Ajusta a janela ao que tem dentro. De ponta a ponta, só a espessura vem de dentro.
 pub fn fit_bar(w: &gtk::ApplicationWindow) {
     if look().full {

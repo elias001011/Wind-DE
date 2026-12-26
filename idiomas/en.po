@@ -752,8 +752,8 @@ msgstr "Behavior"
 msgid "Ocultar sozinha"
 msgstr "Hide automatically"
 
-msgid "Aparece ao encostar o mouse na borda da tela."
-msgstr "Shows up when the mouse touches the screen edge."
+msgid "Some quando uma janela chega nela e volta com o mouse na borda da tela."
+msgstr "Hides when a window reaches it and comes back with the mouse at the screen edge."
 
 msgid "Mostrar o botão da Wind"
 msgstr "Show the Wind button"

@@ -53,6 +53,7 @@ pub struct Window {
     pub active: bool,
     pub minimized: bool,
     pub fullscreen: bool,
+    pub maximized: bool,
     /// Nome do monitor em que ela está, como "eDP-1".
     pub output: String,
     handle: ZwlrForeignToplevelHandleV1,
@@ -102,6 +103,8 @@ pub enum Event {
     Areas(Vec<Area>),
     Changed(u32, Window),
     Closed(u32),
+    /// Uma janela chegou às barras, ou nenhuma está mais nelas.
+    Covered(bool),
     /// Parado tempo suficiente para suspender, sem nada pedindo a tela acesa.
     Suspend,
 }
@@ -120,8 +123,17 @@ pub enum Command {
     },
     /// Ponteiro movido pelo teclado.
     Pointer(Point),
+    /// Vigia se alguma janela chega a estes pontos. `None` para de vigiar.
+    Watch(Option<Spots>),
     /// Leva o teclado para a janela e aperta uma das teclas de `KEYS`.
     Press(Box<Window>, usize),
+}
+
+/// Pontos de um monitor, contados do canto de cima à esquerda dele.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Spots {
+    pub output: String,
+    pub points: Vec<(i32, i32)>,
 }
 
 pub enum Point {
@@ -178,6 +190,9 @@ struct Pending {
     active: bool,
     minimized: bool,
     fullscreen: bool,
+    maximized: bool,
+    /// O estado mudou desde o último aviso completo.
+    moved: bool,
     outputs: Vec<wl_output::WlOutput>,
 }
 
@@ -194,9 +209,52 @@ struct Output {
     drawn: (i32, i32, u32, u32),
 }
 
+/// Marca os objetos da vigia, para os avisos deles não se misturarem com os do papel de parede.
+/// O número é o da conferência que os pediu.
+struct Watched(u32);
+
+/// Um pixel transparente em cada ponto vigiado, abaixo das janelas.
+///
+/// O compositor avisa quando um pixel aparece na tela, mas não quando uma janela o cobre. Com uma janela em cima,
+/// basta esperar esse aviso. Sem nenhuma, os pixels são trocados por novos quando as janelas mudam ou quando a
+/// pessoa para de mexer, e os que não aparecerem estão cobertos. Com tudo parado, nada roda.
+struct Watch {
+    base: wl_surface::WlSurface,
+    layer: ZwlrLayerSurfaceV1,
+    pixels: Vec<(wl_surface::WlSurface, wl_subsurface::WlSubsurface)>,
+    buffer: wl_buffer::WlBuffer,
+    points: Vec<(i32, i32)>,
+    seen: Vec<bool>,
+    placed: bool,
+    round: u32,
+    /// Falso enquanto a resposta de uma conferência não chega.
+    ready: bool,
+    told: Option<bool>,
+    /// Avisa quando a pessoa para de mexer. Só existe sem janela em cima.
+    pause: Option<ExtIdleNotificationV1>,
+}
+
+impl Watch {
+    fn drop_pixels(&mut self) {
+        for (surface, sub) in self.pixels.drain(..) {
+            sub.destroy();
+            surface.destroy();
+        }
+    }
+}
+
+/// Quanto o mouse e o teclado ficam parados até valer a pena conferir de novo, em milissegundos.
+const PAUSE: u32 = 180;
+
+/// A vigia nasce longe de qualquer monitor. Um pixel novo aparece por um instante junto dela antes de ir para o
+/// lugar dele, e ali seria visto mesmo com uma janela em cima do lugar certo.
+const FAR: i32 = 30_000;
+
 struct State {
     conn: Connection,
     tx: async_channel::Sender<Event>,
+    subs: Option<wl_subcompositor::WlSubcompositor>,
+    watch: Option<Watch>,
     windows: HashMap<u32, Pending>,
     areas: Vec<Area>,
     seat: Option<wl_seat::WlSeat>,
@@ -259,6 +317,8 @@ fn run(
     let mut st = State {
         conn: conn.clone(),
         tx,
+        subs: globals.bind(&qh, 1..=1, ()).ok(),
+        watch: None,
         windows: HashMap::new(),
         areas: Vec::new(),
         seat: globals.bind(&qh, 1..=5, ()).ok(),
@@ -268,7 +328,7 @@ fn run(
         layers: globals.bind(&qh, 1..=4, ()).ok(),
         viewporter: globals.bind(&qh, 1..=1, ()).ok(),
         wallpaper,
-        idle: globals.bind(&qh, 1..=1, ()).ok().zip(globals.bind(&qh, 1..=1, ()).ok()),
+        idle: globals.bind(&qh, 1..=2, ()).ok().zip(globals.bind(&qh, 1..=1, ()).ok()),
         waits: Default::default(),
         lid_dark: false,
         mouse: (globals.bind(&qh, 1..=2, ()).ok(), None),
@@ -361,7 +421,104 @@ impl State {
                 }
             }
             Command::Pointer(point) => self.point(point, qh),
+            Command::Watch(spots) => self.watch(spots, qh),
             Command::Press(window, key) => self.press(&window, key, qh),
+        }
+    }
+
+    fn watch(&mut self, spots: Option<Spots>, qh: &QueueHandle<Self>) {
+        if let Some(mut w) = self.watch.take() {
+            w.drop_pixels();
+            w.layer.destroy();
+            w.base.destroy();
+            w.buffer.destroy();
+            if let Some(p) = w.pause {
+                p.destroy();
+            }
+        }
+        let (Some(spots), Some(comp), Some(layers)) = (spots, &self.compositor, &self.layers) else { return };
+        let Some(o) = self.outputs.values().find(|o| o.name == spots.output) else { return };
+        let buffer = match self.shm.as_ref().map(|shm| clear_pixel(shm, qh)) {
+            Some(Ok(b)) => b,
+            Some(Err(e)) => return eprintln!("wind-shell: não consegui vigiar as janelas perto da dock: {e}"),
+            None => return,
+        };
+        // Nada aqui recebe cliques.
+        let nothing = comp.create_region(qh, ());
+        let base = comp.create_surface(qh, ());
+        base.set_input_region(Some(&nothing));
+        let layer = layers.get_layer_surface(&base, Some(&o.output), Layer::Bottom, "wind-vigia".into(), qh, Watched(0));
+        layer.set_anchor(Anchor::Top | Anchor::Left);
+        layer.set_size(1, 1);
+        layer.set_exclusive_zone(-1);
+        layer.set_margin(-FAR, 0, 0, -FAR);
+        nothing.destroy();
+        base.commit();
+        self.watch = Some(Watch {
+            base,
+            layer,
+            pixels: Vec::new(),
+            buffer,
+            seen: vec![false; spots.points.len()],
+            points: spots.points,
+            placed: false,
+            round: 0,
+            ready: false,
+            told: None,
+            pause: None,
+        });
+    }
+
+    /// Troca os pixels por novos e pergunta quais apareceram. Um que já apareceu não avisa de novo.
+    fn check_watch(&mut self, qh: &QueueHandle<Self>) {
+        let (Some(comp), Some(subs)) = (&self.compositor, &self.subs) else { return };
+        let Some(w) = self.watch.as_mut().filter(|w| w.placed) else { return };
+        w.drop_pixels();
+        let nothing = comp.create_region(qh, ());
+        for (i, (x, y)) in w.points.iter().enumerate() {
+            let surface = comp.create_surface(qh, i);
+            surface.set_input_region(Some(&nothing));
+            let sub = subs.get_subsurface(&surface, &w.base, qh, ());
+            sub.set_position(FAR + x, FAR + y);
+            surface.attach(Some(&w.buffer), 0, 0);
+            surface.commit();
+            w.pixels.push((surface, sub));
+        }
+        nothing.destroy();
+        // Tudo aparece junto, com a base.
+        w.base.attach(Some(&w.buffer), 0, 0);
+        w.base.commit();
+        w.seen.fill(false);
+        w.ready = false;
+        w.round += 1;
+        self.conn.display().sync(qh, Watched(w.round));
+    }
+
+    /// As respostas chegaram: conta à interface, só quando muda.
+    fn tell_watch(&mut self, qh: &QueueHandle<Self>) {
+        let Some(w) = self.watch.as_mut() else { return };
+        w.ready = true;
+        let covered = w.seen.contains(&false);
+        if covered {
+            if let Some(p) = w.pause.take() {
+                p.destroy();
+            }
+        } else if let (None, Some((notifier, _)), Some(seat)) = (&w.pause, &self.idle, &self.seat) {
+            // A segunda versão conta só a pessoa: um vídeo que pede a tela acesa não atrapalha.
+            w.pause = Some(match notifier.version() {
+                1 => notifier.get_idle_notification(PAUSE, seat, qh, Watched(0)),
+                _ => notifier.get_input_idle_notification(PAUSE, seat, qh, Watched(0)),
+            });
+        }
+        if w.told.replace(covered) != Some(covered) {
+            let _ = self.tx.try_send(Event::Covered(covered));
+        }
+    }
+
+    /// Uma janela abriu, fechou ou mudou de estado, ou a pessoa parou de mexer.
+    fn doubt_watch(&mut self, qh: &QueueHandle<Self>) {
+        if self.watch.as_ref().is_some_and(|w| w.ready && w.told == Some(false)) {
+            self.check_watch(qh);
         }
     }
 
@@ -507,6 +664,21 @@ impl State {
         // A imagem aberta ocupa dezenas de MB por um instante; devolve já ao sistema.
         unsafe { libc::malloc_trim(0) };
     }
+}
+
+/// Um pixel transparente, que serve para todos os pontos vigiados.
+fn clear_pixel(shm: &wl_shm::WlShm, qh: &QueueHandle<State>) -> std::io::Result<wl_buffer::WlBuffer> {
+    let raw = unsafe { libc::memfd_create(c"wind-vigia".as_ptr(), libc::MFD_CLOEXEC) };
+    if raw < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // Um arquivo recém-criado já vem zerado.
+    let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(raw) });
+    file.set_len(4)?;
+    let pool = shm.create_pool(file.as_fd(), 4, qh, ());
+    let buffer = pool.create_buffer(0, 1, 1, 4, wl_shm::Format::Argb8888, qh, Watched(0));
+    pool.destroy();
+    Ok(buffer)
 }
 
 /// Símbolos das teclas que só a interface aperta: são dos terminais 3270, e nenhum teclado de hoje os tem.
@@ -689,6 +861,65 @@ impl Dispatch<ZwlrLayerSurfaceV1, u32> for State {
     }
 }
 
+impl Dispatch<ZwlrLayerSurfaceV1, Watched> for State {
+    fn event(st: &mut Self, ls: &ZwlrLayerSurfaceV1, ev: layer::Event, _: &Watched, _: &Connection, qh: &QueueHandle<Self>) {
+        let Some(w) = st.watch.as_mut().filter(|w| w.layer == *ls) else { return };
+        match ev {
+            layer::Event::Configure { serial, .. } => {
+                ls.ack_configure(serial);
+                if !std::mem::replace(&mut w.placed, true) {
+                    st.check_watch(qh);
+                }
+            }
+            // O monitor saiu. Quando ele voltar, a interface pede de novo.
+            layer::Event::Closed => st.watch(None, qh),
+            _ => {}
+        }
+    }
+}
+
+/// Um dos pixels da vigia.
+impl Dispatch<wl_surface::WlSurface, usize> for State {
+    fn event(st: &mut Self, s: &wl_surface::WlSurface, ev: wl_surface::Event, i: &usize, _: &Connection, qh: &QueueHandle<Self>) {
+        let Some(w) = st.watch.as_mut().filter(|w| w.pixels.get(*i).is_some_and(|p| p.0 == *s)) else { return };
+        match ev {
+            wl_surface::Event::Enter { .. } => w.seen[*i] = true,
+            wl_surface::Event::Leave { .. } => w.seen[*i] = false,
+            _ => return,
+        }
+        // O último que faltava apareceu, mas outro pode ter sido coberto enquanto isso.
+        if w.ready && w.told == Some(true) && !w.seen.contains(&false) {
+            st.check_watch(qh);
+        }
+    }
+}
+
+impl Dispatch<wl_callback::WlCallback, Watched> for State {
+    fn event(
+        st: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        Watched(round): &Watched,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
+        if st.watch.as_ref().is_some_and(|w| w.round == *round) {
+            st.tell_watch(qh);
+        }
+    }
+}
+
+impl Dispatch<ExtIdleNotificationV1, Watched> for State {
+    fn event(st: &mut Self, _: &ExtIdleNotificationV1, ev: idle::Event, _: &Watched, _: &Connection, qh: &QueueHandle<Self>) {
+        // Sem janelas não há o que conferir.
+        if let idle::Event::Idled = ev
+            && st.windows.values().any(|w| !w.minimized)
+        {
+            st.doubt_watch(qh);
+        }
+    }
+}
+
 impl Dispatch<ExtIdleNotificationV1, usize> for State {
     fn event(st: &mut Self, _: &ExtIdleNotificationV1, ev: idle::Event, i: &usize, _: &Connection, qh: &QueueHandle<Self>) {
         match ev {
@@ -726,6 +957,11 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for State {
     }
 }
 
+/// O pixel da vigia é sempre o mesmo e continua valendo depois de usado.
+impl Dispatch<wl_buffer::WlBuffer, Watched> for State {
+    fn event(_: &mut Self, _: &wl_buffer::WlBuffer, _: wl_buffer::Event, _: &Watched, _: &Connection, _: &QueueHandle<Self>) {}
+}
+
 impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for State {
     fn event(st: &mut Self, _: &ZwlrForeignToplevelManagerV1, ev: manager::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let manager::Event::Toplevel { toplevel } = ev {
@@ -737,6 +973,8 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for State {
                     active: false,
                     minimized: false,
                     fullscreen: false,
+                    maximized: false,
+                    moved: true,
                     outputs: Vec::new(),
                 },
             );
@@ -748,7 +986,7 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for State {
 }
 
 impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
-    fn event(st: &mut Self, h: &ZwlrForeignToplevelHandleV1, ev: handle::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, h: &ZwlrForeignToplevelHandleV1, ev: handle::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
         let id = h.id().protocol_id();
         let Some(p) = st.windows.get_mut(&id) else { return };
         match ev {
@@ -756,9 +994,11 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
             handle::Event::Title { title } => p.title = title,
             handle::Event::State { state } => {
                 let has = |v: handle::State| state.chunks_exact(4).any(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]) == v as u32);
+                p.moved = true;
                 p.active = has(handle::State::Activated);
                 p.minimized = has(handle::State::Minimized);
                 p.fullscreen = has(handle::State::Fullscreen);
+                p.maximized = has(handle::State::Maximized);
             }
             handle::Event::OutputEnter { output } => p.outputs.push(output),
             handle::Event::OutputLeave { output } => p.outputs.retain(|o| *o != output),
@@ -770,12 +1010,16 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
                     active: p.active,
                     minimized: p.minimized,
                     fullscreen: p.fullscreen,
+                    maximized: p.maximized,
                     output: on.map(|o| o.name.clone()).unwrap_or_default(),
                     handle: h.clone(),
                     seat: st.seat.clone(),
                     conn: st.conn.clone(),
                 };
                 let _ = st.tx.try_send(Event::Changed(id, w));
+                if std::mem::take(&mut p.moved) {
+                    st.doubt_watch(qh);
+                }
             }
             handle::Event::Closed => {
                 st.windows.remove(&id);
@@ -838,6 +1082,8 @@ delegate_noop!(State: WpViewporter);
 delegate_noop!(State: ExtIdleNotifierV1);
 delegate_noop!(State: VirtualPointers);
 delegate_noop!(State: VirtualPointer);
+delegate_noop!(State: wl_subcompositor::WlSubcompositor);
+delegate_noop!(State: wl_subsurface::WlSubsurface);
 delegate_noop!(State: VirtualKeyboards);
 delegate_noop!(State: VirtualKeyboard);
 delegate_noop!(State: ZwlrOutputPowerManagerV1);

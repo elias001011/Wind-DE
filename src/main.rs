@@ -381,7 +381,7 @@ fn start(app: &gtk::Application) {
     let rules = energy::Rules::start(config.clone(), screen.clone(), notices.clone());
     let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app), drives::Drives::new(notices.clone()));
     let recorder = record::Recorder::new(app, notices.clone());
-    let bars = bars::Bars::new(app, dock.clone(), island.clone(), recorder.pill.clone());
+    let bars = bars::Bars::new(app, dock.clone(), island.clone(), recorder.pill.clone(), screen.clone());
     glib::spawn_future_local(polkit::serve());
     glib::spawn_future_local(listen_lock());
     clock.sync();
@@ -656,6 +656,7 @@ fn start(app: &gtk::Application) {
             restore_monitors();
         }
         b.present();
+        b.watch_again();
         desk.apply();
     });
 
