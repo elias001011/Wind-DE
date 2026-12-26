@@ -2857,3 +2857,6 @@ msgstr "Update"
 
 msgid "Reinicie para o firmware novo entrar."
 msgstr "Restart for the new firmware to take effect."
+
+msgid "Para abrir este ambiente falta instalar o pacote xinit."
+msgstr "To open this desktop, install the xinit package first."

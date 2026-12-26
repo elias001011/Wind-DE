@@ -23,6 +23,8 @@ use std::rc::Rc;
 
 pub const COMMAND: &str = "entrada";
 const SESSIONS: &str = "/usr/share/wayland-sessions";
+/// Ambientes que ainda usam o X11, como o Cinnamon e o Xfce. Quem abre o servidor deles é o `startx`.
+const OLD_SESSIONS: &str = "/usr/share/xsessions";
 
 // Contas.
 
@@ -55,9 +57,10 @@ struct Session {
     exec: String,
     /// Para XDG_CURRENT_DESKTOP.
     desktops: String,
+    x11: bool,
 }
 
-fn session(path: &Path) -> Option<Session> {
+fn session(path: &Path, x11: bool) -> Option<Session> {
     const GROUP: &str = "Desktop Entry";
     let kf = glib::KeyFile::new();
     kf.load_from_file(path, glib::KeyFileFlags::NONE).ok()?;
@@ -71,19 +74,38 @@ fn session(path: &Path) -> Option<Session> {
         name: kf.locale_string(GROUP, "Name", None).ok()?.to_string(),
         exec: text("Exec")?,
         desktops: text("DesktopNames").unwrap_or_default().trim_matches(';').replace(';', ":"),
+        x11,
     })
 }
 
 /// A Wind primeiro, depois as outras por nome.
-fn sessions(dir: &Path) -> Vec<Session> {
-    let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path());
-    let mut all: Vec<Session> = files.filter(|p| p.extension().is_some_and(|e| e == "desktop")).filter_map(|p| session(&p)).collect();
+fn sessions(dir: &Path, old: &Path) -> Vec<Session> {
+    let list = |dir: &Path, x11: bool| {
+        let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path());
+        files.filter(|p| p.extension().is_some_and(|e| e == "desktop")).filter_map(|p| session(&p, x11)).collect::<Vec<_>>()
+    };
+    let mut all = list(dir, false);
+    for mut s in list(old, true) {
+        // O GNOME e outros instalam as duas formas, às vezes com o mesmo nome e o mesmo arquivo.
+        if all.iter().any(|a| a.name == s.name) {
+            s.name += " (X11)";
+        }
+        if all.iter().any(|a| a.id == s.id) {
+            s.id += "-x11";
+        }
+        all.push(s);
+    }
     all.sort_by_key(|s| (s.id != "wind", s.name.to_lowercase()));
     // O labwc instala uma sessão dele, sem interface nenhuma. Com a Wind presente ela só confundiria.
     if all.first().is_some_and(|s| s.id == "wind") {
         all.retain(|s| s.id != "labwc");
     }
     all
+}
+
+/// Onde procurar as sessões. Os testes usam outra pasta.
+fn place(var: &str, usual: &str) -> PathBuf {
+    std::env::var_os(var).unwrap_or(usual.into()).into()
 }
 
 /// O idioma do sistema, que o greetd não entrega nem para esta tela nem para a sessão.
@@ -278,10 +300,15 @@ fn talk(g: &mut Greetd, e: Entry, more: &async_channel::Receiver<Secret>, say: &
 /// Comando e ambiente da sessão. O greetd entrega o comando a um shell da própria pessoa.
 fn start(s: &Session) -> (Vec<String>, Vec<String>) {
     // "%f" e parecidos são só para aplicativos que abrem arquivos.
-    let cmd = s.exec.split_whitespace().filter(|w| !(w.len() == 2 && w.starts_with('%'))).map(String::from).collect();
+    let mut cmd: Vec<String> = s.exec.split_whitespace().filter(|w| !(w.len() == 2 && w.starts_with('%'))).map(String::from).collect();
+    if s.x11 {
+        // O roteiro do Debian prepara o que esses ambientes esperam. Sem ele, vai direto.
+        let prepare = if Path::new("/etc/X11/Xsession").exists() { "/etc/X11/Xsession" } else { "/usr/bin/env" };
+        cmd.splice(0..0, ["startx".to_string(), prepare.to_string()]);
+    }
     let mut env = system_locale();
-    env.push("XDG_SESSION_TYPE=wayland".into());
-    env.push(format!("XDG_SESSION_DESKTOP={}", s.id));
+    env.push(format!("XDG_SESSION_TYPE={}", if s.x11 { "x11" } else { "wayland" }));
+    env.push(format!("XDG_SESSION_DESKTOP={}", s.id.trim_end_matches("-x11")));
     if !s.desktops.is_empty() {
         env.push(format!("XDG_CURRENT_DESKTOP={}", s.desktops));
     }
@@ -325,7 +352,7 @@ pub fn run() -> glib::ExitCode {
     accounts.sort_by_key(|a| Some(&a.login) != last.as_ref());
     let me = Rc::new(Screen {
         accounts,
-        sessions: sessions(Path::new(&std::env::var("WIND_SESSOES").unwrap_or(SESSIONS.into()))),
+        sessions: sessions(&place("WIND_SESSOES", SESSIONS), &place("WIND_SESSOES_X11", OLD_SESSIONS)),
         who: Cell::new(0),
         which: Cell::new(0),
         clock: Clock::default(),
@@ -545,6 +572,9 @@ impl Screen {
         }
         self.empty_once.set(false);
         let (Some(account), Some(session)) = (self.accounts.get(self.who.get()), self.sessions.get(self.which.get())) else { return };
+        if session.x11 && glib::find_program_in_path("startx").is_none() {
+            return self.say(tr("Para abrir este ambiente falta instalar o pacote xinit."));
+        }
         self.set_busy(true);
         self.say(tr("Conferindo…"));
         let (login, id) = (account.login.clone(), session.id.clone());
@@ -683,11 +713,35 @@ mod tests {
             name: "Wind".into(),
             exec: "/usr/bin/wind-session %U --x".into(),
             desktops: "Wind:wlroots".into(),
+            x11: false,
         };
         let (cmd, env) = start(&s);
         assert_eq!(cmd, ["/usr/bin/wind-session", "--x"]);
         assert!(env.contains(&"XDG_CURRENT_DESKTOP=Wind:wlroots".to_string()));
         assert!(env.contains(&"XDG_SESSION_DESKTOP=wind".to_string()));
+        let (cmd, env) = start(&Session { id: "gnome-x11".into(), exec: "gnome-session".into(), x11: true, ..s });
+        assert_eq!((cmd[0].as_str(), cmd[2].as_str()), ("startx", "gnome-session"));
+        assert!(env.contains(&"XDG_SESSION_TYPE=x11".to_string()) && env.contains(&"XDG_SESSION_DESKTOP=gnome".to_string()));
+    }
+
+    #[test]
+    fn lists_old_and_new_sessions() {
+        let dir = std::env::temp_dir().join(format!("wind-sessoes-{}", std::process::id()));
+        let (new, old) = (dir.join("w"), dir.join("x"));
+        let put = |d: &Path, id: &str, name: &str, more: &str| {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join(format!("{id}.desktop")), format!("[Desktop Entry]\nName={name}\nExec={id}\n{more}")).unwrap();
+        };
+        put(&new, "wind", "Wind", "");
+        put(&new, "labwc", "Labwc", "");
+        put(&new, "gnome", "GNOME", "");
+        put(&old, "gnome", "GNOME", "");
+        put(&old, "cinnamon", "Cinnamon", "");
+        put(&old, "quebrada", "Quebrada", "TryExec=/nao/existe\n");
+        let names = |old: &Path| sessions(&new, old).iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&old), ["Wind", "Cinnamon", "GNOME", "GNOME (X11)"]);
+        assert_eq!(names(&dir.join("nada")), ["Wind", "GNOME"]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Faz o papel do greetd: confere o que chega e devolve as respostas na ordem.
@@ -708,7 +762,7 @@ mod tests {
     }
 
     fn entry(password: &str) -> Entry {
-        let session = Session { id: "wind".into(), name: "Wind".into(), exec: "wind-session".into(), desktops: String::new() };
+        let session = Session { id: "wind".into(), name: "Wind".into(), exec: "wind-session".into(), desktops: String::new(), x11: false };
         Entry { login: "ana".into(), password: Secret::from(password), session }
     }
 
