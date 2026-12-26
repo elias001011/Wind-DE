@@ -90,7 +90,7 @@ fn date(id: &str) -> Option<glib::DateTime> {
 }
 
 /// "25 de dezembro, 07:10".
-fn when(id: &str) -> String {
+pub fn when(id: &str) -> String {
     date(id).map_or_else(|| id.to_string(), |d| clock::day_and_time(&d))
 }
 

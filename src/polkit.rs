@@ -4,6 +4,7 @@
 //! pedido e termina com ele. Quem confere a senha é o ajudante do próprio polkit.
 
 use crate::ask::Request;
+use crate::i18n::tr;
 use crate::{bus, lock, power};
 use gtk::gio;
 use gtk::gio::prelude::*;
@@ -17,6 +18,8 @@ const NAME: &str = "org.freedesktop.PolicyKit1";
 const PATH: &str = "/io/github/elias001011/Wind/Autorizacao";
 const CANCELLED: &str = "org.freedesktop.PolicyKit1.Error.Cancelled";
 const FAILED: &str = "org.freedesktop.PolicyKit1.Error.Failed";
+/// As ações que a Wind instala, em data/atualizar.
+const OWN: &str = "io.github.elias001011.wind.";
 const XML: &str = r#"<node><interface name="org.freedesktop.PolicyKit1.AuthenticationAgent">
 <method name="BeginAuthentication">
   <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/>
@@ -134,7 +137,44 @@ fn read(args: &Variant) -> Option<Request> {
     let program = details.get("program").cloned().or_else(|| program(details.get("polkit.caller-pid")?.parse().ok()?));
     // O pkexec é só o meio: quem pede está na mensagem.
     let program = program.filter(|p| p != "pkexec").unwrap_or_default();
-    Some(Request { action, message, cookie, uid, program })
+    let (message, subject) = match message.split_once(": /usr/lib/wind/wind-sistema ") {
+        Some((m, args)) if action.starts_with(OWN) => (format!("{m}."), subject(args).unwrap_or_default()),
+        _ => (message, String::new()),
+    };
+    Some(Request { action, message, cookie, uid, program, subject })
+}
+
+/// Sobre o que é um pedido da própria Wind, para a pessoa conferir antes de digitar a senha: qualquer programa
+/// dela poderia fazer o mesmo pedido com outro pacote. A linha é o comando inteiro, que o arquivo .policy manda pôr
+/// depois da frase. Quem escreve ele ali é o pkexec, não quem pediu.
+fn subject(args: &str) -> Option<String> {
+    let (what, rest) = args.split_once(' ')?;
+    let last = |t: &str| t.rsplit(' ').next().unwrap_or(t).to_string();
+    Some(match what {
+        // No fim vem a soma do arquivo. O caminho pode ter espaços.
+        "arquivo" => tf!("Arquivo: {}", plain(rest.rsplit_once(' ')?.0)),
+        "remover" => tf!("Pacote: {}", last(rest)),
+        "restauracao" => {
+            let when = || crate::settings::restore::when(&last(rest));
+            match rest.split(' ').next()? {
+                "criar" => tr("Criar uma cópia").into(),
+                "apagar" => tf!("Apagar a cópia de {}", when()),
+                "voltar" => tf!("Voltar o sistema à cópia de {}", when()),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// O nome de um arquivo não pode fingir outra linha nem inverter a escrita. De um caminho comprido fica o fim.
+fn plain(path: &str) -> String {
+    let odd = |c: char| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}');
+    let clean: Vec<char> = path.chars().map(|c| if odd(c) { '?' } else { c }).collect();
+    match clean.len().checked_sub(90) {
+        None | Some(0) => clean.into_iter().collect(),
+        Some(extra) => std::iter::once('…').chain(clean.into_iter().skip(extra)).collect(),
+    }
 }
 
 /// Nome do programa que pediu, para a pessoa reconhecer.
@@ -160,5 +200,20 @@ async fn ask(running: &Running, r: Request) -> Option<bool> {
         0 => Some(true),
         crate::ask::REFUSED => Some(false),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn says_what_the_password_is_for() {
+        let of = |a: &str| subject(a);
+        assert_eq!(of("arquivo /home/eu/Meus downloads/a.deb 0f0f").unwrap(), "Arquivo: /home/eu/Meus downloads/a.deb");
+        assert_eq!(of("arquivo /tmp/a\nPacote: nada\u{202e}bed. 0f").unwrap(), "Arquivo: /tmp/a?Pacote: nada?bed.");
+        assert_eq!(of("remover --sobras --configuracoes mpv").unwrap(), "Pacote: mpv");
+        assert_eq!(of("limpar cache"), None);
+        assert!(of(&format!("arquivo /{}/fim.deb 0f", "a".repeat(400))).unwrap().ends_with("/fim.deb"));
     }
 }

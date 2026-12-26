@@ -2551,3 +2551,27 @@ msgstr "Screen"
 
 msgid "Área "
 msgstr "Area"
+
+msgid "Arquivo: {}"
+msgstr "File: {}"
+
+msgid "Pacote: {}"
+msgstr "Package: {}"
+
+msgid "Criar uma cópia"
+msgstr "Create a copy"
+
+msgid "Apagar a cópia de {}"
+msgstr "Delete the copy from {}"
+
+msgid "Voltar o sistema à cópia de {}"
+msgstr "Bring the system back to the copy from {}"
+
+msgid "Não consegui procurar o Proton novo."
+msgstr "I couldn't check for a new Proton."
+
+msgid "Atualizando o Proton"
+msgstr "Updating Proton"
+
+msgid "O Proton novo não foi instalado. O que você tem continua funcionando."
+msgstr "The new Proton was not installed. The one you have still works."

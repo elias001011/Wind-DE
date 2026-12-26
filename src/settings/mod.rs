@@ -13,7 +13,7 @@ mod keys;
 mod look;
 mod menu;
 mod online;
-mod restore;
+pub mod restore;
 mod screen;
 mod sound;
 mod startup;

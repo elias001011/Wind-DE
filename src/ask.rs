@@ -25,20 +25,22 @@ pub struct Request {
     pub cookie: String,
     pub uid: u32,
     pub program: String,
+    /// Em cima do que é o pedido, quando ele é da própria Wind. Pode ficar vazio.
+    pub subject: String,
 }
 
 impl Request {
     pub fn pack(&self) -> Bytes {
-        (&self.action, &self.message, &self.cookie, self.uid, &self.program).to_variant().data_as_bytes()
+        (&self.action, &self.message, &self.cookie, self.uid, &self.program, &self.subject).to_variant().data_as_bytes()
     }
 
     pub fn unpack(data: &[u8]) -> Option<Self> {
-        let v = Variant::from_data::<(String, String, String, u32, String), _>(Vec::from(data));
+        let v = Variant::from_data::<(String, String, String, u32, String, String), _>(Vec::from(data));
         if !v.is_normal_form() {
             return None;
         }
-        let (action, message, cookie, uid, program) = v.get()?;
-        Some(Request { action, message, cookie, uid, program })
+        let (action, message, cookie, uid, program, subject) = v.get()?;
+        Some(Request { action, message, cookie, uid, program, subject })
     }
 }
 
@@ -113,6 +115,9 @@ pub fn window() -> glib::ExitCode {
 
     let who = pam::account(request.uid).map(|(_, name)| name).unwrap_or_else(|| request.uid.to_string());
     let mut lines = vec![crate::markup::cut(&request.message, 300)];
+    if !request.subject.is_empty() {
+        lines.push(crate::markup::cut(&request.subject, 200));
+    }
     if !request.program.is_empty() {
         lines.push(tf!("Pedido por: {}", crate::markup::cut(&request.program, 80)));
     }
@@ -260,6 +265,7 @@ mod tests {
             cookie: "3-abc".into(),
             uid: 1000,
             program: "apt".into(),
+            subject: "Pacote: mpv".into(),
         };
         assert_eq!(Request::unpack(&r.pack()), Some(r));
         assert_eq!(Request::unpack(b"lixo"), None);

@@ -3,6 +3,7 @@
 # Os argumentos vêm de fora: cada um é conferido antes de usar.
 #
 #   instalar <função>           baixa o programa que uma função opcional usa
+#   arquivo <caminho> <soma>    instala um .deb que a pessoa baixou. A soma é a do arquivo que ela viu na pergunta
 #   calcular <pacote>           só diz o que sairia, sem mudar nada. Não precisa de senha
 #   remover [--sobras] [--configuracoes] <pacote>
 #                               desinstala um programa do apt e, se pedido, o que só ele usava e as configurações
@@ -134,6 +135,34 @@ instalar)
         : >/etc/wind/ponto-antes-de-atualizar
         listar_pontos
     fi
+    ;;
+arquivo)
+    arquivo="$2" soma="$3"
+    case "$arquivo" in /*) ;; *) recusar "caminho inválido" ;; esac
+    case "$soma" in *[!0-9a-f]* | "") recusar "soma inválida" ;; esac
+    case "$PKEXEC_UID" in "" | *[!0-9]*) recusar "não sei quem pediu" ;; esac
+    grupo=$(id -g "$PKEXEC_UID") || recusar "não sei quem pediu"
+    # Trabalha numa cópia que só o administrador muda: o arquivo da pessoa pode ser trocado no meio do caminho.
+    find /var/cache -maxdepth 1 -name 'wind-arquivo.*' -mmin +720 -exec rm -rf {} +
+    pasta=$(mktemp -d /var/cache/wind-arquivo.XXXXXX) || recusar "não há espaço livre no disco"
+    trap 'rm -rf "$pasta"' EXIT
+    # Lê com os direitos de quem pediu: por aqui ninguém alcança um arquivo que não é seu.
+    setpriv --reuid="$PKEXEC_UID" --regid="$grupo" --init-groups --inh-caps=-all --no-new-privs head -c 8G -- "$arquivo" >"$pasta/pacote.deb" ||
+        recusar "não consegui ler o arquivo"
+    [ "$(sha256sum <"$pasta/pacote.deb")" = "$soma  -" ] || recusar "o arquivo mudou depois da pergunta"
+    # O apt lê os pacotes com um usuário próprio dele.
+    chmod 755 "$pasta" && chmod 644 "$pasta/pacote.deb"
+    nome=$(dpkg-deb -f "$pasta/pacote.deb" Package) versao=$(dpkg-deb -f "$pasta/pacote.deb" Version)
+    case "$nome" in *[!a-z0-9.+-]* | "" | [!a-z0-9]*) recusar "o pacote está com defeito" ;; esac
+    case "$versao" in *[!A-Za-z0-9.+:~-]* | "" | [!0-9]*) recusar "o pacote está com defeito" ;; esac
+    plano=$(apt-get -s install --reinstall "$pasta/pacote.deb") || recusar "o pacote precisa de peças que não existem para este sistema"
+    for p in $(echo "$plano" | sed -n 's/^Remv \([^ ]*\).*/\1/p'); do
+        case "$p" in wind | wind-* | windos-*) recusar "isso removeria a Wind" ;; esac
+        ! do_sistema "$p" || recusar "isso removeria uma parte do sistema: $p"
+    done
+    atual=$(dpkg-query -W -f '${Version}' "$nome" 2>/dev/null)
+    [ -z "$atual" ] || dpkg --compare-versions "$versao" ge "$atual" || recusar "a versão instalada é mais nova"
+    apt install --reinstall "$pasta/pacote.deb"
     ;;
 remover)
     shift

@@ -2,6 +2,7 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <vendor>Wind</vendor>
+  <!-- Depois da frase, algumas ações trazem o comando inteiro: a janela de senha da Wind tira dele o nome do que muda. -->
   <action id="io.github.elias001011.wind.atualizar">
     <description>Install system updates</description>
     <description xml:lang="pt">Instalar atualizações do sistema</description>
@@ -27,11 +28,24 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">instalar</annotate>
   </action>
+  <action id="io.github.elias001011.wind.arquivo">
+    <description>Install a downloaded package</description>
+    <description xml:lang="pt">Instalar um pacote baixado</description>
+    <message>Wind wants to install the package you opened, which can change the whole system: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer instalar o pacote que você abriu, e ele pode mudar o sistema inteiro: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">arquivo</annotate>
+  </action>
   <action id="io.github.elias001011.wind.remover">
     <description>Uninstall an app</description>
     <description xml:lang="pt">Desinstalar um aplicativo</description>
-    <message>Wind wants to uninstall the app you chose.</message>
-    <message xml:lang="pt">A Wind quer desinstalar o aplicativo que você escolheu.</message>
+    <message>Wind wants to uninstall the app you chose: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer desinstalar o aplicativo que você escolheu: $(command_line)</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
@@ -56,8 +70,8 @@
   <action id="io.github.elias001011.wind.restauracao">
     <description>Manage restore points</description>
     <description xml:lang="pt">Mexer nos pontos de restauração</description>
-    <message>Wind wants to create or delete a restore point.</message>
-    <message xml:lang="pt">A Wind quer criar ou apagar um ponto de restauração.</message>
+    <message>Wind wants to change the saved copies of the system: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer mexer nas cópias guardadas do sistema: $(command_line)</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
