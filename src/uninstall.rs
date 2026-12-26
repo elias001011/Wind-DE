@@ -23,11 +23,10 @@ struct Ready {
 /// Pergunta e desinstala. `file` é o atalho do aplicativo, e `going` roda quando a pessoa confirma.
 /// Devolve se saiu, ou o motivo de não ter saído.
 pub async fn run(name: &str, file: PathBuf, known: Option<Installed>, going: impl Fn()) -> Result<bool, String> {
-    let middle = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).build();
+    let middle = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(14)).visible(false).build();
     let wait = [tr("Vendo o que sai junto…").to_string()];
     let d = Dialog::new("wind-desinstalar", "trash", &tf!("Desinstalar {}?", name), &wait, Some(middle.upcast_ref()), tr("Desinstalar"));
     d.yes.set_sensitive(false);
-    d.note.set_visible(false);
     let ready: Rc<RefCell<Option<Ready>>> = Rc::default();
     // A janela abre na hora, e a conta chega um pouco depois.
     let (line, yes, no, out, f) = (d.lines[0].clone(), d.yes.clone(), d.no.clone(), ready.clone(), file.clone());
@@ -81,16 +80,15 @@ fn fill(middle: &gtk::Box, line: &gtk::Label, origin: Origin, plan: Plan) -> Rea
             dialog::option(middle, tr("Apagar também as configurações"), &format!("{what} {}", tr("Não dá para desfazer.")), false, &paths);
         if !plan.unsure.is_empty() {
             let left = plan.unsure.iter().take(3).map(|p| short(p)).collect::<Vec<_>>().join(", ");
-            let l = pieces::note(&tf!("Não tenho certeza se é só dele, então fica: {}.", left));
+            let l = pieces::wrapped(&tf!("Não tenho certeza se é só dele, então fica: {}.", left), "set-detail");
             l.set_visible(false);
+            l.set_margin_start(px(dialog::TEXT));
             c.bind_property("active", &l, "visible").build();
             middle.append(&l);
         }
         c
     });
-    if middle.first_child().is_some() {
-        middle.set_margin_bottom(px(20));
-    }
+    middle.set_visible(middle.first_child().is_some());
     // O espaço muda com o que está marcado.
     let (l, s, c) = (line.clone(), spare.clone(), settings.clone());
     let erased: u64 = plan.folders.iter().map(|f| f.1).sum();

@@ -233,7 +233,6 @@ impl Page {
         let found = self.found.borrow().clone();
         let middle = page();
         middle.set_spacing(px(14));
-        middle.set_margin_bottom(px(10));
         let boxes: Vec<gtk::CheckButton> = found
             .iter()
             .map(|f| {

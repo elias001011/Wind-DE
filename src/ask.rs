@@ -127,6 +127,8 @@ pub fn window() -> glib::ExitCode {
     pill.append(&field);
     let dialog = Dialog::new("wind-senha", "lock", tr("Senha de administrador"), &lines, Some(pill.upcast_ref()), tr("Autorizar"));
 
+    dialog.keep_note();
+
     let me = Rc::new(Ask {
         request,
         session: RefCell::default(),

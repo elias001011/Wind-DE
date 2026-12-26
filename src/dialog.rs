@@ -53,8 +53,6 @@ pub async fn name(icon: &str, title: &str, label: &str, first: &str, yes: &str, 
     let entry = gtk::Entry::builder().text(first).css_classes(["ask-field"]).build();
     entry.update_property(&[gtk::accessible::Property::Label(label)]);
     let d = Dialog::new("wind-nome", icon, title, &[], Some(entry.upcast_ref()), yes);
-    d.note.set_visible(false);
-    entry.set_margin_bottom(ui::px(20));
     let yes = d.yes.clone();
     entry.connect_changed(move |e| yes.set_sensitive(good(&e.text())));
     let yes = d.yes.clone();

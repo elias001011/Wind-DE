@@ -181,6 +181,7 @@ pub fn row_with(start: Option<&gtk::Widget>, title: &str, detail: &str, end: Opt
         line.append(s);
     }
     let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
+    texts.add_css_class("set-texts");
     texts.append(&label(title, "set-text"));
     if !detail.is_empty() {
         let d = label(detail, "set-detail");
@@ -231,7 +232,14 @@ pub fn switch_with(icon: Option<&str>, title: &str, detail: &str, on: bool, f: i
 /// Caixa de marcar com título e explicação, para as perguntas.
 pub fn check(title: &str, detail: &str, on: bool) -> gtk::CheckButton {
     let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(2)).hexpand(true).build();
-    texts.append(&label(title, "set-text"));
+    // Um nome comprido quebra em duas linhas em vez de alargar a janela.
+    let name = label(title, "set-text");
+    name.set_wrap(true);
+    name.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    name.set_lines(2);
+    name.set_max_width_chars(1);
+    name.set_hexpand(true);
+    texts.append(&name);
     if !detail.is_empty() {
         let l = label(detail, "set-detail");
         l.set_wrap(true);
@@ -240,7 +248,12 @@ pub fn check(title: &str, detail: &str, on: bool) -> gtk::CheckButton {
         l.set_hexpand(true);
         texts.append(&l);
     }
-    gtk::CheckButton::builder().child(&texts).active(on).css_classes(["ask-check"]).build()
+    let c = gtk::CheckButton::builder().child(&texts).active(on).css_classes(["ask-check"]).build();
+    // Na altura do nome, qualquer que seja o tamanho da explicação.
+    if let Some(mark) = c.first_child() {
+        mark.set_valign(gtk::Align::Start);
+    }
+    c
 }
 
 /// Troca a explicação embaixo do título de uma linha.

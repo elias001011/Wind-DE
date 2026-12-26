@@ -15,6 +15,9 @@ const MODS: gdk::ModifierType = gdk::ModifierType::SUPER_MASK
     .union(gdk::ModifierType::ALT_MASK)
     .union(gdk::ModifierType::SHIFT_MASK);
 
+/// Onde começam os textos, contando da margem: a largura do círculo do ícone (`.ask-badge`) e o vão depois dele.
+pub const TEXT: i32 = 46 + 16;
+
 pub struct Dialog {
     pub window: gtk::Window,
     /// Textos abaixo do título, na ordem em que vieram.
@@ -42,7 +45,7 @@ impl Dialog {
             .css_classes(["panel", "ask"])
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
-            .width_request(px(464))
+            .width_request(px(496))
             .build();
         let head = gtk::Box::builder().spacing(px(16)).build();
         let badge = gtk::Box::builder().css_classes(["ask-badge"]).halign(gtk::Align::Center).valign(gtk::Align::Start).build();
@@ -78,14 +81,22 @@ impl Dialog {
             m.set_margin_top(px(20));
             panel.append(m);
         }
-        let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(8)).margin_bottom(px(8)).build();
+        let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(8)).visible(false).build();
         // Um recado comprido quebra a linha em vez de alargar a janela.
         note.set_wrap(true);
         note.set_justify(gtk::Justification::Center);
         note.set_max_width_chars(1);
         note.set_hexpand(true);
         panel.append(&note);
-        let buttons = gtk::Box::builder().spacing(px(12)).homogeneous(true).build();
+        // Sem recado, o vão antes dos botões é o mesmo das laterais. Um recado que aparece fica no meio dele.
+        note.connect_label_notify(|n| {
+            if !n.label().is_empty() {
+                n.set_visible(true);
+            }
+        });
+        let buttons = gtk::Box::builder().spacing(px(12)).homogeneous(true).margin_top(px(24)).build();
+        let b = buttons.clone();
+        note.connect_visible_notify(move |n| b.set_margin_top(px(if n.get_visible() { 8 } else { 24 })));
         let no = gtk::Button::builder().label(tr("Cancelar")).css_classes(["pill-button"]).build();
         let yes = gtk::Button::builder().label(yes).css_classes(["pill-button", "strong"]).build();
         buttons.append(&no);
@@ -93,6 +104,11 @@ impl Dialog {
         panel.append(&buttons);
         window.set_child(Some(&panel));
         Dialog { window, lines: labels, note, no, yes }
+    }
+
+    /// Guarda o lugar do recado desde o começo, onde ele vai e vem: a janela não muda de tamanho com a pessoa digitando.
+    pub fn keep_note(&self) {
+        self.note.set_visible(true);
     }
 
     /// Chama `f` no Esc, no Cancelar e se a janela for fechada por fora.
@@ -142,6 +158,7 @@ pub fn option(middle: &gtk::Box, title: &str, detail: &str, on: bool, items: &[S
     middle.append(&c);
     if !items.is_empty() {
         let list = list(items, 96);
+        list.set_margin_start(px(TEXT));
         c.bind_property("active", &list, "visible").sync_create().build();
         middle.append(&list);
     }

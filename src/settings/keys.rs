@@ -283,6 +283,7 @@ async fn capture(app: &Rc<App>, target: &Target) -> Option<Answer> {
         tr("Escolha a combinação. Esc cancela.")
     };
     let d = Dialog::new("wind-atalho", "keyboard", &name, &[text.into()], Some(middle.upcast_ref()), yes);
+    d.keep_note();
     d.yes.set_sensitive(false);
     let choice: Rc<RefCell<Option<Answer>>> = Rc::default();
     let (tx, rx) = async_channel::bounded(1);
