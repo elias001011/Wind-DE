@@ -144,7 +144,7 @@ impl Page {
             title.append(&name);
             // Com um grupo só, "Atualizar tudo" já é ele.
             let along = k.along.get(g).copied();
-            if groups.len() > 1 && (along.is_some() || k.items.iter().all(|i| i.group != *g || i.flatpak)) {
+            if groups.len() > 1 && (along.is_some() || k.items.iter().all(|i| i.group != *g || !i.is_apt())) {
                 let b = gtk::Button::builder().label(tr("Atualizar só este")).css_classes(["set-link"]).valign(gtk::Align::End).build();
                 b.update_property(&[gtk::accessible::Property::Label(&tf!("Atualizar só {}", g.title()))]);
                 b.set_sensitive(!self.busy.get());
@@ -168,7 +168,7 @@ impl Page {
                     tf!("Sozinho, traz junto {} pacotes de que precisa.", n)
                 };
                 part.append(&ui::note(&text));
-            } else if groups.len() > 1 && along.is_none() && k.items.iter().any(|i| i.group == *g && !i.flatpak) {
+            } else if groups.len() > 1 && along.is_none() && k.items.iter().any(|i| i.group == *g && i.is_apt()) {
                 part.append(&ui::note(tr("Não vai sozinho: precisa do resto da lista.")));
             }
             self.lists.append(&part);

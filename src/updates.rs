@@ -12,6 +12,7 @@ use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
+use std::io::BufRead;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -39,10 +40,14 @@ pub enum Group {
     System,
     /// Flatpaks e o que vem de outras fontes do apt.
     Apps,
+    /// O que roda jogos e programas de Windows. Quem procura e troca é o programa `windos-windows`, se estiver instalado.
+    Proton,
 }
 
+const WINDOWS_APPS: &str = "windos-windows";
+
 impl Group {
-    pub const ALL: [Group; 4] = [Group::Wind, Group::WindOs, Group::System, Group::Apps];
+    pub const ALL: [Group; 5] = [Group::Wind, Group::WindOs, Group::System, Group::Apps, Group::Proton];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -50,6 +55,7 @@ impl Group {
             Group::WindOs => "windos",
             Group::System => "sistema",
             Group::Apps => "aplicativos",
+            Group::Proton => "proton",
         }
     }
 
@@ -64,6 +70,7 @@ impl Group {
             Group::System if distro().contains(&"ubuntu".to_string()) => "Ubuntu",
             Group::System => "Debian",
             Group::Apps => tr("Aplicativos"),
+            Group::Proton => "Proton",
         }
     }
 
@@ -107,6 +114,11 @@ impl Item {
     /// A própria Wind: a sessão aberta continua com a versão antiga até sair.
     pub fn is_wind(&self) -> bool {
         self.group == Group::Wind
+    }
+
+    /// Vem do apt, que precisa da senha e calcula o que vai junto.
+    pub fn is_apt(&self) -> bool {
+        !self.flatpak && self.group != Group::Proton
     }
 }
 
@@ -233,11 +245,12 @@ fn output(c: &mut Command) -> Option<Output> {
 pub fn check() -> Result<Known, String> {
     let mut k = Known::default();
     let mut problems = Vec::new();
-    // As duas buscas só esperam a rede, então vão juntas.
-    let (apt, flatpak) = std::thread::scope(|s| {
+    // As buscas só esperam a rede, então vão juntas.
+    let (apt, flatpak, proton) = std::thread::scope(|s| {
         let a = s.spawn(|| installed("apt-get").then(check_apt));
         let f = s.spawn(|| installed("flatpak").then(check_flatpak));
-        (a.join().ok().flatten(), f.join().ok().flatten())
+        let p = s.spawn(|| installed(WINDOWS_APPS).then(check_proton));
+        (a.join().ok().flatten(), f.join().ok().flatten(), p.join().ok().flatten())
     });
     let mut worked = apt.is_none() && flatpak.is_none();
     match apt {
@@ -249,13 +262,14 @@ pub fn check() -> Result<Known, String> {
         Some(Err(e)) => problems.push(e),
         None => {}
     }
-    match flatpak {
-        Some(Ok(items)) => {
-            worked = true;
-            k.items.extend(items);
+    for other in [flatpak, proton].into_iter().flatten() {
+        match other {
+            Ok(items) => {
+                worked = true;
+                k.items.extend(items);
+            }
+            Err(e) => problems.push(e),
         }
-        Some(Err(e)) => problems.push(e),
-        None => {}
     }
     k.warning = problems.join("\n");
     if !worked {
@@ -558,6 +572,33 @@ fn bare(r: &str) -> &str {
     r.strip_prefix("app/").or(r.strip_prefix("runtime/")).unwrap_or(r)
 }
 
+fn check_proton() -> Result<Vec<Item>, String> {
+    let sorry = || tr("Não consegui procurar o Proton novo.").to_string();
+    let o = output(Command::new(WINDOWS_APPS).args(["atualizacoes", "--procurar"])).filter(|o| o.status.success()).ok_or_else(sorry)?;
+    protons(&o.stdout).ok_or_else(sorry)
+}
+
+fn protons(json: &[u8]) -> Option<Vec<Item>> {
+    #[derive(serde::Deserialize)]
+    struct New {
+        nome: String,
+        de: Option<String>,
+        para: String,
+        #[serde(default)]
+        bytes: u64,
+    }
+    let all: Vec<New> = serde_json::from_slice(json).ok()?;
+    let item = |n: New| Item {
+        group: Group::Proton,
+        name: n.nome,
+        detail: n.de.map_or(n.para.clone(), |d| format!("{d} → {}", n.para)),
+        bytes: n.bytes,
+        icon: "package".into(),
+        ..Default::default()
+    };
+    Some(all.into_iter().map(item).collect())
+}
+
 use crate::space::parse as human;
 pub use crate::space::size;
 
@@ -626,13 +667,16 @@ pub fn install_now(only: Option<Group>) -> glib::ExitCode {
     let mut k = known();
     // O que fica para depois.
     let later: Vec<Item> = k.items.extract_if(.., |i| only.is_some_and(|g| i.group != g)).collect();
-    let (apt, flatpak) = (k.items.iter().any(|i| !i.flatpak), k.items.iter().any(|i| i.flatpak));
-    // O apt fica com a maior parte da barra quando os dois têm o que fazer.
-    let share = if apt && flatpak { 80.0 } else { 100.0 };
+    let has = |f: fn(&Item) -> bool| k.items.iter().any(f);
+    let (apt, flatpak, proton) = (has(Item::is_apt), has(|i| i.flatpak), has(|i| i.group == Group::Proton));
+    // Quanto da barra é de cada um. O apt fica com a maior parte.
+    let weight = |on: bool, w: f64| if on { w } else { 0.0 };
+    let (a, f, p) = (weight(apt, 4.0), weight(flatpak, 1.0), weight(proton, 2.0));
+    let share = |w: f64| 100.0 * w / (a + f + p).max(1.0);
     let mut trouble = Vec::new();
     if apt {
         say(&Progress { text: tr("Esperando a senha de administrador").into(), ..Default::default() });
-        match install_apt(only, share) {
+        match install_apt(only, share(a)) {
             Ok(()) => {}
             Err(e) if e.is_empty() => {
                 // A pessoa cancelou a senha: não faz mais nada.
@@ -643,12 +687,15 @@ pub fn install_now(only: Option<Group>) -> glib::ExitCode {
         }
     }
     if flatpak {
-        say(&Progress { percent: if apt { share } else { 5.0 }, text: tr("Atualizando os Flatpaks").into(), end: None });
+        say(&Progress { percent: share(a).max(5.0), text: tr("Atualizando os Flatpaks").into(), end: None });
         // O próprio Flatpak pede autorização se o sistema exigir.
         match output(Command::new("flatpak").args(["update", "-y", "--noninteractive"])) {
             Some(o) if o.status.success() => {}
             _ => trouble.push(tr("O Flatpak não conseguiu atualizar tudo.").into()),
         }
+    }
+    if proton && !install_proton(share(a + f), share(p)) {
+        trouble.push(tr("O Proton novo não foi instalado. O que você tem continua funcionando.").into());
     }
     let mut rest = Known { at: Some(now()), ..Default::default() };
     if !trouble.is_empty() {
@@ -657,7 +704,7 @@ pub fn install_now(only: Option<Group>) -> glib::ExitCode {
         (rest.held, rest.wind_held, rest.along) = (k.held, k.wind_held, k.along.clone());
     } else if only.is_some() {
         // O grupo pode ter trazido pacotes de outros: calcula de novo o que falta, sem usar a rede.
-        rest.items.extend(later.into_iter().filter(|i| i.flatpak));
+        rest.items.extend(later.into_iter().filter(|i| !i.is_apt()));
         match private_apt().map_err(|e| e.to_string()).and_then(|c| plan(&c)) {
             Ok(p) => p.put(&mut rest),
             Err(e) => eprintln!("wind-shell: atualizações: {e}"),
@@ -682,6 +729,21 @@ pub fn install_now(only: Option<Group>) -> glib::ExitCode {
     };
     notify(tr("Atualizações instaladas"), body);
     if trouble.is_empty() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE }
+}
+
+/// Baixa e troca o Proton, na pasta da pessoa e sem senha. Ele escreve linhas como "45 Baixando".
+fn install_proton(from: f64, share: f64) -> bool {
+    say(&Progress { percent: from, text: tr("Atualizando o Proton").into(), end: None });
+    let child = Command::new(WINDOWS_APPS).arg("atualizar").stdin(Stdio::null()).stdout(Stdio::piped()).spawn();
+    let Ok(mut child) = child else { return false };
+    for line in std::io::BufReader::new(child.stdout.take().expect("saída ligada acima")).lines().map_while(Result::ok) {
+        if let Some((n, text)) = line.split_once(' ')
+            && let Ok(n) = n.parse::<f64>()
+        {
+            say(&Progress { percent: from + share * (n / 100.0).clamp(0.0, 1.0), text: format!("Proton: {text}"), end: None });
+        }
+    }
+    child.wait().is_ok_and(|s| s.success())
 }
 
 /// Erro vazio quer dizer que a pessoa cancelou.
@@ -914,6 +976,15 @@ mod tests {
     fn a_wind_que_espera() {
         let plan = "Reading...\nThe following packages have been kept back:\n  libfoo1 wind\n  zlib1g\nThe following packages will be upgraded:\n  windos\n";
         assert!(waits(plan, "wind") && waits(plan, "zlib1g") && !waits(plan, "windos") && !waits("", "wind"));
+    }
+
+    #[test]
+    fn reads_new_protons() {
+        let all = protons(br#"[{"codigo":"cachyos","nome":"Proton do CachyOS","de":"10.0-1","para":"10.0-2","bytes":5},{"codigo":"ge","nome":"GE","de":null,"para":"GE-10"}]"#).unwrap();
+        assert_eq!((all[0].detail.as_str(), all[0].bytes, all[1].detail.as_str()), ("10.0-1 → 10.0-2", 5, "GE-10"));
+        assert!(all.iter().all(|i| !i.is_apt()));
+        assert_eq!(protons(b"[]"), Some(Vec::new()));
+        assert_eq!(protons(b"erro"), None);
     }
 
     #[test]

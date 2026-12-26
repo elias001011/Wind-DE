@@ -12,6 +12,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
+    // O programa que abre os de Windows tira os atalhos de quem já foi apagado. Sem ele instalado, nada acontece.
+    glib::spawn_future_local(async {
+        if let Some(p) = glib::find_program_in_path("windos-windows")
+            && let Ok(p) = gio::Subprocess::newv(&[p.as_os_str(), std::ffi::OsStr::new("arrumar")], gio::SubprocessFlags::NONE)
+        {
+            let _ = p.wait_future().await;
+        }
+    });
     let a = app.clone();
     parts(vec![
         (tr("Instalados"), Box::new(installed)),
