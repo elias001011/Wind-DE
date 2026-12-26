@@ -68,6 +68,22 @@ impl Bars {
                 me.place_record();
             }
         });
+        // Aplicativos que abrem durante a gravação alargam a dock, e ela não pode passar por cima do tempo.
+        let weak = Rc::downgrade(&me);
+        me.dock.window.connect_realize(move |w| {
+            let weak = weak.clone();
+            let check = move |_: &gdk::Surface| {
+                let weak = weak.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(me) = weak.upgrade().filter(|m| m.record.is_visible() && !m.record_fits()) {
+                        me.place_record();
+                    }
+                });
+            };
+            if let Some(s) = w.surface() {
+                s.connect_width_notify(check);
+            }
+        });
         let weak = Rc::downgrade(&me);
         ui::on_busy(move || {
             if let Some(me) = weak.upgrade() {
@@ -140,6 +156,23 @@ impl Bars {
         }
     }
 
+    /// O tempo da gravação cabe entre a dock e a ilha, com 8 px de cada lado?
+    fn beside(&self) -> bool {
+        let axis = gtk::Orientation::Horizontal;
+        // Cada peça já conta as margens da sombra, de 10 px, e a ilha fica a uma delas da borda.
+        let long = |w: &gtk::Box| w.measure(axis, -1).1 - 20;
+        let screen = ui::screen().unwrap_or((1920, 1080)).0;
+        let free = (screen - long(&self.dock.pill)) / 2 - long(&self.island.pill) - px(12);
+        // Com horas de gravação o texto fica mais largo.
+        free >= ui::bar_px(160) + px(16)
+    }
+
+    /// O lugar de agora ainda é o certo?
+    fn record_fits(&self) -> bool {
+        let look = ui::look();
+        look.full || look.side.vertical() || self.beside() == self.record.has_css_class("along")
+    }
+
     /// Põe o tempo da gravação antes da ilha ou, se ali não couber, para dentro da tela.
     fn place_record(&self) {
         let (look, axis) = (ui::look(), ui::axis());
@@ -148,9 +181,8 @@ impl Bars {
         let vertical = look.side.vertical();
         let screen = ui::screen().unwrap_or((1920, 1080));
         let long = |w: &gtk::Box| w.measure(axis, -1).1;
-        let free = (if vertical { screen.1 } else { screen.0 } - long(&self.dock.pill)) / 2 - long(&self.island.pill) - px(24);
         // Em uma barra em pé ele fica deitado, ao lado dela.
-        let along = look.full || (!vertical && free >= ui::bar_px(150));
+        let along = look.full || (!vertical && self.beside());
         let lying = !vertical || !along;
         self.record.set_orientation(if lying { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
         self.record.set_css_classes(&[
@@ -173,11 +205,18 @@ impl Bars {
             (false, gtk::Orientation::Horizontal) => gtk::Orientation::Vertical,
             (false, _) => gtk::Orientation::Horizontal,
         });
-        let end = if along { gtk::Align::Fill } else { gtk::Align::End };
-        self.record.set_halign(if vertical { gtk::Align::Fill } else { end });
-        self.record.set_valign(if vertical { end } else { gtk::Align::Fill });
-        // A ilha fica sempre encostada na borda.
+        // Fora da linha da ilha, ele encosta nela e não estica com a sobra da janela.
         use crate::config::Side;
+        let (h, v) = match (along, look.side) {
+            (true, _) => (gtk::Align::Fill, gtk::Align::Fill),
+            (_, Side::Bottom) => (gtk::Align::End, gtk::Align::End),
+            (_, Side::Top) => (gtk::Align::End, gtk::Align::Start),
+            (_, Side::Left) => (gtk::Align::Start, gtk::Align::End),
+            (_, Side::Right) => (gtk::Align::End, gtk::Align::End),
+        };
+        self.record.set_halign(h);
+        self.record.set_valign(v);
+        // A ilha fica sempre encostada na borda.
         if !along && matches!(look.side, Side::Top | Side::Left) {
             shell.append(&self.record);
         } else {

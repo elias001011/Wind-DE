@@ -506,7 +506,12 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
 .record-count { font-size: 110px; font-weight: 700; color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7); }
 .record.horizontal { padding: 0 8Bx 0 18Bx; }
 .record.vertical { padding: 16Bx 0 10Bx; }
-.bar-loose .record.along { margin-right: -8px; }
+/* 8 px entre as bordas que se veem. As duas peças já têm, cada uma, a margem da sombra. */
+.bar-loose .record.along { margin-right: calc(8px - 10Px); }
+.bar-loose.to-bottom .record.across { margin-bottom: calc(8px - 10Px); }
+.bar-loose.to-top .record.across { margin-top: calc(8px - 10Px); }
+.bar-loose.to-left .record.across { margin-left: calc(8px - 10Px); }
+.bar-loose.to-right .record.across { margin-right: calc(8px - 10Px); }
 .record-dot { min-width: 10Bx; min-height: 10Bx; border-radius: 99px; background-color: #ff4a4d; }
 .wind-bar .record.vertical .island-time { font-size: 16Bx; }
 .wind-bar button.record-stop { min-width: 44Bx; min-height: 44Bx; border-radius: 99px; background-color: var(--w-up); color: #ff5c5f; }
