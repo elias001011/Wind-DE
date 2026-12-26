@@ -333,7 +333,7 @@ msgid "Capturar"
 msgstr "Capture"
 
 msgid "Modo avião"
-msgstr "Airplane mode"
+msgstr "Airplane"
 
 msgid "Som"
 msgstr "Sound"

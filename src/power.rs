@@ -124,6 +124,14 @@ pub fn profile_name(id: &str) -> &str {
     }
 }
 
+pub fn profile_icon(id: &str) -> &'static str {
+    match id {
+        "performance" => "energy",
+        "power-saver" => "leaf",
+        _ => "gauge",
+    }
+}
+
 pub async fn profiles(c: &gio::DBusConnection) -> Option<Profiles> {
     let p = bus::props(c, &ppd(), PPD).await?;
     let mut all: Vec<String> = p.get("Profiles")?.iter().filter_map(|d| d.get::<bus::Props>()).map(|d| d.text("Profile")).collect();

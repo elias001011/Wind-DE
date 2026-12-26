@@ -37,6 +37,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     mark.set_hexpand(false);
     line.append(&mark);
     let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
+    texts.add_css_class("set-texts");
     let title = ui::label("", "set-strong");
     let note = ui::label("", "set-detail");
     note.set_wrap(true);

@@ -1051,7 +1051,7 @@ impl Island {
                 _ => "",
             };
             let (me, id2) = (Rc::downgrade(self), id.clone());
-            self.p_energy.row("energy", power::profile_name(id), detail, *id == p.active, move |_| {
+            self.p_energy.row(power::profile_icon(id), power::profile_name(id), detail, *id == p.active, move |_| {
                 let id = id2.clone();
                 if let Some(me) = me.upgrade() {
                     me.spawn(move |me, c| async move {

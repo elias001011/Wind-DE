@@ -103,13 +103,8 @@ fn profiles(c: &gtk::gio::DBusConnection, p: power::Profiles) -> gtk::Box {
     note.set_wrap(true);
     let mut buttons: Vec<(String, gtk::ToggleButton)> = Vec::new();
     for id in &p.all {
-        let icon = match id.as_str() {
-            "power-saver" => "leaf",
-            "performance" => "energy",
-            _ => "gauge",
-        };
         let line = gtk::Box::builder().spacing(px(9)).halign(gtk::Align::Center).build();
-        line.append(&Icon::new(icon, px(18)));
+        line.append(&Icon::new(crate::power::profile_icon(id), px(18)));
         line.append(&gtk::Label::new(Some(power::profile_name(id))));
         let b = gtk::ToggleButton::builder().child(&line).css_classes(["set-segment"]).build();
         if let Some((_, first)) = buttons.first() {

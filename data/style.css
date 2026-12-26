@@ -85,7 +85,7 @@
 .search entry > text > placeholder { color: var(--w-dim); opacity: 1; font-weight: 400; }
 entry selection, text selection { background-color: alpha(var(--w-accent), 0.35); }
 
-.section { font-size: 16px; font-weight: 600; margin: 10px 0 0 10px; }
+.section { font-size: 16px; font-weight: 600; margin: 18px 0 0 10px; }
 .wind-popup button.fav { border-radius: 18px; padding: 8px 0 6px; }
 .wind-popup button.fav:hover { background-color: var(--w-up); }
 .wind-popup button.fav:active { background-color: var(--w-hover); }
@@ -181,14 +181,16 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .wind-popup .slider-icon:hover, .wind-popup .slider-more:hover, .wind-popup .round:hover { background-color: var(--w-up); }
 .slider-row:disabled { opacity: 0.4; }
 .slider-row scale { all: unset; min-height: 35px; }
-.slider-row scale > trough { all: unset; min-height: 9px; border-radius: 99px; background-color: var(--w-track); margin: 13px 0; }
-.slider-row scale > trough > highlight { all: unset; min-height: 9px; min-width: 9px; border-radius: 99px; background-color: var(--w-accent); }
-.slider-row scale > trough > slider { all: unset; min-width: 9px; min-height: 9px; border-radius: 99px; background-color: var(--w-accent); }
+/* O preenchido termina no meio da ponta em qualquer valor, e a ponta não passa do trilho. */
+.slider-row scale > trough { all: unset; min-height: 9px; padding: 0 4.5px; border-radius: 99px; background-color: var(--w-track); margin: 13px 0; }
+.slider-row scale > trough > highlight { all: unset; min-height: 9px; min-width: 4.5px; margin-left: -4.5px; border-radius: 99px; background-color: var(--w-accent); }
+.slider-row scale > trough > slider { all: unset; margin: 0 -4.5px; min-width: 9px; min-height: 9px; border-radius: 99px; background-color: var(--w-accent); }
 .slider-row scale:focus-visible > trough { outline: 2px solid var(--w-accent); outline-offset: 3px; }
 
 .tile { border-radius: 99px; min-height: 46px; background-color: var(--w-up); transition: background-color 120ms ease-out; }
 .tile.on { background-color: var(--w-accent); color: var(--w-on-accent); }
 .wind-popup .tile-main { padding: 0 4px 0 14px; border-radius: 99px; }
+.wind-popup .tile-main:last-child { padding-right: 14px; }
 .wind-popup .tile-more { min-width: 34px; border-radius: 0 99px 99px 0; color: var(--w-dim); }
 .wind-popup .tile.on .tile-more { color: alpha(var(--w-on-accent), 0.7); }
 .wind-popup .tile-main:hover, .wind-popup .tile-more:hover { background-color: var(--w-hover); }
@@ -241,8 +243,9 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .note:hover .note-close, .wind-popup .note-close:focus-visible { opacity: 1; }
 .note:hover .note-time { opacity: 0; }
 .note image { border-radius: 11px; }
-.wind-popup .note .pill-button { min-height: 34px; font-size: 14px; background-color: var(--w-hover); }
-.wind-popup .note .pill-button:hover { background-color: var(--w-press); }
+/* O cartão clareia com o mouse em cima, e os botões precisam continuar à vista. */
+.wind-popup .note .pill-button { min-height: 34px; font-size: 14px; background-color: alpha(var(--w-fg), 0.08); }
+.wind-popup .note .pill-button:hover { background-color: alpha(var(--w-fg), 0.17); }
 .empty { color: var(--w-dim); font-weight: 400; margin: 34px 0; }
 
 switch { all: unset; min-width: 42px; min-height: 24px; border-radius: 99px; background-color: var(--w-track); transition: background-color 120ms ease-out; }
@@ -308,7 +311,8 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .ask-check:focus-visible > radio, .ask-check:focus-visible > check { outline: 2px solid var(--w-accent); outline-offset: 2px; }
 .wind-popup .pill-button.strong:focus-visible { outline-offset: 2px; }
 .set-side { padding: 0 14px 14px; }
-.set-name { font-size: 18.5px; font-weight: 600; padding: 24px 12px 24px; }
+/* A linha de base é a mesma do título da página, que tem a letra maior. */
+.set-name { font-size: 18.5px; font-weight: 600; padding: 27px 12px 21px; }
 .set-divider { min-width: 1px; margin: 20px 0; background-color: var(--w-line); }
 .mouse-help { padding: 10px 18px; }
 .set-nav { all: unset; }
@@ -324,8 +328,8 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .set-nav > row:selected .set-nav-text { font-weight: 600; }
 .set-badge { min-width: 14px; min-height: 21px; padding: 0 7px; border-radius: 99px; font-size: 13px; font-weight: 700; background-color: var(--w-accent); color: var(--w-on-accent); }
 .set-title { font-size: 21.5px; font-weight: 600; padding: 24px 110px 18px 4px; }
-.set-buttons { margin: 19px 18px 0; }
-.wind-popup .set-more { min-height: 36px; padding: 0 14px; margin: 18px 0 8px; border-radius: 99px; font-size: 14px; color: var(--w-dim); }
+.set-buttons { margin: 21px 18px 0; }
+.wind-popup .set-more { min-height: 36px; padding: 0 14px; margin: 18px 0 8px 6px; border-radius: 99px; font-size: 14px; color: var(--w-dim); }
 .wind-popup .set-more:hover, .wind-popup .set-more:checked { background-color: var(--w-up); color: var(--w-fg); }
 .wind-popup .set-window { min-width: 32px; min-height: 32px; border-radius: 99px; color: var(--w-dim); }
 .wind-popup .set-window:hover { background-color: var(--w-up); color: var(--w-fg); }
@@ -338,7 +342,7 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .set-card { background-color: var(--w-list); border-radius: 18px; }
 .set-gap { margin-top: 14px; }
 .set-line { min-height: 1px; margin: 0 20px; background-color: var(--w-line); }
-.set-row { min-height: 54px; padding: 0 18px 0 20px; }
+.set-row { min-height: 54px; padding: 0 20px; }
 .set-tight .set-row { min-height: 43px; }
 .set-item { min-height: 60px; }
 .set-status { min-height: 88px; }
@@ -346,11 +350,11 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .set-text { font-size: 15px; }
 .set-strong { font-size: 16px; font-weight: 600; }
 .set-detail { font-size: 13.5px; font-weight: 400; color: var(--w-dim); margin-top: 2px; }
-.set-row > box { margin: 9px 0; }
+.set-row > .set-texts { margin: 9px 0; }
 .set-keys, .set-fact, .set-value { font-size: 14px; color: var(--w-dim); }
 .set-note { font-size: 13.5px; font-weight: 400; color: var(--w-dim); margin: 10px 20px 0; }
 .set-note.set-warn { color: var(--w-fg); }
-.set-entry { all: unset; min-height: 38px; padding: 0 14px; border-radius: 12px; background-color: var(--w-up); caret-color: var(--w-fg); font-size: 14px; }
+.set-entry { all: unset; min-height: 38px; padding: 0 20px; border-radius: 12px; background-color: var(--w-up); caret-color: var(--w-fg); font-size: 14px; }
 .set-entry:focus-within { box-shadow: inset 0 0 0 2px var(--w-accent); }
 .set-entry > text { outline: none; }
 .set-entry > text > placeholder { color: var(--w-dim); opacity: 1; font-weight: 400; }
