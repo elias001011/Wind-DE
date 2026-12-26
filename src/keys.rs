@@ -35,7 +35,14 @@ pub const GROUPS: [(&str, &[Key]); 4] = [
             key("leitor", "Leitor de tela", &["W-A-s"]),
         ],
     ),
-    ("Capturar", &[key("tela", "Capturar a tela", &["Print"]), key("area", "Capturar uma área", &["W-S-s", "S-Print"])]),
+    (
+        "Capturar",
+        &[
+            key("tela", "Foto ou vídeo da tela", &["Print"]),
+            key("area", "Foto ou vídeo de uma área", &["W-S-s", "S-Print"]),
+            key("agora", "Foto da tela inteira, na hora", &["C-Print"]),
+        ],
+    ),
     (
         "Janelas",
         &[

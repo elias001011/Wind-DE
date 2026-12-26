@@ -37,8 +37,8 @@ Section: x11
 Priority: optional
 Installed-Size: $(du -sk "$root/pkg/usr" | cut -f1)
 Depends: $libs, labwc (>= 0.8), dbus-daemon, dconf-gsettings-backend, gsettings-desktop-schemas, pipewire-pulse, wireplumber, grim, xdg-utils, polkitd, pkexec, dconf-cli, desktop-file-utils, shared-mime-info
-Recommends: fonts-inter, slurp, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon, yaru-theme-gtk | gnome-themes-extra, qt6-gtk-platformtheme, network-manager, bluez, gnome-keyring, libpam-gnome-keyring, curl, upower, power-profiles-daemon | tuned-ppd, ddcutil, flatpak, udisks2, pci.ids
-Suggests: greetd, gnome-software, gnome-software-plugin-flatpak, resources, wlsunset, timeshift, gnome-online-accounts-gtk, wvkbd, orca, speech-dispatcher-espeak-ng
+Recommends: fonts-inter, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon, yaru-theme-gtk | gnome-themes-extra, qt6-gtk-platformtheme, network-manager, bluez, gnome-keyring, libpam-gnome-keyring, curl, upower, power-profiles-daemon | tuned-ppd, ddcutil, flatpak, udisks2, pci.ids
+Suggests: greetd, gnome-software, gnome-software-plugin-flatpak, resources, wlsunset, wf-recorder, timeshift, gnome-online-accounts-gtk, wvkbd, orca, speech-dispatcher-espeak-ng
 Description: ambiente gráfico Wind
  Dock, menu iniciar, ilha do sistema, notificações, bandeja, tela de bloqueio,
  papel de parede e configurações com atualizador, sobre o compositor labwc.

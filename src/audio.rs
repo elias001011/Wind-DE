@@ -25,6 +25,95 @@ pub struct Sink {
     channels: u8,
 }
 
+/// Saída de mentira que junta o som do computador e o microfone durante uma gravação.
+const MIXER: &str = "wind-gravacao";
+pub const MIX: &str = "wind-gravacao.monitor";
+
+/// Uma mistura em uso. Precisa ser fechada com `close`.
+pub struct Mix {
+    ctx: Context,
+    modules: Vec<u32>,
+    // Vai embora depois da conexão.
+    _main: Mainloop,
+}
+
+impl Mix {
+    pub async fn new() -> Option<Self> {
+        let main = Mainloop::new(None)?;
+        let mut ctx = Context::new(&main, "Wind")?;
+        ctx.connect(None, FlagSet::NOAUTOSPAWN, None).ok()?;
+        for _ in 0..100 {
+            match ctx.get_state() {
+                Link::Ready => break,
+                Link::Failed | Link::Terminated => return None,
+                _ => gtk::glib::timeout_future(std::time::Duration::from_millis(20)).await,
+            }
+        }
+        let mut me = Mix { ctx, modules: Vec::new(), _main: main };
+        me.sweep().await;
+        // A mistura não entende os apelidos dos aparelhos padrão: precisa dos nomes.
+        let (tx, rx) = async_channel::bounded(1);
+        me.ctx.introspect().get_server_info(move |s| {
+            let name = |n: &Option<std::borrow::Cow<str>>| n.as_deref().unwrap_or_default().to_string();
+            let _ = tx.try_send((name(&s.default_sink_name), name(&s.default_source_name)));
+        });
+        let (out, mic) = gtk::glib::future_with_timeout(std::time::Duration::from_secs(2), rx.recv()).await.ok()?.ok()?;
+        let back = "latency_msec=30 source_dont_move=false";
+        for (name, args) in [
+            ("module-null-sink", format!("sink_name={MIXER} sink_properties=device.description=Wind")),
+            ("module-loopback", format!("source={out}.monitor sink={MIXER} {back}")),
+            ("module-loopback", format!("source={mic} sink={MIXER} {back}")),
+        ] {
+            let (tx, rx) = async_channel::bounded(1);
+            me.ctx.introspect().load_module(name, &args, move |id| {
+                let _ = tx.try_send(id);
+            });
+            // O PulseAudio responde com o maior número quando não conseguiu.
+            match gtk::glib::future_with_timeout(std::time::Duration::from_secs(2), rx.recv()).await {
+                Ok(Ok(id)) if id != u32::MAX => me.modules.push(id),
+                _ => {
+                    me.close().await;
+                    return None;
+                }
+            }
+        }
+        Some(me)
+    }
+
+    /// Desfaz a mistura e espera a resposta: fechar a conexão antes perderia os pedidos.
+    pub async fn close(mut self) {
+        for id in std::mem::take(&mut self.modules).into_iter().rev() {
+            self.unload(id).await;
+        }
+        self.ctx.disconnect();
+    }
+
+    async fn unload(&self, id: u32) {
+        let (tx, rx) = async_channel::bounded(1);
+        self.ctx.introspect().unload_module(id, move |_| {
+            let _ = tx.try_send(());
+        });
+        let _ = gtk::glib::future_with_timeout(std::time::Duration::from_secs(1), rx.recv()).await;
+    }
+
+    /// O que sobrou de uma sessão que caiu no meio de uma gravação.
+    async fn sweep(&self) {
+        let (tx, rx) = async_channel::unbounded();
+        self.ctx.introspect().get_module_info_list(move |r| match r {
+            ListResult::Item(m) if m.argument.as_deref().is_some_and(|a| a.contains(MIXER)) => {
+                let _ = tx.try_send(Some(m.index));
+            }
+            ListResult::Item(_) => {}
+            _ => {
+                let _ = tx.try_send(None);
+            }
+        });
+        while let Ok(Ok(Some(id))) = gtk::glib::future_with_timeout(std::time::Duration::from_secs(1), rx.recv()).await {
+            self.unload(id).await;
+        }
+    }
+}
+
 /// Um aplicativo tocando alguma coisa.
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Playing {
@@ -230,8 +319,8 @@ impl Audio {
             c.introspect().get_sink_info_list(move |r| match r {
                 ListResult::Item(s) => {
                     let name = s.name.as_deref().unwrap_or_default().to_string();
-                    // Saída de mentira que o PipeWire cria quando não há nenhuma.
-                    if name == "auto_null" {
+                    // Saídas de mentira: a que o PipeWire cria quando não há nenhuma, e a de uma gravação.
+                    if name == "auto_null" || name == MIXER {
                         return;
                     }
                     next.borrow_mut().sinks.push(Sink {

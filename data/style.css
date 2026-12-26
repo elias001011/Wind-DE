@@ -464,6 +464,50 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
 }
 .wind-popup button.area-search:hover { background-color: var(--w-up); }
 
+/* Barra de captura e gravação de tela. */
+.capture-bar {
+  padding: 8px;
+  border-radius: 999px;
+  background-color: var(--w-bg);
+  box-shadow: inset 0 0 0 1px var(--w-edge), 0 4px 18px rgba(0, 0, 0, 0.45);
+  transition: opacity 90ms ease-out;
+}
+.capture-kinds { padding: 3px; border-radius: 99px; background-color: var(--w-list); }
+.wind-popup button.capture-kind { min-width: 46px; min-height: 38px; border-radius: 99px; color: var(--w-dim); }
+.wind-popup button.capture-pick { min-height: 44px; padding: 0 16px 0 14px; border-radius: 99px; color: var(--w-dim); }
+.wind-popup button.capture-extra { min-width: 44px; min-height: 44px; border-radius: 99px; color: var(--w-dim); }
+.wind-popup button.capture-kind:hover, .wind-popup button.capture-pick:hover, .wind-popup button.capture-extra:hover { color: var(--w-fg); }
+.wind-popup button.capture-pick:hover, .wind-popup button.capture-extra:hover { background-color: var(--w-up); }
+.wind-popup button.capture-kind:checked { background-color: var(--w-press); color: var(--w-fg); }
+.wind-popup button.capture-pick:checked { background-color: var(--w-up); color: var(--w-fg); }
+.wind-popup button.capture-extra:checked { background-color: var(--w-accent); color: var(--w-on-accent); }
+.wind-popup button.capture-go {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 99px;
+  background-color: var(--w-accent);
+  color: var(--w-on-accent);
+  font-weight: 600;
+}
+.wind-popup button.capture-go:hover { background-color: var(--w-accent-up); }
+.wind-popup button.capture-go.record { background-color: #e5383b; color: #ffffff; }
+.wind-popup button.capture-go.record:hover { background-color: #ee5457; }
+.wind-popup button.capture-go:focus-visible { outline-offset: 2px; }
+.capture-line { min-width: 1px; margin: 10px 4px; background-color: var(--w-line); }
+.capture-size { padding: 5px 12px; border-radius: 99px; background-color: rgba(0, 0, 0, 0.72); color: #ffffff; font-size: 13.5px; font-feature-settings: "tnum"; }
+.wind-popup button.capture-window { color: #ffffff; }
+.wind-popup button.capture-window:focus-visible { outline: none; }
+.wind-popup button.capture-window:hover .area-shot { outline: 3px solid rgba(255, 255, 255, 0.4); outline-offset: 4px; }
+.wind-popup button.capture-window:checked .area-shot { outline: 3px solid var(--w-accent-dark); outline-offset: 4px; }
+.record-count { font-size: 110px; font-weight: 700; color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7); }
+.record.horizontal { padding: 0 8Bx 0 18Bx; }
+.record.vertical { padding: 16Bx 0 10Bx; }
+.bar-loose .record.along { margin-right: -8px; }
+.record-dot { min-width: 10Bx; min-height: 10Bx; border-radius: 99px; background-color: #ff4a4d; }
+.wind-bar .record.vertical .island-time { font-size: 16Bx; }
+.wind-bar button.record-stop { min-width: 44Bx; min-height: 44Bx; border-radius: 99px; background-color: var(--w-up); color: #ff5c5f; }
+.wind-bar button.record-stop:hover { background-color: var(--w-hover); }
+
 /* Ícones sobre o papel de parede. */
 /* Quase invisível: sem nada para desenhar, a janela não receberia o mouse. */
 .wind-veil { background-color: rgba(0, 0, 0, 0.004); }

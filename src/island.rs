@@ -11,7 +11,7 @@ use crate::notices::Notices;
 use crate::opening::Opening;
 use crate::tray::Tray;
 use crate::ui::{self, Popup, px};
-use crate::{apps, bt, bus, net, power, space};
+use crate::{bt, bus, net, power, space};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -197,7 +197,6 @@ pub struct Island {
     pub button: gtk::ToggleButton,
     /// Mostra e esconde o teclado na tela. Só existe com a opção ligada.
     keys: gtk::ToggleButton,
-    notices: Rc<Notices>,
     net_icon: Icon,
     sound_icon: Icon,
     battery: Icon,
@@ -244,6 +243,8 @@ pub struct Island {
     base: RefCell<Vec<bus::Watch>>,
     pub window: gtk::ApplicationWindow,
     pub shell: gtk::Box,
+    /// Abre a barra de captura.
+    pub shoot: RefCell<Option<Box<dyn Fn()>>>,
     pub pill: gtk::Box,
     line: gtk::Box,
     time: gtk::Label,
@@ -442,7 +443,6 @@ impl Island {
             popup,
             button,
             keys,
-            notices,
             net_icon,
             sound_icon,
             battery,
@@ -481,6 +481,7 @@ impl Island {
             base: RefCell::default(),
             window,
             shell,
+            shoot: RefCell::default(),
             pill,
             line,
             time,
@@ -492,7 +493,7 @@ impl Island {
             t.set_label(&if ui::look().side.vertical() { now.replace(':', "\n") } else { now });
             date.set_label(&clock::short_date());
         });
-        me.t_shot.set(false, tr("Salva uma imagem da tela inteira"));
+        me.t_shot.set(false, tr("Foto ou vídeo da tela"));
         me.wire();
         let weak = Rc::downgrade(&me);
         let sound = Audio::new(false, move |s| {
@@ -686,7 +687,10 @@ impl Island {
         let me = Rc::downgrade(self);
         self.t_shot.main.connect_clicked(move |_| {
             if let Some(me) = me.upgrade() {
-                me.capture(false);
+                me.popup.close();
+                if let Some(f) = &*me.shoot.borrow() {
+                    f();
+                }
             }
         });
         let me = Rc::downgrade(self);
@@ -1378,46 +1382,6 @@ impl Island {
             }
             *me.wifi_error.borrow_mut() = r.err().unwrap_or_default();
             me.fill_wifi(&c).await;
-        });
-    }
-
-    // Captura de tela.
-
-    pub fn capture(self: &Rc<Self>, area: bool) {
-        self.popup.close();
-        let me = self.clone();
-        glib::spawn_future_local(async move {
-            // Dá tempo de o painel sair da imagem.
-            glib::timeout_future(Duration::from_millis(260)).await;
-            let dir = glib::user_special_dir(glib::UserDirectory::Pictures).unwrap_or_else(glib::home_dir).join(tr("Capturas de tela"));
-            let name = glib::DateTime::now_local()
-                .and_then(|d| d.format(tr("Captura de %Y-%m-%d %H-%M-%S.png")))
-                .unwrap_or(tr("Captura.png").into());
-            let file = dir.join(name.as_str());
-            let shot = file.clone();
-            let saved = gio::spawn_blocking(move || {
-                std::fs::create_dir_all(&dir).ok()?;
-                let mut grim = std::process::Command::new("grim");
-                if area {
-                    let out = std::process::Command::new("slurp").output().ok()?;
-                    if !out.status.success() {
-                        return Some(false);
-                    }
-                    grim.arg("-g").arg(String::from_utf8_lossy(&out.stdout).trim());
-                }
-                grim.arg(&file).status().ok().filter(|s| s.success()).map(|_| true)
-            })
-            .await
-            .ok()
-            .flatten();
-            match saved {
-                Some(true) => {
-                    let uri = gio::File::for_path(&shot).uri();
-                    me.notices.say("capture", tr("Captura de tela"), tr("Salva em Imagens"), Some(Rc::new(move || apps::open_uri(&uri))));
-                }
-                Some(false) => {}
-                None => me.notices.say("capture", tr("Captura de tela"), tr("Não consegui salvar a imagem."), None),
-            }
         });
     }
 }

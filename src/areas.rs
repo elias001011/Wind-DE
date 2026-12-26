@@ -441,7 +441,7 @@ impl Areas {
 
 /// Escolhe quantas colunas deixam as janelas maiores no espaço dado. Devolve o tamanho de cada uma.
 /// Nenhuma aparece maior do que é.
-fn arrange(sizes: &[(i32, i32)], w: i32, h: i32, gap: i32, caption: i32) -> (usize, Vec<(i32, i32)>) {
+pub fn arrange(sizes: &[(i32, i32)], w: i32, h: i32, gap: i32, caption: i32) -> (usize, Vec<(i32, i32)>) {
     let mut best = (1, Vec::new(), -1.0);
     for cols in 1..=sizes.len().max(1) {
         let rows = sizes.len().div_ceil(cols) as i32;

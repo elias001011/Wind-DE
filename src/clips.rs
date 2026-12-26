@@ -8,10 +8,15 @@ use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::wl::{self, Inbox};
 use gtk::prelude::*;
+use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
+use std::ffi::OsStr;
 use std::io::Write;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -40,6 +45,10 @@ const TEXT: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"
 /// O que mais é guardado, para colar igual ao original.
 const RICH: [&str; 4] = ["text/html", "text/uri-list", "x-special/gnome-copied-files", "image/png"];
 
+/// Uma captura nossa: em vez da imagem, o caminho do arquivo, que só é lido na hora de colar.
+const FILE: &str = "wind/arquivo";
+const PNG: &str = "image/png";
+
 /// Uma cópia, em todos os formatos em que ela foi oferecida.
 #[derive(PartialEq, Debug, Default)]
 pub struct Clip(Vec<(String, Vec<u8>)>);
@@ -47,6 +56,24 @@ pub struct Clip(Vec<(String, Vec<u8>)>);
 impl Clip {
     fn get(&self, kind: &str) -> Option<&[u8]> {
         self.0.iter().find(|p| p.0 == kind).map(|p| &p.1[..])
+    }
+
+    fn file(&self) -> Option<PathBuf> {
+        self.get(FILE).map(|p| PathBuf::from(OsStr::from_bytes(p)))
+    }
+
+    /// O arquivo de uma captura pode ter sido apagado depois.
+    fn alive(&self) -> bool {
+        self.file().is_none_or(|p| p.is_file())
+    }
+
+    /// Entrega um formato para quem está colando.
+    fn write(&self, kind: &str, mut to: std::fs::File) -> std::io::Result<()> {
+        match (self.get(kind), self.file()) {
+            (Some(d), _) => to.write_all(d),
+            (None, Some(p)) if kind == PNG => std::io::copy(&mut std::fs::File::open(p)?, &mut to).map(drop),
+            _ => Ok(()),
+        }
     }
 
     fn size(&self) -> usize {
@@ -109,7 +136,7 @@ fn run(tx: async_channel::Sender<Clip>, inbox: Inbox<Ask>) -> Result<(), Box<dyn
                         let s = st.manager.create_data_source(&qh, clip.clone());
                         s.offer(OWN.into());
                         for (kind, _) in &clip.0 {
-                            s.offer(kind.clone());
+                            s.offer(if kind == FILE { PNG } else { kind }.into());
                             if kind == TEXT[0] {
                                 TEXT[1..].iter().for_each(|t| s.offer(t.to_string()));
                             }
@@ -218,9 +245,7 @@ impl Dispatch<ExtDataControlSourceV1, Arc<Clip>> for State {
                 let clip = clip.clone();
                 // Quem cola pode ler devagar: não segura a thread.
                 std::thread::spawn(move || {
-                    if let Some(d) = clip.get(&kind) {
-                        let _ = std::fs::File::from(fd).write_all(d);
-                    }
+                    let _ = clip.write(&kind, fd.into());
                 });
             }
             source::Event::Cancelled => s.destroy(),
@@ -253,6 +278,46 @@ fn add(list: &mut Vec<Arc<Clip>>, clip: Clip) {
     while list.len() > 1 && list.iter().map(|c| c.size()).sum::<usize>() > ALL {
         list.pop();
     }
+}
+
+mod imp {
+    use super::*;
+
+    /// O arquivo de uma captura, oferecido como imagem.
+    #[derive(Default)]
+    pub struct Content(pub RefCell<PathBuf>);
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Content {
+        const NAME: &'static str = "WindPictureFile";
+        type Type = super::Content;
+        type ParentType = gdk::ContentProvider;
+    }
+
+    impl ObjectImpl for Content {}
+
+    impl ContentProviderImpl for Content {
+        fn formats(&self) -> gdk::ContentFormats {
+            gdk::ContentFormats::new(&[PNG])
+        }
+
+        fn write_mime_type_future(
+            &self,
+            _: &str,
+            to: &gio::OutputStream,
+            io: glib::Priority,
+        ) -> Pin<Box<dyn Future<Output = Result<(), glib::Error>> + 'static>> {
+            let (file, to) = (gio::File::for_path(&*self.0.borrow()), to.clone());
+            Box::pin(async move {
+                let from = file.read_future(io).await?;
+                to.splice_future(&from, gio::OutputStreamSpliceFlags::CLOSE_SOURCE, io).await.map(drop)
+            })
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct Content(ObjectSubclass<imp::Content>) @extends gdk::ContentProvider;
 }
 
 // Janela.
@@ -319,6 +384,21 @@ impl Clips {
                 }
             }
         });
+    }
+
+    /// Copia uma captura de tela. Com o histórico ligado ela entra na lista; desligado, só fica pronta para colar.
+    pub fn picture(self: &Rc<Self>, path: &Path) {
+        if let Some(i) = &*self.inbox.borrow() {
+            let clip = Clip(vec![(FILE.into(), path.as_os_str().as_bytes().to_vec())]);
+            let list = &mut *self.list.borrow_mut();
+            add(list, clip);
+            i.send(Ask::Use(list[0].clone()));
+        } else if let Some(d) = gdk::Display::default() {
+            let content: Content = glib::Object::new();
+            content.imp().0.replace(path.to_path_buf());
+            let _ = d.clipboard().set_content(Some(&content));
+        }
+        self.fill();
     }
 
     pub fn toggle(self: &Rc<Self>) {
@@ -397,6 +477,7 @@ impl Clips {
     fn fill_now(self: &Rc<Self>, w: &Window) {
         ui::clear(&w.rows);
         let on = self.inbox.borrow().is_some();
+        self.list.borrow_mut().retain(|c| c.alive());
         let list = self.list.borrow().clone();
         w.clear.set_visible(!list.is_empty());
         w.turn_on.set_visible(!on);
@@ -422,7 +503,8 @@ impl Clips {
 
     fn row(self: &Rc<Self>, clip: Arc<Clip>) -> (gtk::Overlay, gtk::Button) {
         let line = gtk::Box::builder().spacing(px(14)).build();
-        let name = match (clip.preview(), clip.get("image/png")) {
+        let image = clip.get(PNG).map(glib::Bytes::from);
+        let name = match (clip.preview(), image.is_some() || clip.file().is_some()) {
             (Some(text), _) => {
                 line.append(&Icon::new(if clip.get("text/uri-list").is_some() { "folder" } else { "text" }, px(20)));
                 let l = gtk::Label::builder().label(&text).css_classes(["clip-text"]).xalign(0.0).hexpand(true).wrap(true).build();
@@ -433,18 +515,24 @@ impl Clips {
                 line.append(&l);
                 text
             }
-            (None, Some(png)) => {
+            (None, true) => {
                 line.append(&Icon::new("capture", px(20)));
                 let p = gtk::Picture::builder().content_fit(gtk::ContentFit::ScaleDown).halign(gtk::Align::Start).hexpand(true).build();
                 p.set_can_shrink(false);
                 p.set_height_request(px(40));
                 let high = px(110);
                 line.append(&p);
-                let bytes = glib::Bytes::from(png);
+                let file = clip.file();
                 let weak = p.downgrade();
                 glib::spawn_future_local(async move {
-                    let t =
-                        gio::spawn_blocking(move || gdk::Texture::from_bytes(&bytes).ok().map(|t| crate::images::fit_row(t, high))).await;
+                    let read = move || {
+                        let t = match (image, file) {
+                            (Some(b), _) => gdk::Texture::from_bytes(&b).ok()?,
+                            (_, f) => gdk::Texture::from_filename(f?).ok()?,
+                        };
+                        Some(crate::images::fit_row(t, high))
+                    };
+                    let t = gio::spawn_blocking(read).await;
                     if let (Ok(Some(t)), Some(p)) = (t, weak.upgrade()) {
                         p.set_paintable(Some(&t));
                     }
@@ -525,6 +613,16 @@ mod tests {
             add(&mut l, Clip(vec![("image/png".into(), vec![i; ONE])]));
         }
         assert_eq!(l.len(), ALL / ONE);
+    }
+
+    #[test]
+    fn captura_apagada_sai_da_lista() {
+        let file = std::env::temp_dir().join(format!("wind-copia-{}.png", std::process::id()));
+        std::fs::write(&file, "png").unwrap();
+        let c = Clip(vec![(FILE.into(), file.as_os_str().as_bytes().to_vec())]);
+        assert!(c.alive() && c.size() < 200 && c.preview().is_none());
+        std::fs::remove_file(&file).unwrap();
+        assert!(!c.alive() && text("oi").alive());
     }
 
     #[test]

@@ -338,9 +338,6 @@ msgstr "Airplane mode"
 msgid "Som"
 msgstr "Sound"
 
-msgid "Salva uma imagem da tela inteira"
-msgstr "Saves a picture of the whole screen"
-
 msgid "Carregando, "
 msgstr "Charging, "
 
@@ -473,17 +470,8 @@ msgstr "Connecting to"
 msgid "Capturas de tela"
 msgstr "Screenshots"
 
-msgid "Captura de %Y-%m-%d %H-%M-%S.png"
-msgstr "Screenshot %Y-%m-%d %H-%M-%S.png"
-
-msgid "Captura.png"
-msgstr "Screenshot.png"
-
 msgid "Captura de tela"
 msgstr "Screenshot"
-
-msgid "Salva em Imagens"
-msgstr "Saved in Pictures"
 
 msgid "Não consegui salvar a imagem."
 msgstr "Couldn't save the picture."
@@ -884,11 +872,11 @@ msgstr "Full screen"
 msgid "Fechar a janela"
 msgstr "Close the window"
 
-msgid "Capturar a tela"
-msgstr "Capture the screen"
+msgid "Foto ou vídeo da tela"
+msgstr "Picture or video of the screen"
 
-msgid "Capturar uma área"
-msgstr "Capture an area"
+msgid "Foto ou vídeo de uma área"
+msgstr "Picture or video of an area"
 
 msgid "Tecla de menu"
 msgstr "Menu key"
@@ -2494,3 +2482,72 @@ msgstr "Open with an animation at sign-in"
 
 msgid "A dock se abre do centro. Já acontece na primeira vez."
 msgstr "The dock opens from the center. It already happens the first time."
+
+msgid "Foto da tela inteira, na hora"
+msgstr "Picture of the whole screen, right away"
+
+msgid "Captura de %Y-%m-%d %H-%M-%S"
+msgstr "Screenshot %Y-%m-%d %H-%M-%S"
+
+msgid "Copiada e salva em Imagens"
+msgstr "Copied and saved to Pictures"
+
+msgid "Área escolhida"
+msgstr "Selected area"
+
+msgid "Foto"
+msgstr "Picture"
+
+msgid "Mostrar o ponteiro"
+msgstr "Show the pointer"
+
+msgid "Gravar o som do computador"
+msgstr "Record the computer's sound"
+
+msgid "Gravar o microfone"
+msgstr "Record the microphone"
+
+msgid "Gravar"
+msgstr "Record"
+
+msgid "Parar de gravar"
+msgstr "Stop recording"
+
+msgid "Baixar o gravador de tela?"
+msgstr "Download the screen recorder?"
+
+msgid "A gravação usa um programa que ainda não está instalado. A senha é pedida uma vez."
+msgstr "Recording uses a program that isn't installed yet. You're asked for the password once."
+
+msgid "O gravador está pronto. Escolha de novo o que gravar."
+msgstr "The recorder is ready. Choose what to record again."
+
+msgid "Gravação de tela"
+msgstr "Screen recording"
+
+msgid "Gravações"
+msgstr "Recordings"
+
+msgid "Gravação de %Y-%m-%d %H-%M-%S"
+msgstr "Recording %Y-%m-%d %H-%M-%S"
+
+msgid "Não consegui criar o arquivo do vídeo."
+msgstr "Couldn't create the video file."
+
+msgid "Salva em Vídeos"
+msgstr "Saved to Videos"
+
+msgid "A gravação parou antes da hora. Confira o espaço em disco e tente de novo."
+msgstr "The recording stopped early. Check the disk space and try again."
+
+msgid "Mostrar na pasta"
+msgstr "Show in folder"
+
+msgid "Baixar"
+msgstr "Download"
+
+msgid "Tela "
+msgstr "Screen"
+
+msgid "Área "
+msgstr "Area"

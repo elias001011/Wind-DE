@@ -47,6 +47,7 @@
     <keybind key="Print"><action name="Execute" command="wind-shell captura" /></keybind>
     <keybind key="S-Print"><action name="Execute" command="wind-shell captura-area" /></keybind>
     <keybind key="W-S-s"><action name="Execute" command="wind-shell captura-area" /></keybind>
+    <keybind key="C-Print"><action name="Execute" command="wind-shell captura-agora" /></keybind>
 
     <keybind key="A-Tab"><action name="NextWindow" /></keybind>
     <keybind key="A-S-Tab"><action name="PreviousWindow" /></keybind>

@@ -13,6 +13,7 @@ use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -289,12 +290,22 @@ impl Notices {
     // Avisos da própria Wind.
 
     pub fn say(self: &Rc<Self>, icon: &'static str, title: &str, body: &str, click: Option<Rc<dyn Fn()>>) {
-        self.own(icon, title, body, &[], Rc::new(move |_| click.iter().for_each(|f| f())), false);
+        self.own(Picture::Own(icon), title, body, &[], Rc::new(move |_| click.iter().for_each(|f| f())), false, -1);
     }
 
     /// Aviso com botões. O clique fora deles vale pelo primeiro.
     pub fn ask(self: &Rc<Self>, icon: &'static str, title: &str, body: &str, actions: &[(&str, &str)], f: impl Fn(&str) + 'static) -> u32 {
-        self.own(icon, title, body, actions, Rc::new(f), false)
+        self.own(Picture::Own(icon), title, body, actions, Rc::new(f), false, 0)
+    }
+
+    /// Aviso de um arquivo novo: o clique abre o arquivo, e um botão mostra ele na pasta.
+    pub fn file(self: &Rc<Self>, picture: Option<gdk::Texture>, icon: &'static str, title: &str, body: &str, path: &Path) {
+        let (path, actions) = (path.to_path_buf(), [("default", ""), ("pasta", tr("Mostrar na pasta"))]);
+        let click = Rc::new(
+            move |what: &str| if what == "pasta" { apps::show_in_folder(&path) } else { apps::open_uri(&gio::File::for_path(&path).uri()) },
+        );
+        let picture = picture.map_or(Picture::Own(icon), Picture::Texture);
+        self.own(picture, title, body, &actions, click, false, -1);
     }
 
     /// Tira um aviso que perdeu o sentido.
@@ -304,17 +315,20 @@ impl Notices {
 
     /// Aviso que não pode esperar o jogo acabar.
     pub fn warn(self: &Rc<Self>, icon: &'static str, title: &str, body: &str) {
-        self.own(icon, title, body, &[], Rc::new(|_| {}), true);
+        self.own(Picture::Own(icon), title, body, &[], Rc::new(|_| {}), true, -1);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn own(
         self: &Rc<Self>,
-        icon: &'static str,
+        picture: Picture,
         title: &str,
         body: &str,
         actions: &[(&str, &str)],
         click: Rc<dyn Fn(&str)>,
         must_see: bool,
+        // Zero fica até alguém fechar.
+        time: i32,
     ) -> u32 {
         let Ok(at) = glib::DateTime::now_local() else { return 0 };
         let n = Notice {
@@ -322,12 +336,12 @@ impl Notices {
             app: None,
             title: title.into(),
             body: markup::escape(body),
-            picture: Picture::Own(icon),
+            picture,
             actions: actions.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect(),
             urgent: false,
             transient: false,
             resident: false,
-            stay: stay(if actions.is_empty() { -1 } else { 0 }, 1),
+            stay: stay(time, 1),
             at,
             own: Some(click),
             must_see,

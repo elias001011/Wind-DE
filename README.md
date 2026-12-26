@@ -104,8 +104,9 @@ Estes são os de fábrica. Em Configurações, **Teclado e mouse**, **Atalhos**,
 | Super + (+), (-) e 0 | Lupa, com a chave em Acessibilidade |
 | Super + M | Mover o ponteiro pelo teclado, com a chave em Acessibilidade |
 | Super + Alt + S | Ligar e desligar o leitor de tela |
-| Print | Capturar a tela inteira |
-| Shift + Print ou Super + Shift + S | Capturar uma área |
+| Print | Foto ou vídeo da tela; durante uma gravação, para |
+| Shift + Print ou Super + Shift + S | O mesmo, já com uma área |
+| Ctrl + Print | Foto da tela inteira, na hora |
 
 Na dock e na ilha pelo teclado: setas andam, Enter abre, a tecla Menu mostra as opções e Esc sai. As teclas de brilho, volume, luz do teclado e o botão de ligar também funcionam.
 
@@ -260,12 +261,15 @@ O que vem desligado não existe para o sistema até você ligar: o histórico de
 | Onde | O que baixa |
 |---|---|
 | Tela, Luz noturna | `wlsunset` |
+| Captura, Vídeo | `wf-recorder` |
 | Contas, Adicionar | `gnome-online-accounts-gtk` e `gvfs` |
 | Restauração | `timeshift` |
 | Acessibilidade, Teclado na tela | `wvkbd` |
 | Acessibilidade, Leitor de tela | `orca` e a voz `espeak-ng` |
 
 Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
+
+**Captura.** Print abre a barra: foto ou vídeo da tela, de uma janela (só foto) ou de uma área. As fotos vão para Imagens/Capturas de tela e ficam prontas para colar; os vídeos, para Vídeos/Gravações. O vídeo é comprimido pela placa (H.264 por VA-API) e, sem ela, pelo processador. O `wf-recorder` lê a tela pelo compositor, sem permissão especial, e só existe enquanto grava.
 
 **Loja.** A Wind não traz uma. Se você instalar a do GNOME (`gnome-software` e `gnome-software-plugin-flatpak`), aqui ela só procura e instala: as atualizações ficam na página Atualizações, e ela é encerrada pouco depois de fechar a janela, quando termina o que estava fazendo.
 

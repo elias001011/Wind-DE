@@ -120,6 +120,7 @@ case "$1" in
 instalar)
     case "$2" in
     luz) pacotes="wlsunset" ;;
+    gravador) pacotes="wf-recorder" ;;
     contas) pacotes="gnome-online-accounts-gtk gvfs-backends gvfs-fuse" ;;
     restauracao) pacotes="timeshift" ;;
     teclado) pacotes="wvkbd" ;;

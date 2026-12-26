@@ -21,13 +21,15 @@ pub struct Bars {
     island: Rc<Island>,
     /// Faixa fina na borda que traz as barras de volta. Só existe na tela com "ocultar" ligado.
     border: gtk::ApplicationWindow,
+    /// O tempo da gravação em andamento, ao lado da ilha.
+    record: gtk::Box,
     shown: Cell<bool>,
     /// Muda a cada pedido, para uma espera antiga não valer.
     round: Cell<u32>,
 }
 
 impl Bars {
-    pub fn new(app: &gtk::Application, dock: Rc<Dock>, island: Rc<Island>) -> Rc<Self> {
+    pub fn new(app: &gtk::Application, dock: Rc<Dock>, island: Rc<Island>, record: gtk::Box) -> Rc<Self> {
         let border = gtk::ApplicationWindow::builder().application(app).css_classes(["wind-bar", "wind-border"]).build();
         // Sem tamanho próprio, o GTK faria uma faixa de 200 px.
         border.set_default_size(2, 2);
@@ -38,7 +40,7 @@ impl Bars {
         border.set_exclusive_zone(-1);
         border.set_child(Some(&gtk::Box::builder().width_request(2).height_request(2).build()));
 
-        let me = Rc::new(Bars { dock, island, border, shown: Cell::new(true), round: Cell::default() });
+        let me = Rc::new(Bars { dock, island, border, record, shown: Cell::new(true), round: Cell::default() });
         for w in [&me.dock.window, &me.island.window, &me.border] {
             w.connect_close_request(|w| {
                 w.set_visible(false);
@@ -59,6 +61,13 @@ impl Bars {
             });
             w.add_controller(motion);
         }
+        let weak = Rc::downgrade(&me);
+        me.record.connect_visible_notify(move |r| {
+            // O tamanho da dock muda com os aplicativos abertos: decide o lugar na hora.
+            if let Some(me) = weak.upgrade().filter(|_| r.is_visible()) {
+                me.place_record();
+            }
+        });
         let weak = Rc::downgrade(&me);
         ui::on_busy(move || {
             if let Some(me) = weak.upgrade() {
@@ -85,8 +94,8 @@ impl Bars {
             true => "vertical",
             false => "horizontal",
         };
-        for pill in [&dock.pill, &island.pill] {
-            pill.set_css_classes(&["pill", if *pill == dock.pill { "dock" } else { "island" }, side]);
+        for (pill, name) in [(&dock.pill, "dock"), (&island.pill, "island")] {
+            pill.set_css_classes(&["pill", name, side]);
             let (w, h) = if look.side.vertical() { (ui::bar_thickness(), -1) } else { (-1, ui::bar_thickness()) };
             pill.set_size_request(w, h);
         }
@@ -112,6 +121,7 @@ impl Bars {
         let start = if look.start { ui::bar_px(74) } else { ui::bar_px(20) };
         let room = if look.full { length - island_length - start - px(24) } else { length - 2 * (island_length + px(24)) - start };
         dock.lay(room);
+        self.place_record();
 
         ui::place_bar(&dock.window, false);
         ui::place_bar(&island.window, true);
@@ -127,6 +137,52 @@ impl Bars {
         self.present();
         if look.hide {
             self.leave();
+        }
+    }
+
+    /// Põe o tempo da gravação antes da ilha ou, se ali não couber, para dentro da tela.
+    fn place_record(&self) {
+        let (look, axis) = (ui::look(), ui::axis());
+        let shell = if look.full { &self.dock.shell } else { &self.island.shell };
+        self.record.unparent();
+        let vertical = look.side.vertical();
+        let screen = ui::screen().unwrap_or((1920, 1080));
+        let long = |w: &gtk::Box| w.measure(axis, -1).1;
+        let free = (if vertical { screen.1 } else { screen.0 } - long(&self.dock.pill)) / 2 - long(&self.island.pill) - px(24);
+        // Em uma barra em pé ele fica deitado, ao lado dela.
+        let along = look.full || (!vertical && free >= ui::bar_px(150));
+        let lying = !vertical || !along;
+        self.record.set_orientation(if lying { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical });
+        self.record.set_css_classes(&[
+            "pill",
+            "record",
+            if lying { "horizontal" } else { "vertical" },
+            if along { "along" } else { "across" },
+        ]);
+        // Na barra inteira ele divide o espaço com todos: apertado, fica só o botão de parar.
+        let left = if vertical { screen.1 } else { screen.0 } - long(&self.dock.pill) - long(&self.island.pill);
+        let mut child = self.record.first_child();
+        while let Some(c) = child {
+            child = c.next_sibling();
+            c.set_visible(child.is_none() || !look.full || left >= ui::bar_px(150));
+        }
+        let (w, h) = if lying { (-1, ui::bar_thickness()) } else { (ui::bar_thickness(), -1) };
+        self.record.set_size_request(w, h);
+        shell.set_orientation(match (along, axis) {
+            (true, axis) => axis,
+            (false, gtk::Orientation::Horizontal) => gtk::Orientation::Vertical,
+            (false, _) => gtk::Orientation::Horizontal,
+        });
+        let end = if along { gtk::Align::Fill } else { gtk::Align::End };
+        self.record.set_halign(if vertical { gtk::Align::Fill } else { end });
+        self.record.set_valign(if vertical { end } else { gtk::Align::Fill });
+        // A ilha fica sempre encostada na borda.
+        use crate::config::Side;
+        if !along && matches!(look.side, Side::Top | Side::Left) {
+            shell.append(&self.record);
+        } else {
+            let before = self.island.pill.prev_sibling();
+            shell.insert_child_after(&self.record, before.as_ref());
         }
     }
 

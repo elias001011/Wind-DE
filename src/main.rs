@@ -14,6 +14,7 @@ mod awake;
 mod bars;
 mod bt;
 mod bus;
+mod capture;
 mod clips;
 mod clock;
 mod config;
@@ -47,6 +48,8 @@ mod polkit;
 mod portal;
 mod power;
 mod programs;
+mod proxy;
+mod record;
 mod report;
 mod secret;
 mod session;
@@ -74,7 +77,7 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 37] = [
+const COMMANDS: [&str; 38] = [
     "menu",
     "fundo",
     "areas",
@@ -88,6 +91,7 @@ const COMMANDS: [&str; 37] = [
     "notificacoes",
     "captura",
     "captura-area",
+    "captura-agora",
     "desligar",
     "reiniciar",
     "sair",
@@ -125,8 +129,9 @@ Sem comando, inicia a interface. Com a interface aberta:
   dock, ilha     leva o teclado para a dock ou para a ilha
   app1 a app9    abre ou troca para o aplicativo daquele lugar da dock
   arquivos       abre a pasta pessoal no gerenciador de arquivos
-  captura        salva uma imagem da tela inteira
-  captura-area   salva uma imagem da área escolhida
+  captura        abre a barra de foto e vídeo da tela, ou para a gravação em andamento
+  captura-area   abre a mesma barra já com uma área
+  captura-agora  salva uma imagem da tela inteira, sem perguntar nada
   desligar, reiniciar, sair
                  pergunta antes de cada um
   botao-ligar    faz o que estiver escolhido para o botão de ligar
@@ -308,7 +313,7 @@ fn follow_size(display: &gdk::Display, wish: f64) {
         let (mine, round) = (round.get(), round.clone());
         // Espera a troca assentar, porque os avisos chegam em pedaços.
         glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
-            if round.get() == mine && ui::screen().is_some_and(|s| ui::fit(s, wish) != ui::scale()) {
+            if round.get() == mine && !record::active() && ui::screen().is_some_and(|s| ui::fit(s, wish) != ui::scale()) {
                 use std::os::unix::process::CommandExt;
                 let e = std::process::Command::new(lock::own_program()).exec();
                 eprintln!("wind-shell: não consegui recomeçar: {e}");
@@ -360,7 +365,8 @@ fn start(app: &gtk::Application) {
     let schedule = updates::Schedule::new(config.clone(), notices.clone(), dock.clone());
     let rules = energy::Rules::start(config.clone(), screen.clone(), notices.clone());
     let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app), drives::Drives::new(notices.clone()));
-    let bars = bars::Bars::new(app, dock.clone(), island.clone());
+    let recorder = record::Recorder::new(app, notices.clone());
+    let bars = bars::Bars::new(app, dock.clone(), island.clone(), recorder.pill.clone());
     glib::spawn_future_local(polkit::serve());
     glib::spawn_future_local(listen_lock());
     clock.sync();
@@ -427,12 +433,15 @@ fn start(app: &gtk::Application) {
     let b = island.button.clone();
     island.popup.on_change(move |open| b.set_active(open));
 
-    let i = island.clone();
-    let ground = ground::Ground::new(app, config.clone(), notices.clone(), move || i.capture(false));
+    let clips = clips::Clips::new(app, config.clone());
+    let capture = capture::Capture::new(app, notices.clone(), clips.clone(), recorder);
+    let c = capture.clone();
+    *island.shoot.borrow_mut() = Some(Box::new(move || c.toggle_soon()));
+    let c = capture.clone();
+    let ground = ground::Ground::new(app, config.clone(), notices.clone(), move || c.toggle_soon());
     let g = ground.clone();
     let desk = desk::Desk::new(app, config.clone(), move || g.open());
     desk.apply();
-    let clips = clips::Clips::new(app, config.clone());
     let copies = clips.clone();
     let support = Rc::new(support::Support::new(config.clone()));
     let pointer = pointer::Pointer::new(app, screen.clone());
@@ -495,10 +504,12 @@ fn start(app: &gtk::Application) {
         }
     };
 
-    let i = island.clone();
-    let shot = move |area: bool| {
-        let i = i.clone();
-        move || i.capture(area)
+    let shot = {
+        let c = capture.clone();
+        move |what: capture::What| {
+            let c = c.clone();
+            move || c.toggle(what)
+        }
     };
     let i = island.clone();
     let light = move |step: f64| {
@@ -547,8 +558,9 @@ fn start(app: &gtk::Application) {
                 ),
             }),
         ),
-        ("captura", Box::new(shot(false))),
-        ("captura-area", Box::new(shot(true))),
+        ("captura", Box::new(shot(capture::What::Screen))),
+        ("captura-area", Box::new(shot(capture::What::Area))),
+        ("captura-agora", Box::new(move || capture.now())),
         ("arquivos", Box::new(|| apps::open_uri(&gio::File::for_path(glib::home_dir()).uri()))),
         ("recarregar", Box::new(reload)),
         ("dock", Box::new(move || d.focus())),
