@@ -287,6 +287,10 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Restauração.** O ponto fica no mesmo disco e guarda o sistema, não os seus arquivos. Não substitui um backup. No Wind OS quem faz as cópias é o próprio sistema (`windos-copia`), antes de cada atualização: a página lê `/var/lib/windos/copias.json` e não oferece o Timeshift. Num disco que não permite essas cópias, a página volta a ser a do Timeshift. A linha "Espaço guardado para o sistema", em Armazenamento, também só existe no Wind OS (`windos-reserva`).
 
+## Compartilhar a tela
+
+Quando um aplicativo pede para ver a tela (chamada de vídeo, OBS), a Wind pergunta o que ele pode ver: uma tela ou só uma janela. Nada vem marcado, e cancelar é recusar. Enquanto alguém vê, um monitor aparece na ilha; clicar nele encerra. Quem entrega a imagem é o `xdg-desktop-portal-wlr`, com a configuração em `/etc/xdg/xdg-desktop-portal-wlr/Wind`.
+
 ## Atualizações
 
 "Verificar" lê as listas do apt em uma cópia só sua, sem senha, e pergunta ao Flatpak. A lista vem separada em Wind DE, Wind OS (só em quem o usa), a distribuição e os aplicativos. "Atualizar tudo" faz o mesmo que `apt upgrade` e cuida dos Flatpaks. "Atualizar só este" fica em um grupo: traz junto apenas o que ele precisa, e a tela diz quantos pacotes são. Nenhum dos dois remove pacote: se uma atualização precisar remover algo, a tela diz quantos estão esperando. A senha de administrador só é pedida se houver algo do apt. Arquivos de configuração que você mudou ficam como estão. Fechar a janela não interrompe a instalação. O firmware das peças do computador, com o `fwupd` instalado, é um grupo à parte: nunca entra no "Atualizar tudo", só grava na tomada e depois de uma pergunta e da senha.
