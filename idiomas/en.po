@@ -3094,3 +3094,132 @@ msgstr "invalid name"
 
 msgid "Nome"
 msgstr "Name"
+
+msgid "Impressoras"
+msgstr "Printers"
+
+msgid "Impressora"
+msgstr "Printer"
+
+msgid "Esperando a impressora"
+msgstr "Waiting for the printer"
+
+msgid "Pronta"
+msgstr "Ready"
+
+msgid "Imprimindo"
+msgstr "Printing"
+
+msgid "Parada"
+msgstr "Stopped"
+
+msgid "Sem papel"
+msgstr "Out of paper"
+
+msgid "Sem tinta"
+msgstr "Out of ink"
+
+msgid "Papel preso"
+msgstr "Paper jam"
+
+msgid "Com a tampa aberta"
+msgstr "Cover open"
+
+msgid "Desligada ou fora da rede"
+msgstr "Off or out of the network"
+
+msgid "Padrão"
+msgstr "Default"
+
+msgid "1 documento na fila"
+msgstr "1 document in the queue"
+
+msgid "{} documentos na fila"
+msgstr "{} documents in the queue"
+
+msgid "Pelo cabo USB"
+msgstr "Over USB"
+
+msgid "Na rede"
+msgstr "On the network"
+
+msgid "Página de teste"
+msgstr "Test page"
+
+msgid "Adicionar uma impressora"
+msgstr "Add a printer"
+
+msgid "Procurar"
+msgstr "Search"
+
+msgid "Na rede de casa ou ligada pelo cabo."
+msgstr "On your home network or plugged in."
+
+msgid "Falta baixar os programas de impressão. Eles só ligam quando algo é impresso."
+msgstr "The printing programs are not here yet. They only start when something is printed."
+
+msgid "Não achei nenhuma nova. Veja se ela está ligada e na mesma rede."
+msgstr "No new printers found. Check that it is on and on the same network."
+
+msgid "Encontradas"
+msgstr "Found"
+
+msgid "Adicionar {}"
+msgstr "Add {}"
+
+msgid "Procurando o programa dela. Pode levar uns minutos."
+msgstr "Looking for its driver. This can take a few minutes."
+
+msgid "Endereço da impressora"
+msgstr "Printer address"
+
+msgid "Pelo endereço"
+msgstr "By address"
+
+msgid "Impressora em {}"
+msgstr "Printer at {}"
+
+msgid "Outra impressora"
+msgstr "Another printer"
+
+msgid "Usar como padrão"
+msgstr "Use as default"
+
+msgid "Imprimir uma página de teste"
+msgstr "Print a test page"
+
+msgid "Cancelar o que está na fila"
+msgstr "Cancel what is in the queue"
+
+msgid "Remover…"
+msgstr "Remove…"
+
+msgid "Remover {}?"
+msgstr "Remove {}?"
+
+msgid "A impressora não aceitou o pedido."
+msgstr "The printer did not accept the request."
+
+msgid "Entra: {}"
+msgstr "Adding: {}"
+
+msgid "faltam os programas de impressão"
+msgstr "the printing programs are missing"
+
+msgid "impressora desconhecida"
+msgstr "unknown printer"
+
+msgid "endereço inválido"
+msgstr "invalid address"
+
+msgid "ela não está mais ligada"
+msgstr "it is no longer plugged in"
+
+msgid "não consegui falar com ela"
+msgstr "I could not talk to it"
+
+msgid "não há um programa livre para esta impressora"
+msgstr "there is no free driver for this printer"
+
+msgid "a impressora não respondeu"
+msgstr "the printer did not answer"

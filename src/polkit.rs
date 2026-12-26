@@ -149,6 +149,18 @@ fn read(args: &Variant) -> Option<Request> {
 /// depois da frase. Quem escreve ele ali é o pkexec, não quem pediu.
 fn subject(args: &str) -> Option<String> {
     let (what, rest) = args.split_once(' ')?;
+    if what == "impressora" {
+        let (what, rest) = rest.split_once(' ')?;
+        return match what {
+            "rede" => {
+                let (uri, name) = rest.split_once(' ')?;
+                Some(tf!("Entra: {}", format!("{}, {}", plain(name), plain(uri))))
+            }
+            "cabo" => Some(tf!("Entra: {}", plain(rest.split_once(' ')?.1))),
+            "remover" => Some(tf!("Sai: {}", plain(rest))),
+            _ => None,
+        };
+    }
     if what == "nome" {
         return Some(tf!("Novo nome: {}", plain(rest)));
     }
@@ -237,6 +249,8 @@ mod tests {
         assert_eq!(of("limpar tudo"), None);
         assert_eq!(of("reserva 5368709120").unwrap(), "Passa a ser 5 GB");
         assert_eq!(of("reserva x"), None);
+        assert_eq!(of("impressora rede ipp://casa.local/ipp/print EPSON L3250").unwrap(), "Entra: EPSON L3250, ipp://casa.local/ipp/print");
+        assert_eq!(of("impressora remover EPSON_L3250").unwrap(), "Sai: EPSON_L3250");
         assert_eq!(of("nome Ana Lúcia").unwrap(), "Novo nome: Ana Lúcia");
         assert!(of(&format!("arquivo /{}/fim.deb 0f", "a".repeat(400))).unwrap().ends_with("/fim.deb"));
     }

@@ -11,6 +11,11 @@
 #   limpar <o quê>...           uma ou mais destas: cache (pacotes já instalados que ficaram guardados), sobras (pacotes
 #                               que ninguém mais usa), registros (com mais de duas semanas) e flatpak (peças sem uso)
 #   limpar sozinho sim|nao      liga ou desliga a limpeza de todo mês, que é esta mesma, com as quatro
+#   impressora rede <endereço> <nome>
+#                               adiciona uma impressora que fala IPP, na rede ou no cabo
+#   impressora cabo <porta> <nome>
+#                               adiciona uma impressora antiga, no cabo, com um programa livre feito para ela
+#   impressora remover <fila>   tira uma impressora
 #   nome <nome>                 muda o nome que aparece da conta de quem pediu, e só o dela
 #   reserva <bytes>             quanto espaço o Wind OS guarda para ele, entre os tamanhos que ele mesmo oferece
 #   restauracao criar           cria um ponto de restauração com o Timeshift
@@ -124,24 +129,39 @@ listar_pontos() {
 
 # A janela da senha mostra o comando. Um argumento a mais, que aqui seria ignorado, lá poderia esconder o que vale.
 case "$1/$#" in
-instalar/2 | arquivo/3 | nome/2 | reserva/2 | restauracao/[23]) ;;
+instalar/2 | arquivo/3 | impressora/[34] | nome/2 | reserva/2 | restauracao/[23]) ;;
 firmware/* | remover/* | limpar/*) ;; # estes conferem todos os que vêm
 *) recusar "pedido desconhecido" ;;
 esac
 
 case "$1" in
 instalar)
+    dormir= novos=
     case "$2" in
     luz) pacotes="wlsunset" ;;
     gravador) pacotes="wf-recorder" ;;
     contas) pacotes="gnome-online-accounts-gtk gvfs-backends gvfs-fuse" ;;
     restauracao) pacotes="timeshift" ;;
     teclado) pacotes="wvkbd" ;;
+    impressora)
+        pacotes="cups cups-client cups-ipp-utils ipp-usb avahi-daemon libnss-mdns"
+        dormir="cups avahi-daemon"
+        ;;
     leitor) pacotes="orca speech-dispatcher speech-dispatcher-espeak-ng" ;;
     *) recusar "função desconhecida" ;;
     esac
+    # O que já estava instalado fica ligado do jeito que a pessoa deixou.
+    for s in $dormir; do
+        [ "$(dpkg-query -W -f '${db:Status-Status}' "$s" 2>/dev/null)" = installed ] || novos="$novos $s"
+    done
     # As listas podem estar velhas: procura de novo só se faltar algo.
     apt install --no-install-recommends $pacotes || { apt update; apt install --no-install-recommends $pacotes; } || exit 1
+    # Serviços que chegam agora não ligam com o computador: dormem até alguém precisar deles.
+    [ ! -d /run/systemd/system ] || for s in $novos; do
+        systemctl disable --now "$s.service"
+        systemctl enable --now "$s.socket"
+        [ "$s" != cups ] || systemctl enable --now cups.path
+    done
     if [ "$2" = restauracao ]; then
         mkdir -p /etc/wind
         : >/etc/wind/ponto-antes-de-atualizar
@@ -268,6 +288,65 @@ limpar)
         echo "$(date +%s) $liberou" >/var/lib/wind/limpeza
     fi
     [ -z "$falhas" ] || recusar "nem tudo pôde ser limpo"
+    ;;
+impressora)
+    command -v lpadmin >/dev/null || recusar "faltam os programas de impressão"
+    if [ "$2" = remover ]; then
+        [ $# = 3 ] || recusar "não sei fazer isso"
+        case "$3" in *[!A-Za-z0-9_.-]* | "" | -*) recusar "impressora desconhecida" ;; esac
+        cancel -a "$3"
+        lpadmin -x "$3" || recusar "o sistema não aceitou a mudança"
+        exit 0
+    fi
+    [ $# = 4 ] || recusar "não sei fazer isso"
+    case "$4" in *[[:cntrl:]]* | "") recusar "nome inválido" ;; esac
+    [ "$(printf %s "$4" | wc -m)" -le 100 ] || recusar "nome inválido"
+    case "$2" in
+    rede)
+        printf %s "$3" | grep -qxE 'ipps?://[A-Za-z0-9_][A-Za-z0-9._-]{0,252}(:[0-9]{1,5})?/[A-Za-z0-9._~/-]{0,200}' || recusar "endereço inválido"
+        case "$3" in *"
+"*) recusar "endereço inválido" ;; esac
+        endereco="$3" programa=everywhere
+        ;;
+    cabo)
+        case "$3" in *[!0-9.-]* | "" | [!0-9]*) recusar "impressora desconhecida" ;; esac
+        [ -e "/sys/bus/usb/devices/$3/idVendor" ] || recusar "ela não está mais ligada"
+        serie=$(tr -cd 'A-Za-z0-9' <"/sys/bus/usb/devices/$3/serial" 2>/dev/null)
+        # Do CUPS vêm o endereço e a identificação de cada uma no cabo. Com mais de uma, vale a do mesmo número de série.
+        achada=$(lpinfo --include-schemes usb -l -v | awk -v s="$serie" '
+            / uri = / { n++; sub(/.* uri = /, ""); uri[n] = $0 }
+            / device-id = / { sub(/.* device-id = /, ""); id[n] = $0 }
+            END {
+                for (i = 1; i <= n; i++) if (s != "" && index(uri[i], "serial=" s)) c = i
+                if (!c && n == 1) c = 1
+                if (c) print uri[c] "\n" id[c]
+            }')
+        endereco=$(printf '%s\n' "$achada" | sed -n 1p) id=$(printf '%s\n' "$achada" | sed -n 2p)
+        case "$endereco" in usb://*) ;; *) recusar "não consegui falar com ela" ;; esac
+        serve() {
+            lpinfo --device-id "$id" -m | awk '$1 != "everywhere" && $1 != "raw" { print $1; exit }'
+        }
+        programa=$(serve)
+        if [ -z "$programa" ]; then
+            p="printer-driver-gutenprint openprinting-ppds foomatic-db-compressed-ppds printer-driver-brlaser printer-driver-splix printer-driver-escpr printer-driver-foo2zjs"
+            apt install --no-install-recommends $p || { apt update; apt install --no-install-recommends $p; } || exit 1
+            programa=$(serve)
+        fi
+        [ -n "$programa" ] || recusar "não há um programa livre para esta impressora"
+        ;;
+    *) recusar "não sei fazer isso" ;;
+    esac
+    fila=$(printf %s "$4" | iconv -f UTF-8 -t ASCII//TRANSLIT 2>/dev/null | tr -cs 'A-Za-z0-9' _ | cut -c1-60 | sed 's/^_*//; s/_*$//')
+    fila=${fila:-Impressora}
+    n=2 base=$fila primeira=
+    lpstat -p 2>/dev/null | grep -q . || primeira=1
+    while lpstat -p "$fila" >/dev/null 2>&1; do fila=${base}_$n n=$((n + 1)); done
+    # Sem papel ou desligada, o documento espera em vez de parar a fila, que só o administrador religa.
+    lpadmin -p "$fila" -E -v "$endereco" -m "$programa" -D "$4" -o printer-error-policy=retry-job -o printer-is-shared=false || {
+        lpadmin -x "$fila"
+        recusar "a impressora não respondeu"
+    }
+    [ -z "$primeira" ] || lpadmin -d "$fila"
     ;;
 nome)
     case "$PKEXEC_UID" in "" | *[!0-9]*) recusar "não sei quem pediu" ;; esac

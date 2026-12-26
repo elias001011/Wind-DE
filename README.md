@@ -9,7 +9,7 @@ Ambiente gráfico leve para Linux, feito para jogos e simplicidade: a interface 
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
 - **Bandeja**: aplicativos em segundo plano, como Steam e Discord. A setinha só aparece quando há algum.
 - **Tela de bloqueio** e **senha de administrador** no mesmo estilo.
-- **Configurações**: aparência, dock, menu, janelas, monitores e luz noturna, som, energia, data e hora, teclado e mouse, acessibilidade, aplicativos, contas (o seu nome e a sua senha, e as da internet), armazenamento, restauração e atualizações. Fecha de verdade: não fica nada rodando.
+- **Configurações**: aparência, dock, menu, janelas, monitores e luz noturna, som, energia, data e hora, teclado e mouse, acessibilidade, aplicativos, contas (o seu nome e a sua senha, e as da internet), impressoras, celular, armazenamento, restauração e atualizações. Fecha de verdade: não fica nada rodando.
 - **Atualizador único**: apt e Flatpak na mesma lista. Só procura quando você pede, ou uma vez por dia se você ligar a chave, e nunca instala sozinho.
 - **Aplicativos de fora** no mesmo visual: os do GNOME, os antigos em GTK 3 e os do KDE seguem o tema, a letra e a cor.
 - **Papel de parede** próprio: três montanhas na neve.
@@ -321,6 +321,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/ui.rs` | O que é só da dock, da ilha e dos painéis |
 | `data/cores/` | As cores, um arquivo por tema: `dark.css` (preto), `escuro.css` (grafite) e `claro.css` |
 | `src/wl.rs` | Janelas abertas e papel de parede, direto com o compositor |
+| `src/printers.rs` | Impressoras pelo CUPS, que só acorda quando a página abre ou algo é impresso |
 | `src/net.rs`, `src/bt.rs`, `src/audio.rs`, `src/power.rs` | NetworkManager, BlueZ, PipeWire, energia, brilho e sessão |
 | `src/notices.rs`, `src/tray.rs`, `src/awake.rs` | Notificações, bandeja e pedidos de tela acesa |
 | `src/lock.rs`, `src/pam.rs`, `src/secret.rs` | Tela de bloqueio e conferência da senha |

@@ -52,6 +52,7 @@ mod pointer;
 mod polkit;
 mod portal;
 mod power;
+mod printers;
 mod programs;
 mod proxy;
 mod record;
@@ -158,7 +159,7 @@ Funciona mesmo com a interface fechada:
   abrir ARQUIVO  abre um aplicativo pelo nome do arquivo .desktop
   configuracoes [página]
                  abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, hora, teclado,
-                 acessibilidade, inicio, contas, celular, armazenamento, restauracao, atualizacoes, sobre
+                 acessibilidade, inicio, contas, impressoras, celular, armazenamento, restauracao, atualizacoes, sobre
   bloquear       bloqueia a tela até a senha da conta ser digitada
   entrada        tela de entrada do computador, chamada pelo greetd (veja wind-entrada)";
 

@@ -93,6 +93,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">nome</annotate>
   </action>
+  <action id="io.github.elias001011.wind.impressora">
+    <description>Add or remove a printer</description>
+    <description xml:lang="pt">Adicionar ou remover uma impressora</description>
+    <message>Wind wants to change the printers of this computer: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer mudar as impressoras do computador: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">impressora</annotate>
+  </action>
   <action id="io.github.elias001011.wind.reserva">
     <description>Change the space kept for the system</description>
     <description xml:lang="pt">Mudar o espaço guardado para o sistema</description>

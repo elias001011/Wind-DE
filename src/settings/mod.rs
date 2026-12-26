@@ -16,6 +16,7 @@ mod me;
 mod menu;
 mod online;
 mod phone;
+mod printers;
 pub mod restore;
 mod screen;
 mod sound;
@@ -50,7 +51,7 @@ struct Entry {
 }
 
 /// Páginas, na ordem da barra lateral. São montadas só quando aparecem.
-const PAGES: [Entry; 17] = [
+const PAGES: [Entry; 18] = [
     Entry { id: "aparencia", icon: "palette", title: "Aparência", build: look::build },
     Entry { id: "dock", icon: "dock", title: "Dock", build: dock::build },
     Entry { id: "menu", icon: "grid", title: "Menu iniciar", build: menu::build },
@@ -63,6 +64,7 @@ const PAGES: [Entry; 17] = [
     Entry { id: "acessibilidade", icon: "access", title: "Acessibilidade", build: access::build },
     Entry { id: "aplicativos", icon: "app", title: "Aplicativos", build: apps::build },
     Entry { id: "contas", icon: "user", title: "Contas", build: online::build },
+    Entry { id: "impressoras", icon: "printer", title: "Impressoras", build: printers::build },
     Entry { id: "celular", icon: "phone", title: "Celular", build: phone::build },
     Entry { id: "armazenamento", icon: "disk", title: "Armazenamento", build: storage::build },
     Entry { id: "restauracao", icon: "history", title: "Restauração", build: restore::build },
