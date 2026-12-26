@@ -121,6 +121,13 @@ listar_pontos() {
     mv /var/lib/wind/pontos.novo /var/lib/wind/pontos
 }
 
+# A janela da senha mostra o comando. Um argumento a mais, que aqui seria ignorado, lá poderia esconder o que vale.
+case "$1/$#" in
+instalar/2 | arquivo/3 | reserva/2 | restauracao/[23]) ;;
+firmware/* | remover/* | limpar/*) ;; # estes conferem todos os que vêm
+*) recusar "pedido desconhecido" ;;
+esac
+
 case "$1" in
 instalar)
     case "$2" in
