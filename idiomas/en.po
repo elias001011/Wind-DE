@@ -3307,3 +3307,63 @@ msgstr "Asks for the password only when you choose. With a game or video open, t
 
 msgid "Limpar sozinho a cada 10 dias, daqui para a frente"
 msgstr "Clean up automatically every 10 days from now on"
+
+msgid "a Wind precisa de um dos pacotes sem uso"
+msgstr "Wind needs one of the unused packages"
+
+msgid "a versão instalada é mais nova"
+msgstr "the installed version is newer"
+
+msgid "caminho inválido"
+msgstr "invalid path"
+
+msgid "isso removeria a Wind"
+msgstr "this would remove Wind"
+
+msgid "isso removeria uma parte do sistema"
+msgstr "this would remove a part of the system"
+
+msgid "ligue o computador na tomada"
+msgstr "plug the computer in"
+
+msgid "nada para limpar"
+msgstr "nothing to clean up"
+
+msgid "nem tudo pôde ser limpo"
+msgstr "not everything could be cleaned up"
+
+msgid "nenhuma peça"
+msgstr "no device"
+
+msgid "não consegui ler o arquivo"
+msgstr "I could not read the file"
+
+msgid "não há espaço livre no disco"
+msgstr "there is no free space on the disk"
+
+msgid "não sei quem pediu"
+msgstr "I do not know who asked"
+
+msgid "o arquivo mudou depois da pergunta"
+msgstr "the file changed after the question"
+
+msgid "o fwupd não conseguiu gravar"
+msgstr "fwupd could not write it"
+
+msgid "o pacote está com defeito"
+msgstr "the package is damaged"
+
+msgid "o pacote precisa de peças que não existem para este sistema"
+msgstr "the package needs parts that do not exist for this system"
+
+msgid "o sistema não aceitou a mudança"
+msgstr "the system did not accept the change"
+
+msgid "peça desconhecida"
+msgstr "unknown device"
+
+msgid "soma inválida"
+msgstr "invalid checksum"
+
+msgid "um dos pacotes sem uso é do sistema"
+msgstr "one of the unused packages belongs to the system"

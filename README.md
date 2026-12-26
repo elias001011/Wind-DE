@@ -280,7 +280,11 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Ao iniciar.** Em Aplicativos dá para pôr um aplicativo, um comando ou um script para abrir com a sessão. Rodam só como a pessoa, nunca como administrador, e um script que outra conta possa mudar não abre.
 
-**Armazenamento.** Mostra o que ocupa o disco em nomes comuns (Sistema, Aplicativos, Jogos, Fotos…); quem abre as pastas é o aplicativo de arquivos. "Limpar o sistema" junta os pacotes guardados, os pacotes e as peças do Flatpak sem uso, os registros com mais de duas semanas e as miniaturas, e mostra tudo antes. "Limpar sozinho" liga um agendamento mensal do systemd com uma lista fixa, que não enxerga as pastas das pessoas; desligado, ele não existe.
+**Impressoras.** A procura acha as que falam IPP, na rede ou no cabo, que são quase todas as de hoje e não precisam de programa próprio. Para uma antiga no cabo, a Wind baixa os programas livres e escolhe o dela. Quando é a Wind que instala o CUPS, ele fica dormindo e acorda só para imprimir ou com esta página aberta. Para isso, a página dele no navegador (localhost:631) vem desligada, e ele não guarda cópia do que imprimiu.
+
+**VPN.** Aceita arquivos do WireGuard e do OpenVPN. Depois de adicionada, ela vira um botão no painel da ilha. Nenhuma liga sozinha com o computador.
+
+**Armazenamento.** Mostra o que ocupa o disco em nomes comuns (Sistema, Aplicativos, Jogos, Fotos…); quem abre as pastas é o aplicativo de arquivos. "Limpar o sistema" junta os pacotes guardados, os pacotes e as peças do Flatpak sem uso, os registros com mais de duas semanas e as miniaturas, e mostra tudo antes. "Limpar sozinho" liga um agendamento do systemd, a cada 10 dias ou uma vez por mês, com uma lista fixa que não enxerga as pastas das pessoas; desligado, ele não existe. A senha é pedida só ao escolher. Se houver um jogo ou vídeo em tela cheia, a limpeza espera.
 
 **Loja.** A Wind não traz uma. Se você instalar a do GNOME (`gnome-software` e `gnome-software-plugin-flatpak`), aqui ela só procura e instala: as atualizações ficam na página Atualizações, e ela é encerrada pouco depois de fechar a janela, quando termina o que estava fazendo.
 

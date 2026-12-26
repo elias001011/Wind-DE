@@ -28,6 +28,16 @@ mod tests {
         assert!(missing.is_empty(), "sem tradução: {missing:#?}");
     }
 
+    /// O ajudante de administrador recusa em português, e a janela traduz.
+    #[test]
+    fn refusals_are_translated() {
+        let table: Table = [OWN, ENGLISH].into_iter().flat_map(read).collect();
+        let said = include_str!("../data/atualizar/wind-sistema").split("recusar \"").skip(1).filter_map(|t| t.split('"').next());
+        let said = said.map(|t| t.split(": $").next().unwrap_or(t)).filter(|t| !t.is_empty() && !t.starts_with('$'));
+        let missing: Vec<&str> = said.filter(|t| !table.contains_key(t)).collect();
+        assert!(missing.is_empty(), "sem tradução: {missing:#?}");
+    }
+
     /// Biblioteca nova precisa entrar na lista de licenças: `licencas/gerar.py` refaz.
     #[test]
     fn licences_are_up_to_date() {
