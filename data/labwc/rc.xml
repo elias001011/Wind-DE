@@ -56,6 +56,7 @@
     <keybind key="W-f"><action name="ToggleFullscreen" /></keybind>
     <keybind key="W-Up"><action name="Maximize" /></keybind>
     <keybind key="W-Down"><action name="UnMaximize" /></keybind>
+    <keybind key="W-z"><action name="Execute" command="wind-shell layouts" /></keybind>
     <keybind key="W-d"><action name="ToggleShowDesktop" /></keybind>
     <keybind key="W-Left"><action name="ToggleSnapToEdge" direction="left" /></keybind>
     <keybind key="W-Right"><action name="ToggleSnapToEdge" direction="right" /></keybind>
@@ -80,6 +81,12 @@
   </keyboard>
   <mouse>
     <default />
+    <!-- Botão direito no maximizar mostra os layouts. -->
+    <context name="Maximize">
+      <mousebind button="Right" action="Click">
+        <action name="Focus" /><action name="Raise" /><action name="Execute" command="wind-shell layouts" />
+      </mousebind>
+    </context>
     <!-- O menu da área de trabalho é da Wind e abre só com o botão direito. -->
     <context name="Root">
       <mousebind button="Right" action="Press">

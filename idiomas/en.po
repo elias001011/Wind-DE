@@ -2947,3 +2947,51 @@ msgstr "The first day walkthrough, and bringing files from another system."
 
 msgid "Boas-vindas"
 msgstr "Welcome"
+
+msgid "Layouts de janela"
+msgstr "Window layouts"
+
+msgid "O que vai aqui?"
+msgstr "What goes here?"
+
+msgid "Esc deixa o lugar vazio"
+msgstr "Esc leaves this spot empty"
+
+msgid "Metade esquerda"
+msgstr "Left half"
+
+msgid "Metade direita"
+msgstr "Right half"
+
+msgid "Dois terços à esquerda"
+msgstr "Left two thirds"
+
+msgid "Terço direito"
+msgstr "Right third"
+
+msgid "Canto de cima, à esquerda"
+msgstr "Top left corner"
+
+msgid "Canto de cima, à direita"
+msgstr "Top right corner"
+
+msgid "Canto de baixo, à esquerda"
+msgstr "Bottom left corner"
+
+msgid "Canto de baixo, à direita"
+msgstr "Bottom right corner"
+
+msgid "Terço esquerdo"
+msgstr "Left third"
+
+msgid "Terço do meio"
+msgstr "Middle third"
+
+msgid "Quarto esquerdo"
+msgstr "Left quarter"
+
+msgid "Metade do meio"
+msgstr "Middle half"
+
+msgid "Quarto direito"
+msgstr "Right quarter"

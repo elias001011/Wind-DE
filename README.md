@@ -91,6 +91,7 @@ Estes são os de fábrica. Em Configurações, **Teclado e mouse**, **Atalhos**,
 | Super + A | Painel do sistema |
 | Super + N | Notificações |
 | Super + V | Histórico do copiar e colar (vem desligado; a chave fica em Teclado e mouse) |
+| Super + Z | Layouts: dividir a tela entre as janelas (também com o botão direito no maximizar) |
 | Super + Tab | Áreas de trabalho e janelas |
 | Ctrl + Super + setas | Ir para a área ao lado |
 | Shift + Super + setas | Levar a janela para a área ao lado |

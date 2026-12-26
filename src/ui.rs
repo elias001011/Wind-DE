@@ -277,6 +277,8 @@ pub enum Spot {
     Corner,
     /// Na tela inteira, por baixo da dock e da ilha.
     Screen,
+    /// Na área que sobra para as janelas, toda transparente: quem usa desenha o que quiser nela.
+    Free,
 }
 
 /// Janela suspensa que fecha com Esc ou com um clique fora dela.
@@ -290,6 +292,8 @@ pub struct Popup {
     spot: Spot,
     open: Rc<Cell<bool>>,
     listeners: Listeners,
+    /// Monitor em que abre, quando não é o principal.
+    home: Rc<RefCell<Option<gdk::Monitor>>>,
 }
 
 impl Popup {
@@ -305,7 +309,11 @@ impl Popup {
         window.set_exclusive_zone(if full { -1 } else { 0 });
         window.set_keyboard_mode(KeyboardMode::Exclusive);
 
-        let (panel_class, frame_class) = if full { ("screen", "plain") } else { ("panel", "halo") };
+        let (panel_class, frame_class) = match spot {
+            Spot::Screen => ("screen", "plain"),
+            Spot::Free => ("plain", "plain"),
+            _ => ("panel", "halo"),
+        };
         let panel =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes([panel_class]).overflow(gtk::Overflow::Hidden).build();
         // Moldura transparente: a sombra do painel é desenhada dentro dela.
@@ -316,7 +324,7 @@ impl Popup {
             gtk::Revealer::builder().child(&frame).transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(110).build();
         window.set_child(Some(&revealer));
 
-        let p = Popup { window, panel, revealer, spot, open: Rc::default(), listeners: Rc::default() };
+        let p = Popup { window, panel, revealer, spot, open: Rc::default(), listeners: Rc::default(), home: Rc::default() };
         POPUPS.with_borrow_mut(|all| all.push(p.clone()));
 
         let click = gtk::GestureClick::builder().button(0).build();
@@ -359,7 +367,7 @@ impl Popup {
     /// Encosta o painel na barra, do lado em que ela estiver.
     fn place(&self) {
         use gtk::Align::{Center, End, Start};
-        if self.spot == Spot::Screen {
+        if matches!(self.spot, Spot::Screen | Spot::Free) {
             return;
         }
         let along = match self.spot == Spot::Corner {
@@ -394,6 +402,10 @@ impl Popup {
 
     pub fn is_open(&self) -> bool {
         self.open.get()
+    }
+
+    pub fn set_home(&self, monitor: Option<gdk::Monitor>) {
+        self.home.replace(monitor);
     }
 
     pub fn open(&self) {
@@ -431,7 +443,7 @@ impl Popup {
     }
 
     fn appear(&self) {
-        self.window.set_monitor(main_monitor().as_ref());
+        self.window.set_monitor(self.home.borrow().clone().or_else(main_monitor).as_ref());
         close_menu();
         self.place();
         self.window.present();

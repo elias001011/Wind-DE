@@ -25,6 +25,10 @@ use wayland_protocols::ext::workspace::v1::client::{
     ext_workspace_manager_v1::{self as workspaces, ExtWorkspaceManagerV1},
 };
 use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
+    zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1 as VirtualKeyboards,
+    zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1 as VirtualKeyboard,
+};
 use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_handle_v1::{self as handle, ZwlrForeignToplevelHandleV1},
     zwlr_foreign_toplevel_manager_v1::{self as manager, ZwlrForeignToplevelManagerV1},
@@ -49,6 +53,8 @@ pub struct Window {
     pub active: bool,
     pub minimized: bool,
     pub fullscreen: bool,
+    /// Nome do monitor em que ela está, como "eDP-1".
+    pub output: String,
     handle: ZwlrForeignToplevelHandleV1,
     seat: Option<wl_seat::WlSeat>,
     conn: Connection,
@@ -114,6 +120,8 @@ pub enum Command {
     },
     /// Ponteiro movido pelo teclado.
     Pointer(Point),
+    /// Leva o teclado para a janela e aperta uma das teclas de `KEYS`.
+    Press(Box<Window>, usize),
 }
 
 pub enum Point {
@@ -170,10 +178,12 @@ struct Pending {
     active: bool,
     minimized: bool,
     fullscreen: bool,
+    outputs: Vec<wl_output::WlOutput>,
 }
 
 struct Output {
     output: wl_output::WlOutput,
+    name: String,
     /// Tela do próprio notebook, a que a tampa cobre.
     internal: bool,
     mode: (i32, i32),
@@ -202,6 +212,7 @@ struct State {
     lid_dark: bool,
     /// Fábrica do ponteiro virtual e o ponteiro, que só existe no modo de mouse pelo teclado.
     mouse: (Option<VirtualPointers>, Option<VirtualPointer>),
+    keyboards: Option<VirtualKeyboards>,
     /// Pedidos de aplicativos para manter a tela acesa.
     awake: Arc<AtomicU32>,
     dark: Vec<ZwlrOutputPowerV1>,
@@ -261,6 +272,7 @@ fn run(
         waits: Default::default(),
         lid_dark: false,
         mouse: (globals.bind(&qh, 1..=2, ()).ok(), None),
+        keyboards: globals.bind(&qh, 1..=1, ()).ok(),
         awake,
         dark: Vec::new(),
     };
@@ -306,6 +318,7 @@ impl State {
             name,
             Output {
                 output,
+                name: String::new(),
                 internal: false,
                 mode: (0, 0),
                 rotated: false,
@@ -348,7 +361,26 @@ impl State {
                 }
             }
             Command::Pointer(point) => self.point(point, qh),
+            Command::Press(window, key) => self.press(&window, key, qh),
         }
+    }
+
+    /// O compositor atende uma mensagem por vez, então a tecla já encontra a janela em uso.
+    fn press(&self, window: &Window, key: usize, qh: &QueueHandle<Self>) {
+        let (Some(maker), Some(seat)) = (&self.keyboards, &self.seat) else {
+            return eprintln!("wind-shell: este compositor não aceita teclas da interface");
+        };
+        let map = match keymap() {
+            Ok(m) => m,
+            Err(e) => return eprintln!("wind-shell: não consegui montar o teclado da interface: {e}"),
+        };
+        window.activate();
+        let k = maker.create_virtual_keyboard(seat, qh, ());
+        k.keymap(wl_keyboard::KeymapFormat::XkbV1.into(), map.0.as_fd(), map.1);
+        for down in [1, 0] {
+            k.key(now(), FIRST_CODE + key as u32, down);
+        }
+        k.destroy();
     }
 
     fn point(&mut self, point: Point, qh: &QueueHandle<Self>) {
@@ -362,7 +394,7 @@ impl State {
             return eprintln!("wind-shell: este compositor não aceita mover o ponteiro pelo teclado");
         };
         let p = self.mouse.1.get_or_insert_with(|| maker.create_virtual_pointer(Some(seat), qh, ()));
-        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u32);
+        let time = now();
         match point {
             Point::Move(x, y) => p.motion(time, x, y),
             Point::Button(b, down) => {
@@ -475,6 +507,38 @@ impl State {
         // A imagem aberta ocupa dezenas de MB por um instante; devolve já ao sistema.
         unsafe { libc::malloc_trim(0) };
     }
+}
+
+/// Símbolos das teclas que só a interface aperta: são dos terminais 3270, e nenhum teclado de hoje os tem.
+/// O compositor os conhece pelo número.
+pub const KEYS: std::ops::Range<u32> = 0xfd01..0xfd1f;
+/// Código da primeira delas, depois de todos os que o Linux usa.
+const FIRST_CODE: u32 = 705;
+
+/// O teclado que só tem essas teclas, no formato do compositor, e o tamanho do texto.
+fn keymap() -> std::io::Result<(OwnedFd, u32)> {
+    use std::io::Write;
+    let (mut codes, mut symbols) = (String::new(), String::new());
+    for (i, key) in KEYS.enumerate() {
+        // O xkb conta 8 a mais do que o Linux.
+        codes += &format!("<W{i}> = {};\n", FIRST_CODE + 8 + i as u32);
+        symbols += &format!("key <W{i}> {{ [ {key:#x} ] }};\n");
+    }
+    let text = format!(
+        "xkb_keymap {{\nxkb_keycodes {{\nminimum = 8;\nmaximum = 800;\n{codes}}};\nxkb_types {{ include \"complete\" }};\n\
+         xkb_compatibility {{ include \"complete\" }};\nxkb_symbols {{\n{symbols}}};\n}};\n\0"
+    );
+    let raw = unsafe { libc::memfd_create(c"wind-teclas".as_ptr(), libc::MFD_CLOEXEC) };
+    if raw < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(raw) });
+    file.write_all(text.as_bytes())?;
+    Ok((file.into(), text.len() as u32))
+}
+
+fn now() -> u32 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u32)
 }
 
 /// Papel de parede escurecido, do tamanho da tela, para a tela de bloqueio.
@@ -595,7 +659,10 @@ impl Dispatch<wl_output::WlOutput, u32> for State {
                 use wl_output::Transform as T;
                 o.rotated = matches!(t, T::_90 | T::_270 | T::Flipped90 | T::Flipped270);
             }
-            wl_output::Event::Name { name } => o.internal = ["eDP", "LVDS", "DSI"].iter().any(|k| name.starts_with(k)),
+            wl_output::Event::Name { name } => {
+                o.internal = ["eDP", "LVDS", "DSI"].iter().any(|k| name.starts_with(k));
+                o.name = name;
+            }
             wl_output::Event::Done => {
                 o.ready = true;
                 st.ensure_surface(*name, qh);
@@ -664,7 +731,14 @@ impl Dispatch<ZwlrForeignToplevelManagerV1, ()> for State {
         if let manager::Event::Toplevel { toplevel } = ev {
             st.windows.insert(
                 toplevel.id().protocol_id(),
-                Pending { app_id: String::new(), title: String::new(), active: false, minimized: false, fullscreen: false },
+                Pending {
+                    app_id: String::new(),
+                    title: String::new(),
+                    active: false,
+                    minimized: false,
+                    fullscreen: false,
+                    outputs: Vec::new(),
+                },
             );
         }
     }
@@ -686,13 +760,17 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for State {
                 p.minimized = has(handle::State::Minimized);
                 p.fullscreen = has(handle::State::Fullscreen);
             }
+            handle::Event::OutputEnter { output } => p.outputs.push(output),
+            handle::Event::OutputLeave { output } => p.outputs.retain(|o| *o != output),
             handle::Event::Done => {
+                let on = p.outputs.first().and_then(|on| st.outputs.values().find(|o| o.output == *on));
                 let w = Window {
                     app_id: p.app_id.clone(),
                     title: p.title.clone(),
                     active: p.active,
                     minimized: p.minimized,
                     fullscreen: p.fullscreen,
+                    output: on.map(|o| o.name.clone()).unwrap_or_default(),
                     handle: h.clone(),
                     seat: st.seat.clone(),
                     conn: st.conn.clone(),
@@ -760,5 +838,7 @@ delegate_noop!(State: WpViewporter);
 delegate_noop!(State: ExtIdleNotifierV1);
 delegate_noop!(State: VirtualPointers);
 delegate_noop!(State: VirtualPointer);
+delegate_noop!(State: VirtualKeyboards);
+delegate_noop!(State: VirtualKeyboard);
 delegate_noop!(State: ZwlrOutputPowerManagerV1);
 delegate_noop!(State: WpViewport);

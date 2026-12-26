@@ -105,6 +105,7 @@ fn write(config: &Config) -> io::Result<bool> {
     // Trocar um atalho mexe no arquivo da Wind. No da pessoa, quem manda é ela.
     let (rc, changed_keys) = if stock { d.keys.apply(&rc) } else { (rc, String::new()) };
     let extra = windows(&d.windows)
+        + &crate::layouts::labwc()
         + &font(&d.look)
         + &magnifier(d.magnifier)
         + &block("keyboard", &(repeat(&d.input) + &changed_keys + &d.keys.own_lines()))

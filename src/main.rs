@@ -34,6 +34,7 @@ mod images;
 mod island;
 mod keyring;
 mod keys;
+mod layouts;
 mod lock;
 mod markup;
 mod media;
@@ -81,8 +82,9 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 40] = [
+const COMMANDS: [&str; 41] = [
     "menu",
+    "layouts",
     "fundo",
     "areas",
     "copiar",
@@ -128,6 +130,7 @@ const HELP: &str = "Uso: wind-shell [comando]
 Sem comando, inicia a interface. Com a interface aberta:
   menu           abre ou fecha o menu iniciar
   areas          mostra as áreas de trabalho e as janelas abertas
+  layouts        mostra como dividir a tela, para a janela em uso
   copiar         abre o histórico do copiar e colar
   super          faz o que estiver escolhido para a tecla Super
   painel         abre ou fecha o painel do sistema
@@ -445,6 +448,12 @@ fn start(app: &gtk::Application) {
     let b = island.button.clone();
     island.popup.on_change(move |open| b.set_active(open));
 
+    let layouts = {
+        let (app, dock, config, screen) = (app.clone(), dock.clone(), config.clone(), screen.clone());
+        let made = std::cell::OnceCell::<Rc<layouts::Layouts>>::new();
+        move || made.get_or_init(|| layouts::Layouts::new(&app, config.clone(), dock.clone(), screen.clone())).toggle()
+    };
+
     let clips = clips::Clips::new(app, config.clone());
     let capture = capture::Capture::new(app, notices.clone(), clips.clone(), recorder);
     let c = capture.clone();
@@ -538,6 +547,7 @@ fn start(app: &gtk::Application) {
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("fundo", Box::new(move || ground.open())),
         ("areas", Box::new(move || toggle_areas())),
+        ("layouts", Box::new(layouts)),
         ("copiar", Box::new(move || clips.toggle())),
         (
             "super",

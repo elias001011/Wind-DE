@@ -69,6 +69,11 @@ impl Places {
         }
     }
 
+    /// A janela está na área em uso?
+    pub fn here(&self, window: u32) -> bool {
+        self.areas.borrow().iter().position(|a| a.active).unwrap_or(0) == self.of(window)
+    }
+
     /// Posição da área da janela na lista.
     fn of(&self, window: u32) -> usize {
         let areas = self.areas.borrow();
@@ -80,6 +85,67 @@ impl Places {
 /// Imagem de uma janela e o tamanho que ela tem de verdade.
 type Shot = (gdk::Texture, (i32, i32));
 
+/// As imagens das janelas abertas, enquanto uma tela que as mostra estiver aberta.
+pub struct Pictures {
+    dock: Rc<Dock>,
+    shots: RefCell<HashMap<u32, Shot>>,
+}
+
+impl Pictures {
+    pub fn new(dock: Rc<Dock>) -> Self {
+        Pictures { dock, shots: RefCell::default() }
+    }
+
+    /// Solta as imagens.
+    pub fn clear(&self) {
+        self.shots.borrow_mut().clear();
+    }
+
+    pub fn has(&self, id: u32) -> bool {
+        self.shots.borrow().contains_key(&id)
+    }
+
+    /// Descobre de qual janela é a imagem: mesmo aplicativo e título, ou só o mesmo aplicativo.
+    pub fn keep(&self, s: shots::Shot) {
+        let mut shots = self.shots.borrow_mut();
+        let all = self.dock.all_windows();
+        let free = |w: &&(u32, String, wl::Window)| !shots.contains_key(&w.0) && w.2.app_id == s.app_id;
+        let found = all.iter().filter(free).find(|w| w.2.title == s.title).or_else(|| all.iter().find(free)).map(|w| w.0);
+        if let Some(id) = found {
+            shots.insert(id, (s.picture, s.size));
+        }
+    }
+
+    pub fn size_of(&self, id: u32) -> (i32, i32) {
+        self.shots.borrow().get(&id).map_or((720, 450), |s| s.1)
+    }
+
+    /// Imagem da janela ou, sem ela, o ícone do aplicativo sobre um fundo liso.
+    pub fn show(&self, id: u32, key: &str, (w, h): (i32, i32), class: &str) -> gtk::Widget {
+        match self.shots.borrow().get(&id) {
+            Some((t, _)) => {
+                // A imagem vai por cima de uma caixa do tamanho certo, porque sozinha ela pediria o tamanho dela.
+                let p = gtk::Picture::builder().paintable(t).content_fit(gtk::ContentFit::Fill).build();
+                let o = gtk::Overlay::builder().child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).css_classes([class]).build();
+                o.add_overlay(&p);
+                o.set_overflow(gtk::Overflow::Hidden);
+                o.set_size_request(w, h);
+                o.upcast()
+            }
+            None => {
+                let b = gtk::CenterBox::builder().css_classes([class, "area-plain"]).build();
+                b.set_size_request(w, h);
+                b.set_center_widget(Some(&ui::app_image(Some(&self.icon(key)), (h * 4 / 10).clamp(8, px(96)))));
+                b.upcast()
+            }
+        }
+    }
+
+    pub fn icon(&self, key: &str) -> gio::Icon {
+        crate::apps::find(key).and_then(|i| i.icon()).unwrap_or_else(|| crate::apps::icon_for_unknown(key))
+    }
+}
+
 pub struct Areas {
     pub popup: Popup,
     config: Config,
@@ -87,7 +153,7 @@ pub struct Areas {
     back: gtk::Picture,
     strip: gtk::Box,
     middle: gtk::Box,
-    shots: RefCell<HashMap<u32, Shot>>,
+    pictures: Pictures,
     /// Papel de parede pequeno, das miniaturas.
     small: RefCell<Option<gdk::Texture>>,
     /// A janela com o foco, para ele voltar a ela quando a tela é refeita.
@@ -124,11 +190,11 @@ impl Areas {
         let me = Rc::new(Areas {
             popup,
             config,
+            pictures: Pictures::new(dock.clone()),
             dock,
             back,
             strip,
             middle,
-            shots: RefCell::default(),
             small: RefCell::default(),
             focus: Cell::new(None),
             opening: Cell::new(false),
@@ -173,7 +239,7 @@ impl Areas {
                 me.back.set_paintable(gdk::Paintable::NONE);
                 ui::clear(&me.strip);
                 ui::clear(&me.middle);
-                me.shots.borrow_mut().clear();
+                me.pictures.clear();
                 me.small.take();
                 me.focus.set(None);
             }
@@ -222,7 +288,7 @@ impl Areas {
                 *me.small.borrow_mut() = Some(small);
             }
             while let Ok(s) = rx.recv().await {
-                me.keep(s);
+                me.pictures.keep(s);
             }
             // Demorou e a tela já abriu: completa o que faltava.
             if me.popup.is_open() {
@@ -241,21 +307,6 @@ impl Areas {
                 me.fill();
             }
         });
-    }
-
-    /// Descobre de qual janela é a imagem: mesmo aplicativo e título, ou só o mesmo aplicativo.
-    fn keep(&self, s: shots::Shot) {
-        let mut shots = self.shots.borrow_mut();
-        let all = self.dock.all_windows();
-        let free = |w: &&(u32, String, wl::Window)| !shots.contains_key(&w.0) && w.2.app_id == s.app_id;
-        let found = all.iter().filter(free).find(|w| w.2.title == s.title).or_else(|| all.iter().find(free)).map(|w| w.0);
-        if let Some(id) = found {
-            shots.insert(id, (s.picture, s.size));
-        }
-    }
-
-    fn size_of(&self, id: u32) -> (i32, i32) {
-        self.shots.borrow().get(&id).map_or((720, 450), |s| s.1)
     }
 
     fn fill(self: &Rc<Self>) {
@@ -292,7 +343,7 @@ impl Areas {
             self.strip.child_focus(gtk::DirectionType::TabForward);
             return;
         }
-        let sizes: Vec<_> = mine.iter().map(|w| self.size_of(w.0)).collect();
+        let sizes: Vec<_> = mine.iter().map(|w| self.pictures.size_of(w.0)).collect();
         let (cols, fit) = arrange(&sizes, w - 2 * px(120), h - used - 2 * px(40), px(GAP), px(CAPTION));
         self.middle.set_spacing(px(GAP) / 2);
         let mut focus = None;
@@ -320,7 +371,7 @@ impl Areas {
         let paper = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).build();
         paper.set_paintable(self.small.borrow().as_ref());
         desk.set_child(Some(&paper));
-        let sizes: Vec<_> = windows.iter().map(|w| self.size_of(w.0)).collect();
+        let sizes: Vec<_> = windows.iter().map(|w| self.pictures.size_of(w.0)).collect();
         if !sizes.is_empty() {
             let grid = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(6)).build();
             grid.set_halign(gtk::Align::Center);
@@ -328,7 +379,7 @@ impl Areas {
             let (cols, fit) = arrange(&sizes, width * 8 / 10, height * 7 / 10, px(6), 0);
             for (line, sizes) in windows.chunks(cols).zip(fit.chunks(cols)) {
                 let row = gtk::Box::builder().spacing(px(6)).halign(gtk::Align::Center).build();
-                line.iter().zip(sizes).for_each(|(w, size)| row.append(&self.picture(w.0, &w.1, *size, "area-mini")));
+                line.iter().zip(sizes).for_each(|(w, size)| row.append(&self.pictures.show(w.0, &w.1, *size, "area-mini")));
                 grid.append(&row);
             }
             desk.add_overlay(&grid);
@@ -356,34 +407,9 @@ impl Areas {
         b
     }
 
-    /// Imagem da janela ou, sem ela, o ícone do aplicativo sobre um fundo liso.
-    fn picture(&self, id: u32, key: &str, (w, h): (i32, i32), class: &str) -> gtk::Widget {
-        match self.shots.borrow().get(&id) {
-            Some((t, _)) => {
-                // A imagem vai por cima de uma caixa do tamanho certo, porque sozinha ela pediria o tamanho dela.
-                let p = gtk::Picture::builder().paintable(t).content_fit(gtk::ContentFit::Fill).build();
-                let o = gtk::Overlay::builder().child(&gtk::Box::new(gtk::Orientation::Vertical, 0)).css_classes([class]).build();
-                o.add_overlay(&p);
-                o.set_overflow(gtk::Overflow::Hidden);
-                o.set_size_request(w, h);
-                o.upcast()
-            }
-            None => {
-                let b = gtk::CenterBox::builder().css_classes([class, "area-plain"]).build();
-                b.set_size_request(w, h);
-                b.set_center_widget(Some(&ui::app_image(Some(&self.icon(key)), (h * 4 / 10).clamp(8, px(96)))));
-                b.upcast()
-            }
-        }
-    }
-
-    fn icon(&self, key: &str) -> gio::Icon {
-        crate::apps::find(key).and_then(|i| i.icon()).unwrap_or_else(|| crate::apps::icon_for_unknown(key))
-    }
-
     fn card(self: &Rc<Self>, id: u32, key: &str, win: &wl::Window, (w, h): (i32, i32)) -> (gtk::Overlay, gtk::Button) {
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        column.append(&self.picture(id, key, (w, h), "area-shot"));
+        column.append(&self.pictures.show(id, key, (w, h), "area-shot"));
         let name = if win.title.is_empty() { key } else { &win.title };
         let title = ui::label(name, "area-title");
         title.set_halign(gtk::Align::Center);
@@ -394,8 +420,8 @@ impl Areas {
         title.set_halign(gtk::Align::Fill);
         column.append(&title);
         let inner = gtk::Overlay::builder().child(&column).build();
-        if self.shots.borrow().contains_key(&id) {
-            let icon = ui::app_image(Some(&self.icon(key)), px(48));
+        if self.pictures.has(id) {
+            let icon = ui::app_image(Some(&self.pictures.icon(key)), px(48));
             icon.set_halign(gtk::Align::Center);
             icon.set_valign(gtk::Align::Start);
             icon.set_margin_top(h - px(24));

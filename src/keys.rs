@@ -52,6 +52,7 @@ pub const GROUPS: [(&str, &[Key]); 4] = [
             key("restaurar", "Restaurar o tamanho", &["W-Down"]),
             key("esquerda", "Encaixar à esquerda", &["W-Left"]),
             key("direita", "Encaixar à direita", &["W-Right"]),
+            key("layouts", "Layouts de janela", &["W-z"]),
             key("mostrar", "Mostrar a área de trabalho", &["W-d"]),
         ],
     ),
