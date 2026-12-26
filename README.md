@@ -65,6 +65,10 @@ Se a janela de senha de administrador não abrir, o comando com `sudo` em um ter
 
 As regras da senha ficam em `/etc/pam.d/wind-bloqueio`. Sem esse arquivo a Wind não bloqueia, para não prender ninguém.
 
+## Trocar ou tirar
+
+Dá para instalar outro ambiente e tirar a Wind quando quiser. Antes de tirar um pacote sem o qual o computador ficaria sem ambiente gráfico, tela de entrada, rede, kernel ou o programa que liga o sistema, o `apt` mostra o que vai acontecer e pede para escrever "sim". Com outro ambiente instalado ele nem pergunta. Sem um terminal para perguntar, a remoção não segue. Quem monta sistemas por roteiro desliga isso criando `/etc/wind/sem-aviso`.
+
 ## Tela de entrada
 
 Quem quiser pode trocar a tela de entrada do computador pela da Wind, que tem o mesmo visual do bloqueio. Ela é opcional, não é ligada pelo pacote e usa o **greetd**, que confere a senha e abre a sessão. Em `/etc/greetd/config.toml`:
@@ -75,7 +79,7 @@ command = "wind-entrada"
 user = "_greetd"
 ```
 
-Com uma conta só, ela pede direto a senha. Com mais de uma, começa pela última usada. A escolha de ambiente só aparece se houver outro instalado. Nenhuma senha é guardada: em disco ficam só o último usuário e o ambiente dele, em `~_greetd/.cache/wind-entrada`.
+Com uma conta só, ela pede direto a senha. Com mais de uma, começa pela última usada. A escolha de ambiente só aparece se houver outro instalado, inclusive os que ainda usam o X11, como o Cinnamon e o Xfce (esses precisam do pacote `xinit`). Nenhuma senha é guardada: em disco ficam só o último usuário e o ambiente dele, em `~_greetd/.cache/wind-entrada`.
 
 ## Atalhos
 
@@ -285,7 +289,7 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 ## Atualizações
 
-"Verificar" lê as listas do apt em uma cópia só sua, sem senha, e pergunta ao Flatpak. A lista vem separada em Wind DE, Wind OS (só em quem o usa), a distribuição e os aplicativos. "Atualizar tudo" faz o mesmo que `apt upgrade` e cuida dos Flatpaks. "Atualizar só este" fica em um grupo: traz junto apenas o que ele precisa, e a tela diz quantos pacotes são. Nenhum dos dois remove pacote: se uma atualização precisar remover algo, a tela diz quantos estão esperando. A senha de administrador só é pedida se houver algo do apt. Arquivos de configuração que você mudou ficam como estão. Fechar a janela não interrompe a instalação.
+"Verificar" lê as listas do apt em uma cópia só sua, sem senha, e pergunta ao Flatpak. A lista vem separada em Wind DE, Wind OS (só em quem o usa), a distribuição e os aplicativos. "Atualizar tudo" faz o mesmo que `apt upgrade` e cuida dos Flatpaks. "Atualizar só este" fica em um grupo: traz junto apenas o que ele precisa, e a tela diz quantos pacotes são. Nenhum dos dois remove pacote: se uma atualização precisar remover algo, a tela diz quantos estão esperando. A senha de administrador só é pedida se houver algo do apt. Arquivos de configuração que você mudou ficam como estão. Fechar a janela não interrompe a instalação. O firmware das peças do computador, com o `fwupd` instalado, é um grupo à parte: nunca entra no "Atualizar tudo", só grava na tomada e depois de uma pergunta e da senha.
 
 O grupo de cada pacote vem do rótulo (Label) que o repositório dele assina: `Wind`, `WindOS`, o da distribuição ou outro, que conta como aplicativo. O ajudante que roda como administrador recebe só uma palavra, de uma lista fixa, e calcula os pacotes por conta própria.
 

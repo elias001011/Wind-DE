@@ -63,6 +63,8 @@ install -Dm644 data/session/wind.svg -t "$d/usr/share/icons/hicolor/scalable/app
 install -Dm644 data/systemd/wind-session.target -t "$d/usr/lib/systemd/user"
 # A limpeza de todo mês fica parada até a pessoa ligar.
 install -Dm644 data/systemd/wind-limpeza.service data/systemd/wind-limpeza.timer -t "$d/usr/lib/systemd/system"
+install -Dm755 data/apt/wind-aviso -t "$d/usr/lib/wind"
+install -Dm644 data/apt/70wind-aviso -t "$d/etc/apt/apt.conf.d"
 install -Dm644 data/pam/wind-bloqueio -t "$d/etc/pam.d"
 install -Dm644 data/portal/wind-portals.conf -t "$d/usr/share/xdg-desktop-portal"
 install -Dm644 data/portal/wind.portal -t "$d/usr/share/xdg-desktop-portal/portals"

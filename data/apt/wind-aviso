@@ -1,0 +1,83 @@
+#!/bin/sh
+# Chamado pelo apt antes de mexer em qualquer pacote. Lê o que vai mudar e só fala se o computador fosse ficar sem
+# ambiente gráfico, tela de entrada, rede, kernel ou o programa que liga o sistema. Trocar de ambiente continua livre.
+# Um arquivo /etc/wind/sem-aviso desliga isto.
+[ ! -e /etc/wind/sem-aviso ] || exit 0
+saem= entram=
+# Versão 2 do protocolo do apt: as opções, uma linha em branco e "pacote antiga < nova ação".
+while IFS= read -r l && [ -n "$l" ]; do :; done
+while read -r pacote _ _ _ acao; do
+    pacote=${pacote%%:*}
+    case "$acao" in "**REMOVE**") saem="$saem $pacote " ;; "**CONFIGURE**") ;; *) entram="$entram $pacote " ;; esac
+done
+[ -n "$saem" ] || exit 0
+
+sai() { case "$saem" in *" $1 "*) case "$entram" in *" $1 "*) return 1 ;; esac ;; *) return 1 ;; esac; }
+# Dos pacotes instalados que seguem o padrão $1, algum continua ou chega agora?
+resta() {
+    for p in $(dpkg-query -W -f '${db:Status-Status} ${Package}\n' "$@" 2>/dev/null | sed -n 's/^installed //p'); do
+        sai "$p" || return 0
+    done
+    for p in $entram; do
+        for m in "$@"; do case "$p" in $m) return 0 ;; esac; done
+    done
+    return 1
+}
+# Outro ambiente na tela de entrada, que não saia junto?
+outro_ambiente() {
+    for f in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; do
+        case "$f" in */wind.desktop | */labwc.desktop | *"*"*) continue ;; esac
+        dono=$(dpkg-query -S "$f" 2>/dev/null | sed 's/:.*//; s/,.*//')
+        [ -n "$dono" ] && sai "$dono" || return 0
+    done
+    return 1
+}
+
+case "${LC_ALL:-${LC_MESSAGES:-$LANG}}" in pt* | "" | C*) pt=1 ;; *) pt= ;; esac
+motivos=
+porque() { motivos="$motivos  - $([ -n "$pt" ] && echo "$1" || echo "$2")
+"; }
+if sai wind && ! outro_ambiente; then
+    porque "a Wind, e não há outro ambiente gráfico instalado: o computador abriria só com texto." \
+        "Wind, and there is no other desktop installed: the computer would only show text."
+fi
+for t in greetd gdm3 sddm lightdm lxdm; do
+    sai "$t" || continue
+    resta greetd gdm3 sddm lightdm lxdm ||
+        porque "a tela de entrada ($t), e não há outra." "the login screen ($t), and there is no other."
+    break
+done
+sai network-manager && porque "o que liga o Wi-Fi e a rede (network-manager)." "what connects Wi-Fi and the network (network-manager)."
+case "$saem" in *" linux-image-"*)
+    resta 'linux-image-*' || porque "o único kernel: o computador não ligaria mais." "the only kernel: the computer would no longer start."
+    ;;
+esac
+case "$saem" in *" grub-"* | *" systemd-boot "*)
+    resta 'grub-efi*' 'grub-pc*' systemd-boot ||
+        porque "o programa que liga o sistema." "the program that starts the system."
+    ;;
+esac
+[ -n "$motivos" ] || exit 0
+
+if [ -n "$pt" ]; then
+    aviso="Atenção: isto tira do computador
+$motivos
+Para trocar por outro, instale o outro primeiro e só depois tire este."
+    pergunta='Se é isso mesmo, escreva "sim" para continuar: ' nao="Nada foi mudado."
+else
+    aviso="Warning: this removes from the computer
+$motivos
+To switch to another one, install it first and only then remove this one."
+    pergunta='If that is really what you want, type "yes" to continue: ' nao="Nothing was changed."
+fi
+# Sem um terminal para perguntar, não segue.
+if ! (: <>/dev/tty) 2>/dev/null; then
+    printf '\n%s\n%s\n' "$aviso" "$nao"
+    exit 1
+fi
+exec 3<>/dev/tty
+printf '\n%s\n%s' "$aviso" "$pergunta" >&3
+read -r resposta <&3
+case "$resposta" in [Ss][Ii][Mm] | [Yy][Ee][Ss]) exit 0 ;; esac
+echo "$nao" >&3
+exit 1

@@ -1,0 +1,4 @@
+// Antes de tirar algo sem o que o computador não abre mais o ambiente gráfico, a Wind avisa e pergunta.
+// Sem o programa (Wind desinstalada), o apt segue como sempre.
+DPkg::Pre-Install-Pkgs { "/usr/lib/wind/wind-aviso 2>/dev/null || [ $? = 127 ]"; };
+DPkg::Tools::Options::"/usr/lib/wind/wind-aviso"::Version "2";
