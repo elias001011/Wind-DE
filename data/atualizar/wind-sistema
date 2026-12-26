@@ -10,6 +10,8 @@
 #   restauracao criar           cria um ponto de restauração com o Timeshift
 #   restauracao antes sim|nao   cria ou não um ponto antes de cada atualização
 #   restauracao apagar <ponto>  apaga um ponto de restauração
+#   restauracao voltar <ponto>  volta a uma cópia do Wind OS, que vale depois de reiniciar
+#                               no Wind OS as cópias são do sistema, e o Timeshift não entra
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive
 export APT_LISTCHANGES_FRONTEND=none NEEDRESTART_MODE=l
 unset APT_CONFIG
@@ -99,6 +101,14 @@ apt() {
     apt-get -q -y -o DPkg::Lock::Timeout=120 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
 }
 
+# O nome de um ponto é a data e a hora dele, e mais nada.
+e_ponto() {
+    case "$1" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9]) return 0 ;;
+    esac
+    return 1
+}
+
 # A lista de pontos fica onde as configurações podem ler sem senha.
 listar_pontos() {
     mkdir -p /var/lib/wind
@@ -155,6 +165,17 @@ limpar)
     esac
     ;;
 restauracao)
+    if [ -x /usr/bin/windos-copia ]; then
+        case "$2" in
+        criar) motivo=$(windos-copia criar "Criada por você" 2>&1) ;;
+        apagar | voltar)
+            e_ponto "$3" || recusar "ponto de restauração inválido"
+            motivo=$(windos-copia "$2" "$3" 2>&1)
+            ;;
+        *) recusar "não sei fazer isso" ;;
+        esac || recusar "$(echo "$motivo" | tail -n 1)"
+        exit 0
+    fi
     command -v timeshift >/dev/null || recusar "o Timeshift não está instalado"
     case "$2" in
     criar)
@@ -171,13 +192,9 @@ restauracao)
         listar_pontos
         ;;
     apagar)
-        case "$3" in
-        [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9])
-            timeshift --delete --scripted --snapshot "$3" || recusar "o Timeshift não conseguiu apagar o ponto"
-            listar_pontos
-            ;;
-        *) recusar "ponto de restauração inválido" ;;
-        esac
+        e_ponto "$3" || recusar "ponto de restauração inválido"
+        timeshift --delete --scripted --snapshot "$3" || recusar "o Timeshift não conseguiu apagar o ponto"
+        listar_pontos
         ;;
     *) recusar "não sei fazer isso" ;;
     esac

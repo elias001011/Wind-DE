@@ -1202,6 +1202,75 @@ msgstr "Deleting…"
 msgid "Restaurar abre o Timeshift, onde você escolhe o ponto e confirma. O computador reinicia no fim."
 msgstr "Restore opens Timeshift, where you choose the point and confirm. The computer restarts at the end."
 
+msgid "O sistema voltou à cópia de {}."
+msgstr "The system went back to the copy from {}."
+
+msgid "A última é de {}."
+msgstr "The latest is from {}."
+
+msgid "A primeira é feita na próxima atualização."
+msgstr "The first one is made with the next update."
+
+msgid "O sistema guarda uma cópia antes de atualizar"
+msgstr "The system keeps a copy before updating"
+
+msgid "Criar uma cópia agora"
+msgstr "Make a copy now"
+
+msgid "Leva um instante e fica até você apagar."
+msgstr "Takes a moment and stays until you delete it."
+
+msgid "Criando…"
+msgstr "Creating…"
+
+msgid "Se uma atualização quebrar algo, você volta ao que era. Guarda o sistema e os programas, não os seus arquivos, e fica no mesmo disco: não substitui um backup."
+msgstr "If an update breaks something, you can go back. It keeps the system and the programs, not your files, and stays on the same disk: it doesn't replace a backup."
+
+msgid "Cópias guardadas"
+msgstr "Saved copies"
+
+msgid "Criada por você"
+msgstr "Made by you"
+
+msgid "Antes de voltar a outra cópia"
+msgstr "Before going back to another copy"
+
+msgid "{}. Some hoje"
+msgstr "{}. Goes away today"
+
+msgid "{}. Some amanhã"
+msgstr "{}. Goes away tomorrow"
+
+msgid "{}. Some em {} dias"
+msgstr "{}. Goes away in {} days"
+
+msgid "O sistema e os programas voltam ao que eram em {}. Os seus arquivos não mudam."
+msgstr "The system and the programs go back to how they were on {}. Your files don't change."
+
+msgid "O computador reinicia, então salve o que estiver aberto. Dá para desfazer depois: o sistema de agora também fica guardado."
+msgstr "The computer restarts, so save anything that's open. You can undo this later: the current system is kept too."
+
+msgid "Voltar a esta cópia?"
+msgstr "Go back to this copy?"
+
+msgid "Voltar e reiniciar"
+msgstr "Go back and restart"
+
+msgid "Se o sistema não abrir, dá para voltar pelo menu que aparece ao ligar o computador."
+msgstr "If the system doesn't start, you can go back from the menu shown when the computer turns on."
+
+msgid "Preparando para reiniciar…"
+msgstr "Getting ready to restart…"
+
+msgid "Pronto. Reinicie o computador para voltar a ela."
+msgstr "Ready. Restart the computer to go back to it."
+
+msgid "Apagar esta cópia?"
+msgstr "Delete this copy?"
+
+msgid "Apagar a cópia de {}"
+msgstr "Delete the copy from {}"
+
 msgid "Nada mudou."
 msgstr "Nothing changed."
 
@@ -1945,6 +2014,9 @@ msgstr "Timeshift couldn't create the restore point"
 
 msgid "o Timeshift não conseguiu apagar o ponto"
 msgstr "Timeshift couldn't delete the restore point"
+
+msgid "Esta cópia não existe"
+msgstr "this copy doesn't exist"
 
 msgid "ponto de restauração inválido"
 msgstr "invalid restore point"

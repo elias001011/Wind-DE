@@ -37,7 +37,8 @@ apt() {
 }
 
 # Um ponto de restauração antes, se a pessoa ligou isso. Sem conseguir, não atualiza: é para isso que ele serve.
-if [ -e /etc/wind/ponto-antes-de-atualizar ] && command -v timeshift >/dev/null; then
+# No Wind OS o próprio sistema faz uma cópia, sempre, quando o apt começa a trocar pacotes.
+if [ ! -x /usr/bin/windos-copia ] && [ -e /etc/wind/ponto-antes-de-atualizar ] && command -v timeshift >/dev/null; then
     echo "etapa:ponto" >&3
     texto="Antes de atualizar"
     if ! timeshift --create --scripted --comments "$texto"; then
