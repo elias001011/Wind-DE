@@ -193,7 +193,7 @@ pub fn measure(stop: &AtomicBool, mut tell: impl FnMut(Kind, Use)) -> Option<()>
         part(tr("Programas e bibliotecas"), installed.apt_total().saturating_sub(packages)),
         part(tr("Pacotes guardados"), space::package_cache().iter().map(|c| c.1).sum()),
         part(tr("Registros"), sum.of("/var/log".as_ref())?),
-        part(tr("Memória de troca"), swap()),
+        part(tr("Swap no disco"), swap()),
     ];
     let known: u64 = parts.iter().map(|p| p.bytes).sum();
     if let Some(d) = space::disks().into_iter().find(|d| d.at == Path::new("/")) {
@@ -226,7 +226,7 @@ fn programs(installed: &Installed) -> (Vec<Part>, u64) {
     (seen.into_values().map(|(name, bytes, _)| part(name, bytes)).collect(), apt)
 }
 
-/// Arquivos de memória de troca. Uma partição própria não ocupa espaço deste disco.
+/// Arquivos de swap. Uma partição própria não ocupa espaço deste disco.
 fn swap() -> u64 {
     let text = std::fs::read_to_string("/proc/swaps").unwrap_or_default();
     swap_files(&text)

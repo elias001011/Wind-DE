@@ -20,6 +20,9 @@
 #   nome <nome>                 muda o nome que aparece da conta de quem pediu, e só o dela
 #   idioma pt|en                prepara os textos e formatos de um idioma que o sistema ainda não tem
 #   reserva <bytes>             quanto espaço o Wind OS guarda para ele, entre os tamanhos que ele mesmo oferece
+#   swap 2|4|8|16|32|nao [sem-ligar]
+#                               guarda no disco um arquivo de swap com esses GB, muda o tamanho ou tira. O instalador do
+#                               Wind OS chama de dentro do sistema novo, com "sem-ligar": ele entra em uso ao ligar
 #   restauracao criar           cria um ponto de restauração com o Timeshift
 #   restauracao antes sim|nao   cria ou não um ponto antes de cada atualização
 #   restauracao apagar <ponto>  apaga um ponto de restauração
@@ -132,6 +135,60 @@ apt() {
     apt-get -q -y -o DPkg::Lock::Timeout=120 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
 }
 
+# Swap no disco. No Btrfs o arquivo fica num subvolume só dele, @swap, fora das cópias do sistema: com um arquivo de swap
+# em uso dentro do @, o Btrfs não deixa copiar. Nos outros discos é o /swapfile, que o Timeshift já sabe pular.
+AVISO_SWAP='# Swap no disco, ligado nas configurações da Wind'
+# Diz o tamanho mesmo depois de voltar a uma cópia que não tinha swap: o /var/cache não volta no tempo.
+MARCA_SWAP=/var/cache/wind/swap
+DORMIR_SWAP=/etc/systemd/sleep.conf.d/wind-swap.conf
+
+# O fstab sem as nossas linhas.
+fstab_sem_swap() {
+    [ ! -e /etc/fstab ] || awk -v aviso="$AVISO_SWAP" -v arquivo="$arquivo" '
+        index($0, aviso) == 1 { nosso = 1; next }
+        nosso && ($2 == "/swap" || $1 == arquivo) { next }
+        { nosso = 0; print }' /etc/fstab
+}
+
+trocar_fstab() {
+    cat >/etc/fstab.wind && chmod 644 /etc/fstab.wind && sync /etc/fstab.wind && mv /etc/fstab.wind /etc/fstab
+}
+
+# Roda um comando do Btrfs com o disco inteiro à vista, numa pasta que só o administrador abre.
+no_topo() {
+    pasta=$(mktemp -d /run/wind-disco.XXXXXX) && mkdir "$pasta/topo" && mount -t btrfs -o subvolid=5 "$disco" "$pasta/topo" || return 1
+    "$@"
+    deu=$?
+    umount "$pasta/topo" && rmdir "$pasta/topo" "$pasta"
+    return $deu
+}
+criar_subvolume() { [ ! -e "$pasta/topo/@swap" ] && btrfs subvolume create "$pasta/topo/@swap" && chmod 700 "$pasta/topo/@swap"; }
+apagar_subvolume() { [ ! -d "$pasta/topo/@swap" ] || btrfs subvolume delete "$pasta/topo/@swap"; }
+
+criar_swap() {
+    mkdir -p /var/cache/wind && echo "$1" >"$MARCA_SWAP" || return 1
+    if [ "$tipo" = btrfs ]; then
+        no_topo criar_subvolume || return 1
+        mkdir -p -m 700 /swap && mount -t btrfs -o noatime,subvol=/@swap "$disco" /swap || return 1
+        btrfs filesystem mkswapfile --size "${1}g" "$arquivo" || return 1
+    else
+        (umask 077 && fallocate -l "${1}G" "$arquivo") && mkswap "$arquivo" || return 1
+    fi
+}
+
+tirar_swap() {
+    ! grep -q "^$arquivo " /proc/swaps || swapoff "$arquivo" || return 1
+    if [ "$tipo" = btrfs ]; then
+        # Apagar o subvolume só devolve o espaço aos poucos, e o próximo arquivo pode precisar dele já.
+        ! mountpoint -q /swap || { rm -f "$arquivo" && sync -f /swap && umount /swap; } || return 1
+        no_topo apagar_subvolume || return 1
+        [ ! -d /swap ] || rmdir /swap
+    else
+        rm -f "$arquivo" || return 1
+    fi
+    fstab_sem_swap | trocar_fstab && rm -f "$DORMIR_SWAP" "$MARCA_SWAP"
+}
+
 # O nome de um ponto é a data e a hora dele, e mais nada.
 e_ponto() {
     case "$1" in
@@ -149,7 +206,7 @@ listar_pontos() {
 
 # A janela da senha mostra o comando. Um argumento a mais, que aqui seria ignorado, lá poderia esconder o que vale.
 case "$1/$#" in
-instalar/2 | arquivo/3 | impressora/[34] | nome/2 | idioma/2 | reserva/2 | restauracao/[23]) ;;
+instalar/2 | arquivo/3 | impressora/[34] | nome/2 | idioma/2 | reserva/2 | swap/[23] | restauracao/[23]) ;;
 firmware/* | remover/* | limpar/*) ;; # estes conferem todos os que vêm
 *) recusar "pedido desconhecido" ;;
 esac
@@ -405,6 +462,61 @@ reserva)
     case "$2" in *[!0-9]* | "") recusar "tamanho inválido" ;; esac
     command -v windos-reserva >/dev/null || recusar "este sistema não guarda espaço"
     motivo=$(windos-reserva definir "$2" 2>&1) || recusar "$(echo "$motivo" | tail -n 1)"
+    ;;
+swap)
+    case "$2" in 2 | 4 | 8 | 16 | 32 | nao) ;; *) recusar "tamanho inválido" ;; esac
+    case "$3" in "") ;; sem-ligar) [ -z "$PKEXEC_UID" ] || recusar "pedido desconhecido" ;; *) recusar "pedido desconhecido" ;; esac
+    exec 9>/run/wind-swap.trava
+    flock -n 9 || recusar "outra mudança no swap ainda não terminou"
+    tipo=$(findmnt -nro FSTYPE /)
+    disco=$(findmnt -nro SOURCE / | sed 's/\[.*//')
+    case "$tipo" in
+    btrfs) arquivo=/swap/swapfile ;;
+    ext4 | xfs) arquivo=/swapfile ;;
+    *) recusar "este disco não aceita um arquivo de swap" ;;
+    esac
+    antes=$(cat "$MARCA_SWAP" 2>/dev/null || sed -n "s/^$AVISO_SWAP: \([0-9]*\) GB$/\1/p" /etc/fstab)
+    case "$antes" in
+    "")
+        [ "$2" != nao ] || exit 0
+        [ ! -e "$arquivo" ] && [ ! -e /swap ] && ! grep -qE "^[^#]*[[:space:]]/swap[[:space:]]|^$arquivo[[:space:]]" /etc/fstab ||
+            recusar "já existe um arquivo de swap feito por outro programa"
+        ;;
+    2 | 4 | 8 | 16 | 32) ;;
+    *) antes=0 ;;
+    esac
+    # O que está nele volta para a memória antes de ele sair. Se não couber, os programas abertos fechariam.
+    usado=$(awk -v a="$arquivo" '$1 == a { print $4 }' /proc/swaps)
+    livre=$(awk '$1 == "MemAvailable:" { print $2 }' /proc/meminfo)
+    [ "${usado:-0}" = 0 ] || [ $((usado + 524288)) -lt "$livre" ] || recusar "o que está no swap não cabe na memória agora"
+    if [ "$2" != nao ]; then
+        # Sobra um décimo do disco, entre 5 e 20 GB. Com menos que isso o Wind OS começaria a apagar as cópias do sistema.
+        set -- "$1" "$2" "$3" $(df -B1 --output=avail,size / | tail -n 1)
+        sobra=$(($5 / 10))
+        [ "$sobra" -le 20000000000 ] || sobra=20000000000
+        [ "$sobra" -ge 5000000000 ] || sobra=5000000000
+        [ $(($4 + (${antes:-0} - $2) * 1073741824)) -ge "$sobra" ] || recusar "não sobra espaço no disco para isso"
+    fi
+    [ -z "$antes" ] || tirar_swap || recusar "não consegui tirar o arquivo de swap"
+    if [ "$2" != nao ]; then
+        criar_swap "$2" && { [ -n "$3" ] || swapon -p 10 "$arquivo"; } || { tirar_swap; recusar "o sistema não aceitou o arquivo de swap"; }
+        uuid=$(findmnt -nro UUID /)
+        [ -n "$uuid" ] || uuid=$(blkid -s UUID -o value "$disco")
+        # Hibernar com ele não foi testado. Sem isto, o systemd poderia passar a oferecer, e a bateria no fim, a usar.
+        if ! fstab_sem_swap | grep -qE '^[^#]+[[:space:]]swap[[:space:]]'; then
+            mkdir -p "${DORMIR_SWAP%/*}"
+            printf '# Com o swap no disco da Wind, o computador suspende mas não hiberna.\n[Sleep]\nAllowHibernation=no\n' >"$DORMIR_SWAP"
+        fi
+        # Entra depois da memória comprimida, que tem prioridade 100. "nofail": sem ele o computador liga do mesmo jeito.
+        {
+            fstab_sem_swap
+            echo "$AVISO_SWAP: $2 GB"
+            [ "$tipo" != btrfs ] || echo "UUID=$uuid /swap btrfs noatime,nofail,subvol=/@swap 0 0"
+            echo "$arquivo none swap nofail,pri=10 0 0"
+        } | trocar_fstab || { tirar_swap; recusar "o sistema não aceitou o arquivo de swap"; }
+        [ -z "$3" ] || [ "$tipo" != btrfs ] || umount /swap
+    fi
+    [ ! -d /run/systemd/system ] || systemctl daemon-reload
     ;;
 restauracao)
     # Num disco sem Btrfs o Wind OS não faz cópias, e sobra o Timeshift.

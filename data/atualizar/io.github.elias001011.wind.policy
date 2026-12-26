@@ -132,6 +132,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">reserva</annotate>
   </action>
+  <action id="io.github.elias001011.wind.swap">
+    <description>Change the swap on disk</description>
+    <description xml:lang="pt">Mudar o swap no disco</description>
+    <message>Wind wants to change the swap on disk: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer mudar o swap no disco: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">swap</annotate>
+  </action>
   <action id="io.github.elias001011.wind.restauracao">
     <description>Manage restore points</description>
     <description xml:lang="pt">Mexer nos pontos de restauração</description>

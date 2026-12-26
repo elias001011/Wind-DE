@@ -171,6 +171,12 @@ fn subject(args: &str) -> Option<String> {
             _ => None,
         };
     }
+    if what == "swap" {
+        return match rest {
+            "nao" => Some(tr("Desligar e apagar o arquivo").into()),
+            size => Some(tf!("Swap no disco: {}", crate::space::round(size.parse::<u64>().ok().filter(|g| *g <= 32)? << 30))),
+        };
+    }
     if what == "limpar" {
         let part = |w: &str| {
             Some(match w {
@@ -257,6 +263,8 @@ mod tests {
         assert_eq!(of("limpar tudo"), None);
         assert_eq!(of("reserva 5368709120").unwrap(), "Passa a ser 5 GB");
         assert_eq!(of("reserva x"), None);
+        assert_eq!(of("swap 8").unwrap(), "Swap no disco: 8 GB");
+        assert!(of("swap nao").unwrap().starts_with("Desligar") && of("swap 8 sem-ligar").is_none());
         assert_eq!(of("impressora rede ipp://casa.local/ipp/print EPSON L3250").unwrap(), "Entra: EPSON L3250, ipp://casa.local/ipp/print");
         assert_eq!(of("impressora remover EPSON_L3250").unwrap(), "Sai: EPSON_L3250");
         assert_eq!(of("nome Ana Lúcia").unwrap(), "Novo nome: Ana Lúcia");

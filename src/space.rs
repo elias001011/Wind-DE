@@ -113,6 +113,11 @@ pub fn disks() -> Vec<Disk> {
     all
 }
 
+/// O disco do sistema.
+pub fn root() -> Option<Disk> {
+    disk(Path::new("/"))
+}
+
 fn disk(at: &Path) -> Option<Disk> {
     let path = CString::new(at.as_os_str().as_encoded_bytes()).ok()?;
     let mut s = std::mem::MaybeUninit::<libc::statvfs>::uninit();

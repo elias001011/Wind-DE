@@ -299,6 +299,8 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Restauração.** O ponto fica no mesmo disco e guarda o sistema, não os seus arquivos. Não substitui um backup. No Wind OS quem faz as cópias é o próprio sistema (`windos-copia`), antes de cada atualização: a página lê `/var/lib/windos/copias.json` e não oferece o Timeshift. Num disco que não permite essas cópias, a página volta a ser a do Timeshift. A linha "Espaço guardado para o sistema", em Armazenamento, também só existe no Wind OS (`windos-reserva`).
 
+**Swap no disco.** Em Armazenamento, desligado de fábrica: um arquivo de 2 a 32 GB que entra em uso só depois da memória comprimida (zram). No Btrfs ele fica no subvolume `@swap`, montado em `/swap`, fora das cópias do sistema; no ext4 e no XFS é o `/swapfile`. As linhas dele no `/etc/fstab` vêm depois de um comentário da Wind. Com ele ligado o computador não hiberna. Um instalador pode criar o arquivo de dentro do sistema novo, depois de escrever o `fstab`: `/usr/lib/wind/wind-sistema swap 8 sem-ligar`.
+
 ## Compartilhar a tela
 
 Quando um aplicativo pede para ver a tela (chamada de vídeo, OBS), a Wind pergunta o que ele pode ver: uma tela ou só uma janela. Nada vem marcado, e cancelar é recusar. Enquanto alguém vê, um monitor aparece na ilha; clicar nele encerra. Quem entrega a imagem é o `xdg-desktop-portal-wlr`, com a configuração em `/etc/xdg/xdg-desktop-portal-wlr/Wind`.

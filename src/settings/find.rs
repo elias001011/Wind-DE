@@ -46,7 +46,10 @@ const WORDS: [(&str, &str); 19] = [
     ("contas", "usuário, senha, foto, nome, nextcloud, nuvem, user, accounts, password, picture, cloud"),
     ("impressoras", "imprimir, scanner, printers, printing"),
     ("celular", "telefone, android, kde connect, phone, mobile"),
-    ("armazenamento", "disco, espaço, lixeira, limpar, limpeza, storage, disk, space, trash, clean up"),
+    (
+        "armazenamento",
+        "disco, espaço, lixeira, limpar, limpeza, swap, memória virtual, storage, disk, space, trash, clean up, virtual memory",
+    ),
     ("restauracao", "ponto de restauração, cópia do sistema, voltar, recuperar, backup, restore, snapshot, recovery"),
     ("atualizacoes", "atualizar, firmware, versão nova, updates, upgrade"),
     ("sobre", "versão, computador, processador, memória, placa de vídeo, relato de erro, licença, about, version, hardware, report"),

@@ -67,6 +67,7 @@ mod shots;
 mod space;
 mod store;
 mod support;
+mod swap;
 mod system;
 mod tray;
 mod ui;

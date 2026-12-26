@@ -6,7 +6,7 @@ use crate::clean::{self, Every, Found};
 use crate::i18n::tr;
 use crate::ui::{self, px};
 use crate::usage::{self, Kind, Part, Use};
-use crate::{apps, dialog, icon::Icon, space};
+use crate::{apps, dialog, icon::Icon, space, swap};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -27,6 +27,7 @@ struct Page {
     /// A categoria aberta continua aberta quando a conta é refeita.
     open: Cell<Option<Kind>>,
     trash: gtk::Box,
+    memory: gtk::Box,
     clean: gtk::Box,
     button: gtk::Button,
     found: RefCell<Vec<Found>>,
@@ -43,6 +44,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         uses: page(),
         open: Cell::default(),
         trash: page(),
+        memory: page(),
         clean: row(Some("clean"), tr("Limpar o sistema"), tr("Procurando…"), Some(button.upcast_ref())),
         button,
         found: RefCell::default(),
@@ -61,6 +63,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     root.append(&card.0);
     root.append(&me.uses);
     root.append(&me.trash);
+    root.append(&me.memory);
     let m = me.clone();
     me.button.connect_clicked(move |_| {
         let m = m.clone();
@@ -71,6 +74,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     root.connect_map(move |_| {
         m.stop.store(false, Ordering::Relaxed);
         m.fill();
+        m.fill_memory(&Ok(()));
     });
     root.connect_unmap(move |_| me.stop.store(true, Ordering::Relaxed));
     root.upcast()
@@ -309,6 +313,82 @@ impl Page {
         slot
     }
 
+    /// O swap no disco, e quanto dele e da memória comprimida está em uso.
+    fn fill_memory(self: &Rc<Self>, done: &Result<(), String>) {
+        ui::clear(&self.memory);
+        let (now, possible) = (swap::now(), swap::possible());
+        if !possible && now == swap::Now::default() {
+            return;
+        }
+        let title = head(tr("Memória"));
+        title.set_margin_top(px(22));
+        self.memory.append(&title);
+        let card = Card::new();
+        if possible {
+            card.add(&self.swap(done));
+        }
+        let meters = [(tr("Comprimida, em uso"), now.zram), (tr("No disco, em uso"), now.file)].map(|(name, u)| {
+            let u = u?;
+            let (line, bar) = meter("chip", name);
+            card.add(&line);
+            show_use(&line, &bar, &u);
+            Some((line, bar))
+        });
+        self.memory.append(&card.0);
+        // Só com a página na tela. Sem nada para mostrar, nem isso.
+        if meters.iter().all(Option::is_none) {
+            return;
+        }
+        let card = card.0.downgrade();
+        glib::timeout_add_seconds_local(2, move || {
+            if !card.upgrade().is_some_and(|c| c.is_mapped()) {
+                return glib::ControlFlow::Break;
+            }
+            let now = swap::now();
+            for (m, u) in meters.iter().zip([now.zram, now.file]) {
+                if let (Some((line, bar)), Some(u)) = (m, u) {
+                    show_use(line, bar, &u);
+                }
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+
+    fn swap(self: &Rc<Self>, done: &Result<(), String>) -> gtk::Box {
+        let (now, on) = (swap::chosen(), swap::now().file.is_some());
+        let sizes = space::root().map(|d| swap::sizes(d.free, d.total, now)).unwrap_or_default();
+        let all: Vec<Option<u64>> = std::iter::once(None).chain(sizes.into_iter().map(Some)).collect();
+        let name = |s: &Option<u64>| s.map_or_else(|| tr("Desligado").to_string(), |g| space::round(g << 30));
+        let detail = match (now, on) {
+            (Some(_), false) => tr("O arquivo está no disco, mas parado. Escolha de novo para ligar, ou desligue para apagar."),
+            _ if all.len() == 1 => tr("Não há espaço livre no disco para isso."),
+            _ => tr("Um arquivo que entra em uso quando a memória enche."),
+        };
+        let slot = page();
+        let list = all.clone();
+        let options = move || list.iter().map(|s| (name(s), *s == now)).collect();
+        let (me, s) = (self.clone(), slot.downgrade());
+        let line = pieces::choice_with(Some("disk"), tr("Swap no disco"), detail, &name(&now), options, move |i| {
+            let (Some(slot), size) = (s.upgrade(), all[i]) else { return };
+            if size == now && (on || now.is_none()) {
+                return;
+            }
+            let me = me.clone();
+            glib::spawn_future_local(async move {
+                slot.set_sensitive(false);
+                let size = size.map_or("nao".to_string(), |g| g.to_string());
+                let done = crate::system::run(&["swap", &size]).await;
+                if done.is_ok() {
+                    me.fill();
+                }
+                me.fill_memory(&done);
+            });
+        });
+        slot.append(&line);
+        complain(&slot, done);
+        slot
+    }
+
     /// De quanto em quanto tempo limpar. A senha é pedida só ao escolher, nunca quando a limpeza roda.
     fn automatic(self: &Rc<Self>, now: Every) -> gtk::Box {
         let detail = match clean::last() {
@@ -351,18 +431,32 @@ fn complain(new: &gtk::Box, done: &Result<(), String>) {
 }
 
 fn disk(d: &space::Disk) -> gtk::Box {
-    let line = row(Some("disk"), &d.name(), " ", None);
+    let (line, bar) = meter("disk", &d.name());
     say(&line, &tf!("{} livres de {}", space::size(d.free), space::size(d.total)));
-    let bar = gtk::ProgressBar::builder().fraction(d.used()).css_classes(["set-progress"]).build();
+    bar.set_fraction(d.used());
     if d.used() > 0.9 {
         bar.add_css_class("full");
     }
+    line
+}
+
+fn show_use(line: &gtk::Box, bar: &gtk::ProgressBar, u: &swap::Use) {
+    let used = if u.used == 0 { "0".into() } else { space::size(u.used) };
+    // O kernel desconta uma página do tamanho pedido.
+    say(line, &tf!("{} de {}", used, space::round((u.total + 4096) & !((1 << 20) - 1))));
+    bar.set_fraction(u.used as f64 / u.total.max(1) as f64);
+}
+
+/// Uma linha com uma barra embaixo do texto.
+fn meter(icon: &str, name: &str) -> (gtk::Box, gtk::ProgressBar) {
+    let line = row(Some(icon), name, " ", None);
+    let bar = gtk::ProgressBar::builder().css_classes(["set-progress"]).build();
     // A barra fica embaixo do texto da linha.
     if let Some(texts) = line.last_child().and_downcast::<gtk::Box>() {
         texts.append(&bar);
     }
     line.add_css_class("set-item");
-    line
+    (line, bar)
 }
 
 /// Um pedaço: tocar abre a pasta no aplicativo de arquivos.

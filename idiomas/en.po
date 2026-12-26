@@ -2717,9 +2717,6 @@ msgstr "Saved packages"
 msgid "Registros"
 msgstr "Logs"
 
-msgid "Memória de troca"
-msgstr "Swap"
-
 msgid "Outros, como cópias e outras contas"
 msgstr "Others, such as copies and other accounts"
 
@@ -3433,3 +3430,51 @@ msgstr "Log out now"
 
 msgid "idioma desconhecido"
 msgstr "unknown language"
+
+msgid "{} de {}"
+msgstr "{} of {}"
+
+msgid "Swap no disco"
+msgstr "Swap on disk"
+
+msgid "Swap no disco: {}"
+msgstr "Swap on disk: {}"
+
+msgid "Desligar e apagar o arquivo"
+msgstr "Turn off and delete the file"
+
+msgid "Comprimida, em uso"
+msgstr "Compressed, in use"
+
+msgid "No disco, em uso"
+msgstr "On disk, in use"
+
+msgid "O arquivo está no disco, mas parado. Escolha de novo para ligar, ou desligue para apagar."
+msgstr "The file is on the disk but not in use. Choose again to turn it on, or turn it off to delete it."
+
+msgid "Não há espaço livre no disco para isso."
+msgstr "There is not enough free disk space for this."
+
+msgid "Um arquivo que entra em uso quando a memória enche."
+msgstr "A file that is used when memory fills up."
+
+msgid "outra mudança no swap ainda não terminou"
+msgstr "another swap change has not finished yet"
+
+msgid "este disco não aceita um arquivo de swap"
+msgstr "this disk does not support a swap file"
+
+msgid "já existe um arquivo de swap feito por outro programa"
+msgstr "there is already a swap file made by another program"
+
+msgid "o que está no swap não cabe na memória agora"
+msgstr "what is in swap does not fit in memory right now"
+
+msgid "não sobra espaço no disco para isso"
+msgstr "there would not be enough disk space left"
+
+msgid "não consegui tirar o arquivo de swap"
+msgstr "I could not remove the swap file"
+
+msgid "o sistema não aceitou o arquivo de swap"
+msgstr "the system did not accept the swap file"
