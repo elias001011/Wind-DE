@@ -101,6 +101,7 @@ fn write(config: &Config) -> io::Result<bool> {
     let rc = read("rc.xml");
     let rc = if d.look.theme.is_dark() { rc } else { rc.replace("<name>Wind</name>", "<name>Wind-claro</name>") };
     let rc = if d.windows.left_buttons { rc.replace(BUTTONS, "<layout>close,iconify,max:</layout>") } else { rc };
+    let rc = if d.look.shadows { rc } else { rc.replace("<dropShadows>yes<", "<dropShadows>no<") };
     // Trocar um atalho mexe no arquivo da Wind. No da pessoa, quem manda é ela.
     let (rc, changed_keys) = if stock { d.keys.apply(&rc) } else { (rc, String::new()) };
     let extra = windows(&d.windows)

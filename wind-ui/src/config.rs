@@ -34,6 +34,8 @@ pub struct Look {
     pub contrast: bool,
     /// Sem animações.
     pub still: bool,
+    /// Sombra em volta das janelas.
+    pub shadows: bool,
     pub wallpaper: PathBuf,
 }
 
@@ -71,6 +73,7 @@ pub fn look(kf: Option<&glib::KeyFile>) -> Look {
         text: pick(&TEXT, text("aparencia", "texto")),
         contrast: kf.boolean("acessibilidade", "contraste").unwrap_or(false),
         still: kf.boolean("acessibilidade", "sem_animacoes").unwrap_or(false),
+        shadows: kf.boolean("janelas", "sombra").unwrap_or(true),
         wallpaper: text("fundo", "imagem").map(PathBuf::from).unwrap_or_else(default_wallpaper),
     }
 }

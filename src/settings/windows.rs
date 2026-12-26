@@ -18,6 +18,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     card.add(&range(app, "gap", tr("Espaço entre janelas"), w.gap, Windows::GAP, 2, |v| format!("{v} px"), "janelas", "espaco"));
     let sides = &[(false, "false", "Direita"), (true, "true", "Esquerda")];
     card.add(&pick(app, "window", tr("Lado dos botões"), sides, w.left_buttons, "janelas", "botoes_a_esquerda"));
+    card.add(&toggle(app, "contrast", tr("Sombra nas janelas"), "", app.config.get().look.shadows, "janelas", "sombra"));
     root.append(&card.0);
 
     root.append(&head(tr("Áreas de trabalho")));

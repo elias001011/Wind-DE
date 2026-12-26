@@ -2824,3 +2824,6 @@ msgstr "Choose"
 
 msgid "Adicionar {}?"
 msgstr "Add {}?"
+
+msgid "Sombra nas janelas"
+msgstr "Window shadows"
