@@ -285,7 +285,7 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Clima.** Sem cadastro, os dados são do [Open-Meteo](https://open-meteo.com) (CC BY 4.0, grátis para uso não comercial). Com uma chave sua dá para usar o OpenWeather grátis ou o One Call 4.0, que traz os alertas. A chave fica no chaveiro do sistema.
 
-**Restauração.** O ponto fica no mesmo disco e guarda o sistema, não os seus arquivos. Não substitui um backup. No Wind OS quem faz as cópias é o próprio sistema (`windos-copia`), antes de cada atualização: a página lê `/var/lib/windos/copias.json` e não oferece o Timeshift.
+**Restauração.** O ponto fica no mesmo disco e guarda o sistema, não os seus arquivos. Não substitui um backup. No Wind OS quem faz as cópias é o próprio sistema (`windos-copia`), antes de cada atualização: a página lê `/var/lib/windos/copias.json` e não oferece o Timeshift. Num disco que não permite essas cópias, a página volta a ser a do Timeshift. A linha "Espaço guardado para o sistema", em Armazenamento, também só existe no Wind OS (`windos-reserva`).
 
 ## Atualizações
 

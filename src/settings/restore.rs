@@ -35,6 +35,8 @@ struct Copies {
     copias: Vec<Copy>,
     /// A cópia a que a pessoa voltou, até o computador ligar de novo.
     voltou: Option<String>,
+    /// A cópia a que ela tentou voltar, sem conseguir.
+    nao_voltou: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -169,6 +171,12 @@ impl Page {
         let card = Card::new();
         let last = all.copias.iter().filter(|c| c.tipo == "atualizar").max_by(|a, b| a.id.cmp(&b.id));
         let text = match (&all.voltou, last) {
+            _ if all.nao_voltou.is_some() => {
+                tf!(
+                    "Não deu para voltar à cópia de {}. O sistema continua como estava.",
+                    when(all.nao_voltou.as_deref().unwrap_or_default())
+                )
+            }
             (Some(id), _) => tf!("O sistema voltou à cópia de {}.", when(id)),
             (None, Some(c)) => tf!("A última é de {}.", when(&c.id)),
             (None, None) => tr("A primeira é feita na próxima atualização.").into(),
@@ -181,7 +189,7 @@ impl Page {
         card.add(&line);
         self.root.append(&card.0);
         self.root.append(&ui::note(tr(
-            "Se uma atualização quebrar algo, você volta ao que era. Guarda o sistema e os programas, não os seus arquivos, e fica no mesmo disco: não substitui um backup.",
+            "É sempre assim, sem precisar ligar nada: se uma atualização quebrar algo, você volta ao que era. Guarda o sistema e os programas, não os seus arquivos, e fica no mesmo disco: não substitui um backup.",
         )));
         if all.copias.is_empty() {
             return;

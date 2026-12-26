@@ -55,6 +55,9 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     if let Some(on) = clean::automatic() {
         card.add(&me.automatic(on));
     }
+    if let Some(r) = space::Reserve::load() {
+        card.add(&me.reserve(r));
+    }
     root.append(&card.0);
     root.append(&me.uses);
     root.append(&me.trash);
@@ -269,6 +272,46 @@ impl Page {
             }
             _ => self.fill(),
         }
+    }
+
+    /// Quanto o Wind OS guarda para ele. A escolha pede a senha, e volta ao que era se ela não vier.
+    fn reserve(self: &Rc<Self>, r: space::Reserve) -> gtk::Box {
+        let slot = page();
+        let (list, now) = (r.opcoes.clone(), r.bytes);
+        let options = move || list.iter().map(|b| (space::round(*b), *b == now)).collect();
+        let (me, s, all) = (self.clone(), slot.downgrade(), r.opcoes.clone());
+        let detail = if r.guardado > 0 {
+            tr("Se o disco encher, ele usa isto para continuar abrindo.")
+        } else {
+            tr("O disco encheu e ele precisou usar. Libere espaço, que ele volta a guardar.")
+        };
+        let title = tr("Espaço guardado para o sistema");
+        let line = pieces::choice_with(Some("shield"), title, detail, &space::round(now), options, move |i| {
+            let (Some(slot), bytes) = (s.upgrade(), all[i]) else { return };
+            if bytes == now {
+                return;
+            }
+            let me = me.clone();
+            glib::spawn_future_local(async move {
+                slot.set_sensitive(false);
+                let done = crate::system::run(&["reserva", &bytes.to_string()]).await;
+                let new = me.reserve(space::Reserve::load().unwrap_or_default());
+                if let (Err(e), Some(row)) = (&done, pieces::find::<gtk::Button>(new.upcast_ref()).and_then(|b| b.child()).and_downcast())
+                    && !e.is_empty()
+                {
+                    say(&row, e);
+                }
+                ui::clear(&slot);
+                slot.append(&new);
+                slot.set_sensitive(true);
+                if done.is_ok() {
+                    ui::clear(&me.disks);
+                    me.fill();
+                }
+            });
+        });
+        slot.append(&line);
+        slot
     }
 
     fn automatic(self: &Rc<Self>, on: bool) -> gtk::Box {

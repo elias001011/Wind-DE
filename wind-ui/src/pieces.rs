@@ -287,11 +287,23 @@ pub fn choice(
     options: impl Fn() -> Options + 'static,
     pick: impl Fn(usize) + 'static,
 ) -> gtk::Button {
+    choice_with(icon, title, "", value, options, pick)
+}
+
+/// Como `choice`, com uma explicação embaixo do nome.
+pub fn choice_with(
+    icon: Option<&str>,
+    title: &str,
+    detail: &str,
+    value: &str,
+    options: impl Fn() -> Options + 'static,
+    pick: impl Fn(usize) + 'static,
+) -> gtk::Button {
     let end = gtk::Box::builder().spacing(px(7)).css_classes(["set-value"]).build();
     let text = gtk::Label::builder().label(value).ellipsize(gtk::pango::EllipsizeMode::End).build();
     end.append(&text);
     end.append(&Icon::new("up-down", px(17)));
-    let button = gtk::Button::builder().child(&row(icon, title, "", Some(end.upcast_ref()))).css_classes(["set-choice"]).build();
+    let button = gtk::Button::builder().child(&row(icon, title, detail, Some(end.upcast_ref()))).css_classes(["set-choice"]).build();
     let name = |title: &str, value: &str| format!("{title}: {value}");
     button.update_property(&[gtk::accessible::Property::Label(&name(title, value))]);
     let (title, pick) = (title.to_string(), Rc::new(pick));

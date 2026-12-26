@@ -27,6 +27,34 @@ pub fn parse(text: &str) -> u64 {
     (n * k) as u64
 }
 
+/// Como `size`, mas "5 GB" para os tamanhos redondos que o sistema oferece, que ele conta em potências de dois.
+pub fn round(bytes: u64) -> String {
+    if bytes > 0 && bytes.is_multiple_of(1 << 30) { format!("{} GB", bytes >> 30) } else { size(bytes) }
+}
+
+/// O espaço que o Wind OS guarda para continuar abrindo com o disco cheio. Só existe nele.
+#[derive(serde::Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct Reserve {
+    /// O que a pessoa escolheu.
+    pub bytes: u64,
+    /// O que está guardado agora. Zero se o disco encheu e o sistema precisou usar.
+    pub guardado: u64,
+    pub opcoes: Vec<u64>,
+}
+
+impl Reserve {
+    pub fn load() -> Option<Self> {
+        let r: Self = serde_json::from_str(&std::fs::read_to_string("/var/lib/windos/reserva.json").ok()?).ok()?;
+        (!r.opcoes.is_empty()).then_some(r)
+    }
+}
+
+/// O Wind OS achou o disco cheio ao ligar, e ele ainda está.
+pub fn was_full() -> bool {
+    Path::new("/run/windos/disco-cheio").exists() && disks().first().is_none_or(|d| d.free < 1 << 30)
+}
+
 // Discos.
 
 #[derive(Debug, Clone, PartialEq)]

@@ -1211,8 +1211,8 @@ msgstr "Takes a moment and stays until you delete it."
 msgid "Criando…"
 msgstr "Creating…"
 
-msgid "Se uma atualização quebrar algo, você volta ao que era. Guarda o sistema e os programas, não os seus arquivos, e fica no mesmo disco: não substitui um backup."
-msgstr "If an update breaks something, you can go back. It keeps the system and the programs, not your files, and stays on the same disk: it doesn't replace a backup."
+msgid "É sempre assim, sem precisar ligar nada: se uma atualização quebrar algo, você volta ao que era. Guarda o sistema e os programas, não os seus arquivos, e fica no mesmo disco: não substitui um backup."
+msgstr "This is always on: if an update breaks something, you can go back. It keeps the system and the programs, not your files, and stays on the same disk: it doesn't replace a backup."
 
 msgid "Cópias guardadas"
 msgstr "Saved copies"
@@ -2860,3 +2860,33 @@ msgstr "Restart for the new firmware to take effect."
 
 msgid "Para abrir este ambiente falta instalar o pacote xinit."
 msgstr "To open this desktop, install the xinit package first."
+
+msgid "Passa a ser {}"
+msgstr "It becomes {}"
+
+msgid "Espaço guardado para o sistema"
+msgstr "Space kept for the system"
+
+msgid "Se o disco encher, ele usa isto para continuar abrindo."
+msgstr "If the disk fills up, the system uses this to keep starting."
+
+msgid "O disco encheu e ele precisou usar. Libere espaço, que ele volta a guardar."
+msgstr "The disk filled up and the system had to use it. Free up space and it is kept again."
+
+msgid "Não deu para voltar à cópia de {}. O sistema continua como estava."
+msgstr "Could not go back to the copy from {}. The system is unchanged."
+
+msgid "O disco está cheio"
+msgstr "The disk is full"
+
+msgid "Abra o Armazenamento e libere espaço, para nada deixar de ser salvo."
+msgstr "Open Storage and free up space, so that nothing fails to save."
+
+msgid "tamanho inválido"
+msgstr "invalid size"
+
+msgid "este sistema não guarda espaço"
+msgstr "this system does not keep space"
+
+msgid "Abrir o Armazenamento"
+msgstr "Open Storage"

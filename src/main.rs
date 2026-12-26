@@ -365,6 +365,11 @@ fn start(app: &gtk::Application) {
     let notices = notices::Notices::new(app, config.clone(), dock.clone(), &clock);
     let n = notices.clone();
     dock.on_windows(move || n.windows_changed());
+    if space::was_full() {
+        let text = tr("Abra o Armazenamento e libere espaço, para nada deixar de ser salvo.");
+        let open = [("abrir", tr("Abrir o Armazenamento"))];
+        notices.ask("disk", tr("O disco está cheio"), text, &open, |_| settings_page("armazenamento"));
+    }
     let schedule = updates::Schedule::new(config.clone(), notices.clone(), dock.clone());
     let rules = energy::Rules::start(config.clone(), screen.clone(), notices.clone());
     let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app), drives::Drives::new(notices.clone()));

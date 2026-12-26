@@ -80,6 +80,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">limpar</annotate>
   </action>
+  <action id="io.github.elias001011.wind.reserva">
+    <description>Change the space kept for the system</description>
+    <description xml:lang="pt">Mudar o espaço guardado para o sistema</description>
+    <message>Wind wants to change the space kept for the system: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer mudar o espaço guardado para o sistema: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">reserva</annotate>
+  </action>
   <action id="io.github.elias001011.wind.restauracao">
     <description>Manage restore points</description>
     <description xml:lang="pt">Mexer nos pontos de restauração</description>

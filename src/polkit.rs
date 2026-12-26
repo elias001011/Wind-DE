@@ -170,6 +170,7 @@ fn subject(args: &str) -> Option<String> {
         // No fim vem a soma do arquivo. O caminho pode ter espaços.
         "arquivo" => tf!("Arquivo: {}", plain(rest.rsplit_once(' ')?.0)),
         "remover" => tf!("Pacote: {}", last(rest)),
+        "reserva" => tf!("Passa a ser {}", crate::space::round(rest.parse().ok()?)),
         "restauracao" => {
             let when = || crate::settings::restore::when(&last(rest));
             match rest.split(' ').next()? {
@@ -231,6 +232,8 @@ mod tests {
         assert_eq!(of("remover --sobras --configuracoes mpv").unwrap(), "Pacote: mpv");
         assert_eq!(of("limpar cache sobras").unwrap(), "Sai: pacotes guardados, pacotes sem uso");
         assert_eq!(of("limpar tudo"), None);
+        assert_eq!(of("reserva 5368709120").unwrap(), "Passa a ser 5 GB");
+        assert_eq!(of("reserva x"), None);
         assert!(of(&format!("arquivo /{}/fim.deb 0f", "a".repeat(400))).unwrap().ends_with("/fim.deb"));
     }
 }

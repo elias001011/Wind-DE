@@ -11,6 +11,7 @@
 #   limpar <o quê>...           uma ou mais destas: cache (pacotes já instalados que ficaram guardados), sobras (pacotes
 #                               que ninguém mais usa), registros (com mais de duas semanas) e flatpak (peças sem uso)
 #   limpar sozinho sim|nao      liga ou desliga a limpeza de todo mês, que é esta mesma, com as quatro
+#   reserva <bytes>             quanto espaço o Wind OS guarda para ele, entre os tamanhos que ele mesmo oferece
 #   restauracao criar           cria um ponto de restauração com o Timeshift
 #   restauracao antes sim|nao   cria ou não um ponto antes de cada atualização
 #   restauracao apagar <ponto>  apaga um ponto de restauração
@@ -260,8 +261,14 @@ limpar)
     fi
     [ -z "$falhas" ] || recusar "nem tudo pôde ser limpo"
     ;;
+reserva)
+    case "$2" in *[!0-9]* | "") recusar "tamanho inválido" ;; esac
+    command -v windos-reserva >/dev/null || recusar "este sistema não guarda espaço"
+    motivo=$(windos-reserva definir "$2" 2>&1) || recusar "$(echo "$motivo" | tail -n 1)"
+    ;;
 restauracao)
-    if [ -x /usr/bin/windos-copia ]; then
+    # Num disco sem Btrfs o Wind OS não faz cópias, e sobra o Timeshift.
+    if [ -x /usr/bin/windos-copia ] && grep -q '"disponivel": *true' /var/lib/windos/copias.json 2>/dev/null; then
         case "$2" in
         criar) motivo=$(windos-copia criar "Criada por você" 2>&1) ;;
         apagar | voltar)
