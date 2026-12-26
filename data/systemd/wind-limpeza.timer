@@ -1,0 +1,10 @@
+[Unit]
+Description=Limpeza mensal do sistema, ligada em Configurações da Wind
+
+[Timer]
+OnCalendar=monthly
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

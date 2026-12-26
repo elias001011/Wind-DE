@@ -12,6 +12,9 @@ for d in /var/lib/flatpak/exports/share "${XDG_DATA_HOME:-$HOME/.local/share}/fl
 done
 export XDG_DATA_DIRS="$data"
 
+# Documentos, Imagens e as outras pastas de uma conta nova, no idioma dela. Leva milésimos e não muda as que existem.
+[ -z "$WIND_NESTED" ] && command -v xdg-user-dirs-update >/dev/null && xdg-user-dirs-update
+
 # Configuração do compositor, montada a partir das preferências da pessoa.
 if session=$(wind-shell preparar); then
     config="$session/labwc"

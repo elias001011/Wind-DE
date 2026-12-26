@@ -273,6 +273,8 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Celular.** Com o pacote `kdeconnect` instalado aparece a página Celular, que liga o serviço dele, pareia, envia arquivos e faz o aparelho tocar. Ele vem desligado, e desligar encerra tudo na hora.
 
+**Armazenamento.** Mostra o que ocupa o disco em nomes comuns (Sistema, Aplicativos, Jogos, Fotos…); quem abre as pastas é o aplicativo de arquivos. "Limpar o sistema" junta os pacotes guardados, os pacotes e as peças do Flatpak sem uso, os registros com mais de duas semanas e as miniaturas, e mostra tudo antes. "Limpar sozinho" liga um agendamento mensal do systemd com uma lista fixa, que não enxerga as pastas das pessoas; desligado, ele não existe.
+
 **Loja.** A Wind não traz uma. Se você instalar a do GNOME (`gnome-software` e `gnome-software-plugin-flatpak`), aqui ela só procura e instala: as atualizações ficam na página Atualizações, e ela é encerrada pouco depois de fechar a janela, quando termina o que estava fazendo.
 
 **Clima.** Sem cadastro, os dados são do [Open-Meteo](https://open-meteo.com) (CC BY 4.0, grátis para uso não comercial). Com uma chave sua dá para usar o OpenWeather grátis ou o One Call 4.0, que traz os alertas. A chave fica no chaveiro do sistema.

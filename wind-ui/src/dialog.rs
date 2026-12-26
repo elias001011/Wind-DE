@@ -3,7 +3,7 @@
 
 use crate::i18n::tr;
 use crate::icon::Icon;
-use crate::pieces::label;
+use crate::pieces::{check, label};
 use crate::style::px;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -134,6 +134,18 @@ pub fn list(items: &[String], most: i32) -> gtk::ScrolledWindow {
         .propagate_natural_height(true)
         .max_content_height(px(most))
         .build()
+}
+
+/// Caixa de marcar com a lista do que ela tira, que aparece com a caixa marcada.
+pub fn option(middle: &gtk::Box, title: &str, detail: &str, on: bool, items: &[String]) -> gtk::CheckButton {
+    let c = check(title, detail, on);
+    middle.append(&c);
+    if !items.is_empty() {
+        let list = list(items, 96);
+        c.bind_property("active", &list, "visible").sync_create().build();
+        middle.append(&list);
+    }
+    c
 }
 
 /// Pergunta e espera a resposta, mostrando a lista inteira do que vai mudar, se houver.

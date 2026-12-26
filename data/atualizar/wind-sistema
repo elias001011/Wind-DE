@@ -7,7 +7,9 @@
 #   calcular <pacote>           só diz o que sairia, sem mudar nada. Não precisa de senha
 #   remover [--sobras] [--configuracoes] <pacote>
 #                               desinstala um programa do apt e, se pedido, o que só ele usava e as configurações
-#   limpar cache|sobras         apaga os pacotes já instalados que ficaram guardados, ou os que ninguém mais usa
+#   limpar <o quê>...           uma ou mais destas: cache (pacotes já instalados que ficaram guardados), sobras (pacotes
+#                               que ninguém mais usa), registros (com mais de duas semanas) e flatpak (peças sem uso)
+#   limpar sozinho sim|nao      liga ou desliga a limpeza de todo mês, que é esta mesma, com as quatro
 #   restauracao criar           cria um ponto de restauração com o Timeshift
 #   restauracao antes sim|nao   cria ou não um ponto antes de cada atualização
 #   restauracao apagar <ponto>  apaga um ponto de restauração
@@ -188,11 +190,50 @@ remover)
     [ -z "$ficam" ] || apt-mark manual $ficam
     ;;
 limpar)
-    case "$2" in
-    cache) apt-get clean ;;
-    sobras) apt autoremove ;;
-    *) recusar "não sei limpar isso" ;;
-    esac
+    shift
+    if [ "$1" = sozinho ]; then
+        [ $# = 2 ] || recusar "não sei fazer isso"
+        case "$2" in
+        sim) systemctl daemon-reload && systemctl enable --now wind-limpeza.timer ;;
+        nao) systemctl disable --now wind-limpeza.timer ;;
+        *) recusar "não sei fazer isso" ;;
+        esac || recusar "o sistema não aceitou a mudança"
+        exit 0
+    fi
+    [ $# -gt 0 ] || recusar "nada para limpar"
+    for o in "$@"; do
+        case "$o" in cache | sobras | registros | flatpak) ;; *) recusar "não sei limpar isso" ;; esac
+    done
+    livre=$(df --output=avail -B1 / | tail -n 1)
+    falhas=
+    for o in "$@"; do
+        case "$o" in
+        cache) apt-get clean ;;
+        sobras)
+            for p in $(sairiam autoremove); do
+                case "$p" in wind | wind-* | windos-*) recusar "a Wind precisa de um dos pacotes sem uso: $p" ;; esac
+                case "$(dpkg-query -W -f '${Essential}/${Protected}/${Priority}' "$p" 2>/dev/null)" in
+                yes/* | */yes/* | */required | "") recusar "um dos pacotes sem uso é do sistema: $p" ;;
+                esac
+            done
+            apt autoremove
+            ;;
+        registros)
+            command -v journalctl >/dev/null && journalctl --vacuum-time=14d
+            # O find não segue atalhos nem sai deste disco.
+            find /var/log -xdev -type f -mtime +14 \( -name '*.gz' -o -name '*.xz' -o -name '*.old' -o -name '*.[0-9]' -o -name '*.[0-9][0-9]' \) -delete
+            ;;
+        flatpak) flatpak uninstall --system --unused -y --noninteractive ;;
+        esac || falhas=1
+    done
+    # Quem não veio pela senha é o agendamento: guarda o que ele liberou, para a página mostrar.
+    if [ -z "$PKEXEC_UID" ]; then
+        mkdir -p /var/lib/wind
+        depois=$(df --output=avail -B1 / | tail -n 1)
+        [ "$depois" -gt "$livre" ] && liberou=$((depois - livre)) || liberou=0
+        echo "$(date +%s) $liberou" >/var/lib/wind/limpeza
+    fi
+    [ -z "$falhas" ] || recusar "nem tudo pôde ser limpo"
     ;;
 restauracao)
     if [ -x /usr/bin/windos-copia ]; then

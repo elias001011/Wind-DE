@@ -37,7 +37,7 @@ Section: x11
 Priority: optional
 Installed-Size: $(du -sk "$root/pkg/usr" | cut -f1)
 Depends: $libs, labwc (>= 0.8), dbus-daemon, dconf-gsettings-backend, gsettings-desktop-schemas, pipewire-pulse, wireplumber, grim, xdg-utils, polkitd, pkexec, dconf-cli, desktop-file-utils, shared-mime-info
-Recommends: fonts-inter, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon, yaru-theme-gtk | gnome-themes-extra, qt6-gtk-platformtheme, network-manager, bluez, gnome-keyring, libpam-gnome-keyring, curl, upower, power-profiles-daemon | tuned-ppd, ddcutil, flatpak, udisks2, pci.ids
+Recommends: fonts-inter, xwayland, xdg-desktop-portal-gtk, xdg-desktop-portal-wlr, yaru-theme-icon, yaru-theme-gtk | gnome-themes-extra, qt6-gtk-platformtheme, network-manager, bluez, gnome-keyring, libpam-gnome-keyring, curl, upower, power-profiles-daemon | tuned-ppd, ddcutil, flatpak, udisks2, xdg-user-dirs, pci.ids
 Suggests: greetd, gnome-software, gnome-software-plugin-flatpak, resources, wlsunset, wf-recorder, kdeconnect, timeshift, gnome-online-accounts-gtk, wvkbd, orca, speech-dispatcher-espeak-ng
 Description: ambiente gráfico Wind
  Dock, menu iniciar, ilha do sistema, notificações, bandeja, tela de bloqueio,
@@ -45,4 +45,11 @@ Description: ambiente gráfico Wind
  Aparece como uma sessão a mais na tela de login e não altera o ambiente atual.
 C
 (cd "$root/pkg" && find etc -type f | sort | sed 's|^|/|') > "$root/pkg/DEBIAN/conffiles"
+cat > "$root/pkg/DEBIAN/prerm" <<'C'
+#!/bin/sh
+# Ao desinstalar, a limpeza mensal sai junto se estava ligada.
+[ "$1" = remove ] && [ -d /run/systemd/system ] && systemctl disable --now wind-limpeza.timer 2>/dev/null
+exit 0
+C
+chmod 755 "$root/pkg/DEBIAN/prerm"
 dpkg-deb --root-owner-group -Zxz --build "$root/pkg" "dist/wind_${version}_${arch}.deb"

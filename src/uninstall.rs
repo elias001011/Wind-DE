@@ -72,12 +72,13 @@ fn fill(middle: &gtk::Box, line: &gtk::Label, origin: Origin, plan: Plan) -> Rea
             (_, 1) => tf!("1 pacote, {}. Nenhum outro programa precisa dele.", size),
             _ => tf!("{} pacotes, {}. Nenhum outro programa precisa deles.", n, size),
         };
-        option(middle, tr("Remover o que só ele usava"), &detail, true, &plan.spare)
+        dialog::option(middle, tr("Remover o que só ele usava"), &detail, true, &plan.spare)
     });
     let paths: Vec<String> = plan.folders.iter().map(|(p, n)| join(&short(p), &space::size(*n))).collect();
     let settings = (!paths.is_empty() || matches!(origin, Origin::Apt(_))).then(|| {
         let what = if paths.is_empty() { tr("As que ele tem no sistema.") } else { tr("As preferências e os dados que ele guardou.") };
-        let c = option(middle, tr("Apagar também as configurações"), &format!("{what} {}", tr("Não dá para desfazer.")), false, &paths);
+        let c =
+            dialog::option(middle, tr("Apagar também as configurações"), &format!("{what} {}", tr("Não dá para desfazer.")), false, &paths);
         if !plan.unsure.is_empty() {
             let left = plan.unsure.iter().take(3).map(|p| short(p)).collect::<Vec<_>>().join(", ");
             let l = pieces::note(&tf!("Não tenho certeza se é só dele, então fica: {}.", left));
@@ -111,18 +112,6 @@ fn fill(middle: &gtk::Box, line: &gtk::Label, origin: Origin, plan: Plan) -> Rea
         b.connect_toggled(move |_| count());
     }
     Ready { origin, plan, spare, settings }
-}
-
-/// Caixa de marcar com a lista do que ela tira, que aparece com a caixa marcada.
-fn option(middle: &gtk::Box, title: &str, detail: &str, on: bool, items: &[String]) -> gtk::CheckButton {
-    let c = pieces::check(title, detail, on);
-    middle.append(&c);
-    if !items.is_empty() {
-        let list = dialog::list(items, 96);
-        c.bind_property("active", &list, "visible").sync_create().build();
-        middle.append(&list);
-    }
-    c
 }
 
 fn join(a: &str, b: &str) -> String {

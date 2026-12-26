@@ -1,0 +1,16 @@
+[Unit]
+Description=Limpeza mensal do sistema, ligada em Configurações da Wind
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/wind/wind-sistema limpar cache sobras registros flatpak
+# Só mexe no sistema: as pastas das pessoas nem existem para ela.
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+Environment=HOME=/tmp XDG_DATA_HOME=/tmp
+# Não atrapalha quem está usando o computador.
+Nice=19
+CPUWeight=idle
+IOSchedulingClass=idle

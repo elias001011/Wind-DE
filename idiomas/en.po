@@ -2656,3 +2656,135 @@ msgstr "Pair"
 
 msgid "Esquecer"
 msgstr "Forget"
+
+msgid "pacotes guardados"
+msgstr "saved packages"
+
+msgid "pacotes sem uso"
+msgstr "unused packages"
+
+msgid "registros antigos"
+msgstr "old logs"
+
+msgid "peças do Flatpak sem uso"
+msgstr "unused Flatpak parts"
+
+msgid "Limpar sozinho todo mês, daqui para a frente"
+msgstr "Clean up by itself every month from now on"
+
+msgid "Parar de limpar sozinho"
+msgstr "Stop cleaning up by itself"
+
+msgid "Sai: {}"
+msgstr "Removes: {}"
+
+msgid "Músicas"
+msgstr "Music"
+
+msgid "Documentos"
+msgstr "Documents"
+
+msgid "Downloads"
+msgstr "Downloads"
+
+msgid "Outros arquivos seus"
+msgstr "Your other files"
+
+msgid "Dados da Steam"
+msgstr "Steam data"
+
+msgid "Peças que os Flatpaks dividem"
+msgstr "Parts shared by Flatpaks"
+
+msgid "Dados que os aplicativos guardam"
+msgstr "Data kept by apps"
+
+msgid "Programas e bibliotecas"
+msgstr "Programs and libraries"
+
+msgid "Pacotes guardados"
+msgstr "Saved packages"
+
+msgid "Registros"
+msgstr "Logs"
+
+msgid "Memória de troca"
+msgstr "Swap"
+
+msgid "Outros, como cópias e outras contas"
+msgstr "Others, such as copies and other accounts"
+
+msgid "Já foram instalados. O sistema baixa de novo se precisar."
+msgstr "Already installed. The system downloads them again if needed."
+
+msgid "Vieram com programas que já saíram ou mudaram."
+msgstr "They came with programs that were removed or changed."
+
+msgid "Registros antigos"
+msgstr "Old logs"
+
+msgid "O que o sistema anotou há mais de duas semanas."
+msgstr "What the system wrote down more than two weeks ago."
+
+msgid "Peças do Flatpak sem uso, suas"
+msgstr "Unused Flatpak parts, yours"
+
+msgid "1 miniatura"
+msgstr "1 thumbnail"
+
+msgid "Miniaturas"
+msgstr "Thumbnails"
+
+msgid "Imagens pequenas das suas fotos. São refeitas quando você abre a pasta."
+msgstr "Small versions of your photos. They are made again when you open the folder."
+
+msgid "{} miniaturas"
+msgstr "{} thumbnails"
+
+msgid "Limpar o sistema"
+msgstr "Clean up the system"
+
+msgid "Ver todos e desinstalar"
+msgstr "See all and uninstall"
+
+msgid "Esvaziar"
+msgstr "Empty"
+
+msgid "1 item"
+msgstr "1 item"
+
+msgid "Há peças sem uso para tirar."
+msgstr "There are unused parts to remove."
+
+msgid "Seus arquivos não entram aqui."
+msgstr "Your files are not touched."
+
+msgid "Limpar o sistema?"
+msgstr "Clean up the system?"
+
+msgid "Uma vez por mês, com o computador ligado. A senha é pedida só agora."
+msgstr "Once a month, while the computer is on. The password is asked only now."
+
+msgid "Limpar sozinho"
+msgstr "Clean up by itself"
+
+msgid "Mais {}"
+msgstr "{} more"
+
+msgid "{} itens"
+msgstr "{} items"
+
+msgid "{} que o sistema não precisa mais."
+msgstr "{} the system no longer needs."
+
+msgid "Limpar {}"
+msgstr "Clean up {}"
+
+msgid "A última foi em {}."
+msgstr "The last one was on {}."
+
+msgid "A última foi em {} e liberou {}."
+msgstr "The last one was on {} and freed {}."
+
+msgid "Abrir {}"
+msgstr "Open {}"

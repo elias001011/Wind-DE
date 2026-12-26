@@ -8,7 +8,6 @@ use std::collections::HashSet;
 use std::ffi::CString;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use wind_ui::pieces::size;
@@ -232,38 +231,6 @@ pub fn package_cache() -> Vec<(String, u64)> {
     all
 }
 
-fn run(program: &str, args: &[&str]) -> String {
-    let out = Command::new(program).args(args).env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).stderr(Stdio::null()).output();
-    out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
-}
-
-/// Pacotes que vieram junto de outros e ninguém mais usa.
-pub fn leftovers() -> Vec<String> {
-    let text = run("apt-get", &["-s", "-q", "autoremove"]);
-    text.lines().filter_map(|l| l.strip_prefix("Remv ")).filter_map(|l| l.split_whitespace().next()).map(str::to_string).collect()
-}
-
-/// Peças do Flatpak que nenhum aplicativo usa. Sem confirmação, ele só mostra a lista e não apaga.
-pub fn unused_flatpaks() -> Vec<String> {
-    refs(&run("flatpak", &["uninstall", "--unused"]))
-}
-
-/// Linhas "1. [-] org.gnome.Platform  49  r".
-fn refs(text: &str) -> Vec<String> {
-    let line = |l: &str| {
-        let mut w = l.split_whitespace();
-        w.next()?.strip_suffix('.')?.parse::<u32>().ok()?;
-        let name = w.find(|x| x.contains('.') && x.starts_with(|c: char| c.is_ascii_alphabetic()))?;
-        Some(format!("{name} {}", w.next().unwrap_or_default()).trim().to_string())
-    };
-    text.lines().filter_map(line).collect()
-}
-
-pub fn remove_unused_flatpaks() -> Result<(), String> {
-    let out = Command::new("flatpak").args(["uninstall", "--unused", "-y", "--noninteractive"]).stdin(Stdio::null()).output();
-    if out.is_ok_and(|o| o.status.success()) { Ok(()) } else { Err(tr("O Flatpak não conseguiu limpar.").into()) }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,10 +259,6 @@ mod tests {
         assert_eq!(m.iter().map(|x| x.1.to_str().unwrap()).collect::<Vec<_>>(), ["/", "/media/eu/HD EXTERNO"]);
         assert_eq!(Disk { at: m[1].1.clone(), total: 100, free: 25 }.name(), "HD EXTERNO");
         assert_eq!(libraries("\t\"path\"\t\t\"/mnt/jogos\"\n\t\"label\"\t\"\"\n"), [PathBuf::from("/mnt/jogos")]);
-        assert_eq!(
-            refs("\n        ID                 Branch  Op\n 1.     org.gnome.Platform 49      r\nProceed? n\n"),
-            ["org.gnome.Platform 49"]
-        );
     }
 
     #[test]

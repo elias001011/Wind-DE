@@ -61,6 +61,8 @@ install -Dm644 data/session/io.github.elias001011.Wind.Configuracoes.desktop -t 
 install -Dm644 data/session/wind-configuracoes.svg -t "$d/usr/share/icons/hicolor/scalable/apps"
 install -Dm644 data/session/wind.svg -t "$d/usr/share/icons/hicolor/scalable/apps"
 install -Dm644 data/systemd/wind-session.target -t "$d/usr/lib/systemd/user"
+# A limpeza de todo mês fica parada até a pessoa ligar.
+install -Dm644 data/systemd/wind-limpeza.service data/systemd/wind-limpeza.timer -t "$d/usr/lib/systemd/system"
 install -Dm644 data/pam/wind-bloqueio -t "$d/etc/pam.d"
 install -Dm644 data/portal/wind-portals.conf -t "$d/usr/share/xdg-desktop-portal"
 install -Dm644 data/portal/wind.portal -t "$d/usr/share/xdg-desktop-portal/portals"

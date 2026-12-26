@@ -173,7 +173,7 @@ impl App {
     }
 
     /// Abre a página pelo nome; um nome desconhecido fica na atual.
-    fn go(&self, id: &str) {
+    pub fn go(&self, id: &str) {
         // Nome antigo da página.
         let id = if id == "inicio" { "aplicativos" } else { id };
         let at = PAGES.iter().position(|p| p.id == id);

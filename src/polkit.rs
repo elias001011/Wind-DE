@@ -149,6 +149,22 @@ fn read(args: &Variant) -> Option<Request> {
 /// depois da frase. Quem escreve ele ali é o pkexec, não quem pediu.
 fn subject(args: &str) -> Option<String> {
     let (what, rest) = args.split_once(' ')?;
+    if what == "limpar" {
+        let part = |w: &str| {
+            Some(match w {
+                "cache" => tr("pacotes guardados"),
+                "sobras" => tr("pacotes sem uso"),
+                "registros" => tr("registros antigos"),
+                "flatpak" => tr("peças do Flatpak sem uso"),
+                _ => return None,
+            })
+        };
+        return match rest {
+            "sozinho sim" => Some(tr("Limpar sozinho todo mês, daqui para a frente").into()),
+            "sozinho nao" => Some(tr("Parar de limpar sozinho").into()),
+            _ => Some(tf!("Sai: {}", rest.split(' ').map(part).collect::<Option<Vec<_>>>()?.join(", "))),
+        };
+    }
     let last = |t: &str| t.rsplit(' ').next().unwrap_or(t).to_string();
     Some(match what {
         // No fim vem a soma do arquivo. O caminho pode ter espaços.
@@ -213,7 +229,8 @@ mod tests {
         assert_eq!(of("arquivo /home/eu/Meus downloads/a.deb 0f0f").unwrap(), "Arquivo: /home/eu/Meus downloads/a.deb");
         assert_eq!(of("arquivo /tmp/a\nPacote: nada\u{202e}bed. 0f").unwrap(), "Arquivo: /tmp/a?Pacote: nada?bed.");
         assert_eq!(of("remover --sobras --configuracoes mpv").unwrap(), "Pacote: mpv");
-        assert_eq!(of("limpar cache"), None);
+        assert_eq!(of("limpar cache sobras").unwrap(), "Sai: pacotes guardados, pacotes sem uso");
+        assert_eq!(of("limpar tudo"), None);
         assert!(of(&format!("arquivo /{}/fim.deb 0f", "a".repeat(400))).unwrap().ends_with("/fim.deb"));
     }
 }

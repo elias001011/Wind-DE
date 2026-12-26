@@ -57,8 +57,8 @@
   <action id="io.github.elias001011.wind.limpar">
     <description>Free up space</description>
     <description xml:lang="pt">Liberar espaço</description>
-    <message>Wind wants to delete the installation files you chose.</message>
-    <message xml:lang="pt">A Wind quer apagar os arquivos de instalação que você escolheu.</message>
+    <message>Wind wants to clean up the system: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer limpar o sistema: $(command_line)</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
