@@ -49,6 +49,7 @@ mod opening;
 mod outputs;
 mod pam;
 mod phone;
+mod player;
 mod pointer;
 mod polkit;
 mod portal;
@@ -89,7 +90,7 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 43] = [
+const COMMANDS: [&str; 46] = [
     "menu",
     "layouts",
     "fundo",
@@ -115,6 +116,9 @@ const COMMANDS: [&str; 43] = [
     "luz-teclado-mais",
     "luz-teclado-menos",
     "luz-teclado",
+    "tocar",
+    "proxima",
+    "anterior",
     "arquivos",
     "recarregar",
     "atalhos-parar",
@@ -157,6 +161,8 @@ Sem comando, inicia a interface. Com a interface aberta:
   botao-ligar    faz o que estiver escolhido para o botão de ligar
   brilho-mais, brilho-menos
                  muda o brilho da tela em 5%
+  tocar, proxima, anterior
+                 controla a música que está tocando, ou a última que parou
   luz-teclado-mais, luz-teclado-menos, luz-teclado
                  muda, liga e desliga a luz do teclado
   recarregar     lê de novo o wind.conf e aplica o que mudou
@@ -563,6 +569,11 @@ fn start(app: &gtk::Application) {
         move || i.step_light(step)
     };
     let i = island.clone();
+    let music = move |method: &'static str| {
+        let i = i.clone();
+        move || i.music(method)
+    };
+    let i = island.clone();
     let glow = move |turn: power::Turn| {
         let i = i.clone();
         move || i.turn_glow(turn)
@@ -627,6 +638,9 @@ fn start(app: &gtk::Application) {
         ("botao-ligar", Box::new(move || rules.power_button())),
         ("brilho-mais", Box::new(light(0.05))),
         ("brilho-menos", Box::new(light(-0.05))),
+        ("tocar", Box::new(music("PlayPause"))),
+        ("proxima", Box::new(music("Next"))),
+        ("anterior", Box::new(music("Previous"))),
         ("luz-teclado-mais", Box::new(glow(power::Turn::Up))),
         ("luz-teclado-menos", Box::new(glow(power::Turn::Down))),
         ("luz-teclado", Box::new(glow(power::Turn::Toggle))),

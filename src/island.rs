@@ -344,6 +344,9 @@ impl Island {
         let bell = part(over.upcast_ref(), tr("Notificações"));
 
         let line = gtk::Box::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+        // Só enquanto algo toca. O painel abre com o tocador em cima.
+        let music_icon = ui::bar_icon("music", 22);
+        music_icon.set_visible(false);
         let net_icon = ui::bar_icon("offline", 22);
         let sound_icon = ui::bar_icon("volume", 22);
         sound_icon.set_visible(false);
@@ -351,7 +354,13 @@ impl Island {
         battery.set_visible(false);
         let time = ui::label("", "island-time");
         time.set_justify(gtk::Justification::Center);
-        for w in [net_icon.upcast_ref::<gtk::Widget>(), sound_icon.upcast_ref(), battery.upcast_ref(), time.upcast_ref()] {
+        for w in [
+            music_icon.upcast_ref::<gtk::Widget>(),
+            net_icon.upcast_ref(),
+            sound_icon.upcast_ref(),
+            battery.upcast_ref(),
+            time.upcast_ref(),
+        ] {
             line.append(w);
         }
         let button = part(line.upcast_ref(), tr("Sistema"));
@@ -428,14 +437,18 @@ impl Island {
         light.button.set_focusable(false);
         let glow = Slider::new("glow", tr("Luz do teclado")).plain();
         glow.scale.set_round_digits(0);
+        let (note, w) = (music_icon.clone(), window.clone());
+        let media = Media::new(move |on| {
+            note.set_visible(on);
+            ui::fit_bar(&w);
+        });
+        media.root.set_margin_bottom(px(9));
+        main.append(&media.root);
         main.append(&volume.root);
         main.append(&light.root);
         main.append(&glow.root);
         let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(9)).column_spacing(px(9)).margin_top(px(14)).build();
         main.append(&grid);
-        let media = Media::new();
-        media.root.set_margin_top(px(12));
-        main.append(&media.root);
         let sticks = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).margin_top(px(12)).build();
         main.append(&sticks);
         let (d, p) = (Rc::downgrade(&drives), popup.clone());
@@ -1059,6 +1072,11 @@ impl Island {
         self.time.set_margin_top(ui::bar_px(top));
         let now = clock::time();
         self.time.set_label(&if axis == gtk::Orientation::Vertical { now.replace(':', "\n") } else { now });
+    }
+
+    /// As teclas de música do teclado.
+    pub fn music(&self, method: &'static str) {
+        self.media.press(method);
     }
 
     /// Teclas de brilho do teclado.

@@ -1,13 +1,14 @@
-//! Controles de música: conversa com os tocadores pelo padrão MPRIS, só com o painel aberto.
+//! Controles de música: conversa com os tocadores pelo padrão MPRIS. O cartão de cada um está em `player`.
+//!
+//! Com o painel fechado só ouve os avisos deles, para a ilha saber se algo toca: nada é perguntado de tempos em tempos.
 
 use crate::bus::{Props, PropsExt, Watch};
 use crate::i18n::tr;
-use crate::icon::Icon;
+use crate::player::{Card, Point};
 use crate::ui::{self, px};
-use crate::{apps, images};
+use gtk::gio;
 use gtk::glib::{self, Variant};
 use gtk::prelude::*;
-use gtk::{gdk, gio};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -16,21 +17,57 @@ const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const ROOT: &str = "org.mpris.MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+const PROPS: &str = "org.freedesktop.DBus.Properties";
+/// Uma capa escrita no próprio aviso, maior que isto, é deixada de lado.
+const HEAVY: usize = 12 << 20;
 /// Quantos tocadores cabem no painel sem empurrar o resto.
 const MOST: usize = 2;
 
+/// O que repetir, na ordem em que o botão troca.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Loop {
+    None,
+    Playlist,
+    Track,
+}
+
+impl Loop {
+    const ALL: [Loop; 3] = [Loop::None, Loop::Playlist, Loop::Track];
+
+    pub fn name(self) -> &'static str {
+        ["None", "Playlist", "Track"][self as usize]
+    }
+
+    pub fn title(self) -> &'static str {
+        [tr("Repetir"), tr("Repetindo tudo"), tr("Repetindo esta")][self as usize]
+    }
+
+    pub fn after(self) -> Loop {
+        Loop::ALL[(self as usize + 1) % 3]
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
-struct Playing {
-    name: String,
-    title: String,
-    artist: String,
-    /// Só capas guardadas no computador: buscar na internet seria um acesso que ninguém pediu.
-    art: Option<String>,
-    app: String,
-    entry: String,
-    on: bool,
-    back: bool,
-    next: bool,
+pub struct Playing {
+    pub name: String,
+    pub title: String,
+    pub artist: String,
+    /// Só capas que já estão no computador, num arquivo ou dentro do próprio aviso: buscar na internet seria um acesso
+    /// que ninguém pediu.
+    pub art: Option<Rc<str>>,
+    pub app: String,
+    pub entry: String,
+    pub on: bool,
+    pub back: bool,
+    pub next: bool,
+    /// Vazio em quem não diz.
+    pub track: String,
+    /// Em microssegundos. Zero no que não tem fim, como rádio.
+    pub length: i64,
+    pub seek: bool,
+    /// `None` em quem não oferece.
+    pub shuffle: Option<bool>,
+    pub repeat: Option<Loop>,
 }
 
 impl Playing {
@@ -47,14 +84,30 @@ impl Playing {
             name: name.into(),
             title: if title.is_empty() { app.clone() } else { title },
             artist: Some(one_line(&artist)).filter(|a| !a.is_empty()).unwrap_or_else(|| app.clone()),
-            art: Some(meta.text("mpris:artUrl")).filter(|u| u.starts_with("file://")),
+            art: Some(meta.text("mpris:artUrl"))
+                .filter(|u| u.starts_with("file://") || u.starts_with("data:image/") && u.len() < HEAVY)
+                .map(Rc::from),
             app,
             entry: root.text("DesktopEntry"),
             on: status == "Playing",
             back: player.flag("CanGoPrevious"),
             next: player.flag("CanGoNext"),
+            track: Some(meta.text("mpris:trackid")).filter(|t| !t.ends_with("/NoTrack")).unwrap_or_default(),
+            length: meta.get("mpris:length").and_then(number).unwrap_or(0).max(0),
+            seek: player.flag("CanSeek"),
+            shuffle: player.get("Shuffle").and_then(|v| v.get()),
+            repeat: player.get("LoopStatus").and_then(|v| v.str().and_then(|s| Loop::ALL.into_iter().find(|l| l.name() == s))),
         })
     }
+}
+
+/// Cada tocador manda o tempo de um jeito: com sinal, sem sinal ou com vírgula.
+fn number(v: &Variant) -> Option<i64> {
+    v.get::<i64>()
+        .or_else(|| v.get::<u64>().and_then(|n| n.try_into().ok()))
+        .or_else(|| v.get::<i32>().map(i64::from))
+        .or_else(|| v.get::<u32>().map(i64::from))
+        .or_else(|| v.get::<f64>().map(|n| n as i64))
 }
 
 fn one_line(s: &str) -> String {
@@ -62,9 +115,9 @@ fn one_line(s: &str) -> String {
 }
 
 /// O que mostrar: quem está tocando ou, com tudo parado, o que parou por último na lista.
-fn choose(mut all: Vec<Playing>) -> Vec<Playing> {
-    if all.iter().any(|p| p.on) {
-        all.retain(|p| p.on);
+fn choose<T>(mut all: Vec<(Playing, T)>) -> Vec<(Playing, T)> {
+    if all.iter().any(|(p, _)| p.on) {
+        all.retain(|(p, _)| p.on);
         all.truncate(MOST);
     } else {
         all.truncate(1);
@@ -72,91 +125,41 @@ fn choose(mut all: Vec<Playing>) -> Vec<Playing> {
     all
 }
 
-struct Card {
-    root: gtk::Box,
-    art: gtk::Box,
-    title: gtk::Label,
-    artist: gtk::Label,
-    play: gtk::Button,
-    back: gtk::Button,
-    next: gtk::Button,
-    now: Playing,
-}
+/// Pedidos a um tocador.
+#[derive(Clone)]
+pub struct Ask(String);
 
-impl Card {
-    fn new(name: &str) -> Self {
-        let root = gtk::Box::builder().spacing(px(10)).css_classes(["media"]).build();
-        let art = gtk::Box::builder().css_classes(["media-art"]).overflow(gtk::Overflow::Hidden).valign(gtk::Align::Center).build();
-        root.append(&art);
-        let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
-        let title = ui::label("", "row-name");
-        let artist = ui::label("", "row-detail");
-        for l in [&title, &artist] {
-            l.set_max_width_chars(1);
-            l.set_hexpand(true);
-            texts.append(l);
-        }
-        root.append(&texts);
-        let button = |icon: &str, tip: &str, method: &'static str| {
-            let b = ui::icon_button(icon, px(19), tip, "round");
-            b.set_valign(gtk::Align::Center);
-            let name = name.to_string();
-            b.connect_clicked(move |_| {
-                let name = name.clone();
-                glib::spawn_future_local(async move {
-                    if let Some(c) = crate::bus::session().await {
-                        let _ = call(&c, &name, PLAYER, method, None).await;
-                    }
-                });
-            });
-            root.append(&b);
-            b
-        };
-        let back = button("skip-back", tr("Anterior"), "Previous");
-        let play = button("play", tr("Tocar"), "PlayPause");
-        let next = button("skip", tr("Próxima"), "Next");
-        Card { root, art, title, artist, play, back, next, now: Playing::default() }
+impl Ask {
+    fn send(&self, iface: &'static str, method: &'static str, args: Option<Variant>, then: impl FnOnce(Option<Variant>) + 'static) {
+        let name = self.0.clone();
+        glib::spawn_future_local(async move {
+            let Some(c) = crate::bus::session().await else { return };
+            then(call(&c, &name, iface, method, args.as_ref()).await);
+        });
     }
 
-    fn set(&mut self, p: Playing) {
-        self.title.set_label(&p.title);
-        self.artist.set_label(&p.artist);
-        self.back.set_sensitive(p.back);
-        self.next.set_sensitive(p.next);
-        if let Some(i) = self.play.child().and_downcast::<Icon>() {
-            i.set(if p.on { "pause" } else { "play" });
+    pub fn call(&self, method: &'static str) {
+        self.send(PLAYER, method, None, |_| ());
+    }
+
+    pub fn set(&self, what: &str, to: Variant) {
+        self.send(PROPS, "Set", Some((PLAYER, what, to).to_variant()), |_| ());
+    }
+
+    /// Vai para um ponto da música. Quem não diz qual é a música só entende "ande tanto".
+    pub fn seek(&self, track: &str, from: i64, to: i64) {
+        match glib::variant::ObjectPath::try_from(track) {
+            Ok(t) => self.send(PLAYER, "SetPosition", Some((t, to).to_variant()), |_| ()),
+            Err(_) => self.send(PLAYER, "Seek", Some((to - from,).to_variant()), |_| ()),
         }
-        self.play.update_property(&[gtk::accessible::Property::Label(if p.on { tr("Pausar") } else { tr("Tocar") })]);
-        if self.now.name.is_empty() || self.now.art != p.art {
-            ui::clear(&self.art);
-            let size = px(46);
-            let cover = p.art.as_ref().and_then(|u| gio::File::for_uri(u).path()).and_then(|f| gdk::Texture::from_filename(f).ok());
-            let w: gtk::Widget = match cover {
-                Some(t) => {
-                    let (w, h) = (t.width(), t.height());
-                    let t = if w.max(h) > size * 2 { images::small(&t, w, h, size * 2).unwrap_or(t) } else { t };
-                    let pic = gtk::Picture::builder().paintable(&t).content_fit(gtk::ContentFit::Cover).can_shrink(true).build();
-                    // A capa pede o tamanho natural dela: presa numa caixa, ocupa só o quadrado.
-                    let hold = gtk::Overlay::builder().width_request(size).height_request(size).build();
-                    hold.add_overlay(&pic);
-                    hold.upcast()
-                }
-                None => {
-                    let app = Some(&p.entry).filter(|e| !e.is_empty()).and_then(|e| apps::find(&format!("{e}.desktop")));
-                    match app.and_then(|a| a.icon()) {
-                        Some(i) => ui::app_image(Some(&i), size).upcast(),
-                        None => {
-                            let i = Icon::new("music", px(23));
-                            i.set_size_request(size, size);
-                            i.upcast()
-                        }
-                    }
-                }
-            };
-            self.art.append(&w);
-        }
-        self.root.update_property(&[gtk::accessible::Property::Label(&tf!("{}, em {}", p.title, p.app))]);
-        self.now = p;
+    }
+
+    pub fn position(&self, then: impl FnOnce(i64) + 'static) {
+        self.send(PROPS, "Get", Some((PLAYER, "Position").to_variant()), move |v| {
+            if let Some(at) = v.and_then(|v| number(&v.child_value(0).as_variant()?)) {
+                then(at);
+            }
+        });
     }
 }
 
@@ -165,60 +168,99 @@ async fn call(c: &gio::DBusConnection, name: &str, iface: &str, method: &str, ar
 }
 
 async fn props(c: &gio::DBusConnection, name: &str, iface: &str) -> Props {
-    let v = call(c, name, "org.freedesktop.DBus.Properties", "GetAll", Some(&(iface,).to_variant())).await;
+    let v = call(c, name, PROPS, "GetAll", Some(&(iface,).to_variant())).await;
     v.and_then(|v| v.child_value(0).get()).unwrap_or_default()
 }
 
 pub struct Media {
     pub root: gtk::Box,
-    cards: RefCell<Vec<Card>>,
+    cards: RefCell<Vec<Rc<Card>>>,
+    /// A última leitura, para o painel já abrir com o cartão no lugar.
+    last: RefCell<Vec<(Playing, Point)>>,
     live: RefCell<Vec<Watch>>,
     open: Cell<bool>,
     waiting: Cell<bool>,
+    on: Cell<bool>,
+    told: Box<dyn Fn(bool)>,
 }
 
 impl Media {
-    pub fn new() -> Rc<Self> {
-        let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).visible(false).build();
-        Rc::new(Media { root, cards: RefCell::default(), live: RefCell::default(), open: Cell::default(), waiting: Cell::default() })
+    /// `told` é avisado quando algo começa a tocar e quando tudo para.
+    pub fn new(told: impl Fn(bool) + 'static) -> Rc<Self> {
+        let me = Rc::new(Media {
+            root: gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).visible(false).build(),
+            cards: RefCell::default(),
+            last: RefCell::default(),
+            live: RefCell::default(),
+            open: Cell::default(),
+            waiting: Cell::default(),
+            on: Cell::default(),
+            told: Box::new(told),
+        });
+        let m = me.clone();
+        glib::spawn_future_local(async move {
+            if let Some(c) = crate::bus::session().await {
+                m.listen(&c);
+                m.refresh(&c).await;
+            }
+        });
+        me
+    }
+
+    fn listen(self: &Rc<Self>, c: &gio::DBusConnection) {
+        let subscribe = |sender: Option<&str>, iface: &str, signal: &str, path: &str, arg0: Option<&str>, flags| {
+            let weak = Rc::downgrade(self);
+            c.subscribe_to_signal(sender, Some(iface), Some(signal), Some(path), arg0, flags, move |s| {
+                let Some(me) = weak.upgrade() else { return };
+                // Alguém pulou para outro ponto: o aviso já diz qual.
+                match (s.signal_name, s.parameters.try_child_value(0).and_then(|v| number(&v))) {
+                    ("Seeked", Some(at)) => me.seeked(s.sender_name, at),
+                    _ => me.changed(),
+                }
+            })
+        };
+        let (dbus, plain) = ("org.freedesktop.DBus", gio::DBusSignalFlags::NONE);
+        *self.live.borrow_mut() = vec![
+            subscribe(None, PROPS, "PropertiesChanged", PATH, Some(PLAYER), plain),
+            subscribe(None, PLAYER, "Seeked", PATH, None, plain),
+            subscribe(
+                Some(dbus),
+                dbus,
+                "NameOwnerChanged",
+                "/org/freedesktop/DBus",
+                Some(ROOT),
+                gio::DBusSignalFlags::MATCH_ARG0_NAMESPACE,
+            ),
+        ];
     }
 
     pub fn start(self: &Rc<Self>) {
         self.open.set(true);
-        let me = self.clone();
-        glib::spawn_future_local(async move {
-            let Some(c) = crate::bus::session().await else { return };
-            if !me.open.get() {
-                return;
-            }
-            let subscribe = |sender: &str, iface: &str, signal: &str, path: &str, arg0: &str, flags| {
-                let weak = Rc::downgrade(&me);
-                c.subscribe_to_signal(
-                    Some(sender).filter(|s| !s.is_empty()),
-                    Some(iface),
-                    Some(signal),
-                    Some(path),
-                    Some(arg0),
-                    flags,
-                    move |_| {
-                        if let Some(me) = weak.upgrade() {
-                            me.changed();
-                        }
-                    },
-                )
-            };
-            let dbus = "org.freedesktop.DBus";
-            *me.live.borrow_mut() = vec![
-                subscribe("", "org.freedesktop.DBus.Properties", "PropertiesChanged", PATH, PLAYER, gio::DBusSignalFlags::NONE),
-                subscribe(dbus, dbus, "NameOwnerChanged", "/org/freedesktop/DBus", ROOT, gio::DBusSignalFlags::MATCH_ARG0_NAMESPACE),
-            ];
-            me.refresh(&c).await;
-        });
+        self.show();
+        self.changed();
     }
 
     pub fn stop(&self) {
         self.open.set(false);
-        self.live.borrow_mut().clear();
+        self.cards.borrow().iter().for_each(|c| c.rest());
+    }
+
+    /// Uma tecla de música vale para quem está tocando ou, com tudo parado, para o último.
+    pub fn press(&self, method: &'static str) {
+        if let Some((p, _)) = self.last.borrow().first() {
+            Ask(p.name.clone()).call(method);
+        }
+    }
+
+    /// O aviso vem com o número da conexão, e não com o nome do tocador. Com um só cartão não há dúvida.
+    fn seeked(self: &Rc<Self>, _: &str, at: i64) {
+        if !self.open.get() {
+            return;
+        }
+        match &self.cards.borrow()[..] {
+            [one] => one.moved(at),
+            _ => self.changed(),
+        }
     }
 
     /// Trocar de música manda vários avisos seguidos: junta tudo em uma leitura.
@@ -230,48 +272,45 @@ impl Media {
         glib::spawn_future_local(async move {
             glib::timeout_future(Duration::from_millis(80)).await;
             me.waiting.set(false);
-            if let (true, Some(c)) = (me.open.get(), crate::bus::session().await) {
+            if let Some(c) = crate::bus::session().await {
                 me.refresh(&c).await;
             }
         });
     }
 
     async fn refresh(&self, c: &gio::DBusConnection) {
-        let names = c
-            .call_future(
-                Some("org.freedesktop.DBus"),
-                "/org/freedesktop/DBus",
-                "org.freedesktop.DBus",
-                "ListNames",
-                None,
-                None,
-                gio::DBusCallFlags::NONE,
-                2_000,
-            )
-            .await;
+        let dbus = "org.freedesktop.DBus";
+        let names =
+            c.call_future(Some(dbus), "/org/freedesktop/DBus", dbus, "ListNames", None, None, gio::DBusCallFlags::NONE, 2_000).await;
         let names: Vec<String> = names.ok().and_then(|v| v.child_value(0).get()).unwrap_or_default();
         let mut all = Vec::new();
         for name in names.iter().filter(|n| n.starts_with(PREFIX)) {
             let (root, player) = (props(c, name, ROOT).await, props(c, name, PLAYER).await);
-            all.extend(Playing::read(name, &root, &player));
+            if let Some(p) = Playing::read(name, &root, &player) {
+                let rate = player.get("Rate").and_then(|v| v.get::<f64>()).filter(|r| *r > 0.0).unwrap_or(1.0);
+                all.push((p, Point::new(player.get("Position").and_then(number).unwrap_or(0), rate)));
+            }
         }
-        self.show(choose(all));
+        *self.last.borrow_mut() = choose(all);
+        let on = self.last.borrow().iter().any(|(p, _)| p.on);
+        if self.on.replace(on) != on {
+            (self.told)(on);
+        }
+        if self.open.get() {
+            self.show();
+        }
     }
 
-    fn show(&self, list: Vec<Playing>) {
-        let mut cards = self.cards.borrow_mut();
+    fn show(&self) {
+        let (mut cards, list) = (self.cards.borrow_mut(), self.last.borrow());
         // Quem continua fica com o mesmo cartão, para o foco do teclado não se perder.
-        if !cards.iter().map(|c| &c.now.name).eq(list.iter().map(|p| &p.name)) {
+        if !cards.iter().map(|c| c.now.borrow().name.clone()).eq(list.iter().map(|(p, _)| p.name.clone())) {
             ui::clear(&self.root);
-            *cards = list.iter().map(|p| Card::new(&p.name)).collect();
+            *cards = list.iter().enumerate().map(|(i, (p, _))| Card::new(i == 0, Ask(p.name.clone()))).collect();
             cards.iter().for_each(|c| self.root.append(&c.root));
         }
         self.root.set_visible(!list.is_empty());
-        cards.iter_mut().zip(list).for_each(|(c, p)| {
-            if c.now != p {
-                c.set(p);
-            }
-        });
+        cards.iter().zip(list.iter()).for_each(|(c, (p, at))| c.set(p.clone(), *at));
     }
 }
 
@@ -294,12 +333,26 @@ mod tests {
         let p = Playing::read("org.mpris.MediaPlayer2.x", &root, &player("Playing", "Uma\nmúsica")).unwrap();
         assert_eq!((p.title.as_str(), p.artist.as_str(), p.on, p.art), ("Uma música", "Um, Dois", true, None));
         assert!(Playing::read("org.mpris.MediaPlayer2.x", &root, &player("Stopped", "")).is_none());
+        // Quem não oferece fica sem o botão, e sem duração não há barra.
+        assert_eq!((p.shuffle, p.repeat, p.length, p.seek), (None, None, 0, false));
+        let mut full = player("Paused", "Outra");
+        full.extend([("Shuffle".to_string(), true.to_variant()), ("LoopStatus".to_string(), "Track".to_variant())]);
+        let p = Playing::read("org.mpris.MediaPlayer2.x", &root, &full).unwrap();
+        assert_eq!((p.shuffle, p.repeat), (Some(true), Some(Loop::Track)));
+        assert_eq!(Loop::Track.after(), Loop::None);
+    }
+
+    #[test]
+    fn reads_time_in_any_format() {
+        let all = [374_000_000i64.to_variant(), 374_000_000u64.to_variant(), 374_000_000i32.to_variant(), 374e6.to_variant()];
+        assert!(all.iter().all(|v| number(v) == Some(374_000_000)));
+        assert_eq!(number(&"x".to_variant()), None);
     }
 
     #[test]
     fn playing_comes_before_paused() {
-        let p = |name: &str, on| Playing { name: name.into(), on, ..Default::default() };
-        let names = |l: Vec<Playing>| choose(l).into_iter().map(|p| p.name).collect::<Vec<_>>();
+        let p = |name: &str, on| (Playing { name: name.into(), on, ..Default::default() }, ());
+        let names = |l: Vec<_>| choose(l).into_iter().map(|(p, _): (Playing, ())| p.name).collect::<Vec<_>>();
         assert_eq!(names(vec![p("a", false), p("b", true)]), ["b"]);
         assert_eq!(names(vec![p("a", false), p("b", false)]), ["a"]);
         assert_eq!(names(vec![p("a", true), p("b", true), p("c", true)]), ["a", "b"]);

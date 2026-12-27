@@ -186,7 +186,7 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .slider-row scale { all: unset; min-height: 35px; }
 /* O preenchido termina no meio da ponta em qualquer valor, e a ponta não passa do trilho. */
 .slider-row scale > trough { all: unset; min-height: 9px; padding: 0 4.5px; border-radius: 99px; background-color: var(--w-track); margin: 13px 0; }
-.slider-row scale > trough > highlight { all: unset; min-height: 9px; min-width: 4.5px; margin-left: -4.5px; border-radius: 99px; background-color: var(--w-accent); }
+.slider-row scale > trough > highlight { all: unset; min-height: 9px; min-width: 4.5px; margin-left: -4.5px; border-radius: 99px 0 0 99px; background-color: var(--w-accent); }
 .slider-row scale > trough > slider { all: unset; margin: 0 -4.5px; min-width: 9px; min-height: 9px; border-radius: 99px; background-color: var(--w-accent); }
 .slider-row scale:focus-visible > trough { outline: 2px solid var(--w-accent); outline-offset: 3px; }
 
@@ -207,6 +207,42 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .media-art { border-radius: 11px; background-color: var(--w-hover); }
 .wind-popup .media .round:hover { background-color: var(--w-hover); }
 .wind-popup .round:disabled { opacity: 0.35; }
+
+/* O tocador do painel do sistema. */
+.media.full { padding: 14px 16px 10px; }
+.media.full .media-art { border-radius: 13px; }
+.player-keys { margin: 8px -8px 2px; }
+.player-keys .round { min-width: 42px; min-height: 42px; }
+.player .round > * { transition: transform 110ms ease-out; }
+.player .round:active > * { transform: scale(0.84); }
+.player .to-left > * { animation: to-left 280ms ease-out; }
+.player .to-right > * { animation: to-right 280ms ease-out; }
+.player .pop > * { animation: pop 280ms ease-out; }
+.player .turn > * { animation: turn 300ms ease-out; }
+.player .fresh { animation: fresh 280ms ease-out; }
+@keyframes to-left { 35% { transform: translateX(-5px); } 70% { transform: translateX(1px); } }
+@keyframes to-right { 35% { transform: translateX(5px); } 70% { transform: translateX(-1px); } }
+@keyframes pop { 40% { transform: scale(1.22); } }
+@keyframes turn { from { transform: rotate(0deg); } to { transform: rotate(180deg); } }
+@keyframes fresh { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; } }
+/* Ligado: a cor de destaque e um ponto embaixo. */
+.player .mode { color: var(--w-dim); }
+.player .mode.on { color: var(--w-accent); background-image: radial-gradient(circle, var(--w-accent) 60%, transparent 70%); background-size: 4px 4px; background-repeat: no-repeat; background-position: 50% 34px; }
+.seek { margin-top: 2px; }
+.seek-time { font-size: 13px; font-weight: 400; color: var(--w-dim); font-feature-settings: "tnum"; }
+.seek scale { all: unset; min-height: 26px; }
+.seek scale > trough { all: unset; min-height: 5px; padding: 0 4.5px; margin: 10px 0; border-radius: 99px; background-color: var(--w-track); transition: min-height 120ms ease-out, margin 120ms ease-out; }
+.seek scale > trough > highlight { all: unset; min-height: 5px; min-width: 4.5px; margin-left: -4.5px; border-radius: 99px 0 0 99px; background-image: linear-gradient(to right, color-mix(in srgb, var(--w-accent) 55%, transparent), color-mix(in srgb, var(--w-accent) 72%, transparent) 60%, var(--w-accent)); transition: min-height 120ms ease-out; }
+.seek scale > trough > slider { all: unset; margin: 0 -4.5px; min-width: 9px; min-height: 5px; border-radius: 99px; background-color: var(--w-accent); transition: min-height 120ms ease-out; }
+/* O brilho da ponta: sombras da cor de destaque, e não um desfoque da tela. */
+.playing .seek scale > trough > slider { box-shadow: -3px 0 7px 1px color-mix(in srgb, var(--w-accent) 70%, transparent), 0 0 16px 4px color-mix(in srgb, var(--w-accent) 40%, transparent); }
+/* O brilho respira devagar. Só existe com o painel aberto e a música tocando. */
+.playing .seek scale > trough > slider { animation: breathe 1.8s steps(12) infinite alternate; }
+@keyframes breathe { to { box-shadow: -3px 0 9px 2px color-mix(in srgb, var(--w-accent) 85%, transparent), 0 0 20px 7px color-mix(in srgb, var(--w-accent) 48%, transparent); } }
+/* Fica mais grossa embaixo do mouse, para pegar. */
+.seek scale:hover > trough, .seek scale:hover > trough > highlight, .seek scale:hover > trough > slider { min-height: 9px; }
+.seek scale:hover > trough { margin: 8px 0; }
+.seek scale:focus-visible > trough { outline: 2px solid var(--w-accent); outline-offset: 3px; }
 
 .page-title { font-size: 16px; font-weight: 600; }
 .group { font-size: 14px; font-weight: 600; color: var(--w-dim); margin: 8px 12px 2px; }

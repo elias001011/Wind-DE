@@ -3478,3 +3478,18 @@ msgstr "I could not remove the swap file"
 
 msgid "o sistema não aceitou o arquivo de swap"
 msgstr "the system did not accept the swap file"
+
+msgid "Aleatório"
+msgstr "Shuffle"
+
+msgid "Repetir"
+msgstr "Repeat"
+
+msgid "Repetindo tudo"
+msgstr "Repeating all"
+
+msgid "Repetindo esta"
+msgstr "Repeating this song"
+
+msgid "Posição na música"
+msgstr "Position in the song"
