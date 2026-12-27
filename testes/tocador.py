@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Tocador de música de mentira (MPRIS). Uso: tocador.py [nome] [capa.png ou https://...] [radio|simples]"""
+"""Tocador de música de mentira (MPRIS). Uso: tocador.py [nome] [capa.png ou https://...] [radio|simples|longa]"""
 import sys
 import time
 
@@ -16,6 +16,9 @@ if cover.startswith("/"):
 kind = sys.argv[3] if len(sys.argv) > 3 else ""
 P = "org.mpris.MediaPlayer2.Player"
 songs = [("Asa Branca", "Luiz Gonzaga"), ("Um título de música bem comprido que não cabe na linha", "Orquestra de Teste"), ("Trem das Onze", "Adoniran Barbosa")]
+length = [210, 374, 187]
+if kind == "longa":
+    songs[0], length[0] = (songs[1][0], "Orquestra Sinfônica de Teste, Coral Convidado e Participação Especial"), 5025
 
 
 class Player(dbus.service.Object):
@@ -33,9 +36,9 @@ class Player(dbus.service.Object):
         meta = dbus.Dictionary({"xesam:title": title, "xesam:artist": dbus.Array([artist], signature="s"), "mpris:artUrl": cover}, signature="sv")
         extra = {"CanSeek": kind != "radio", "Position": dbus.Int64(int(self.now() * 1e6)), "Rate": 1.0}
         if kind != "radio":
-            meta["mpris:length"] = dbus.Int64([210, 374, 187][self.at] * 10**6)
+            meta["mpris:length"] = dbus.Int64(length[self.at] * 10**6)
             meta["mpris:trackid"] = dbus.ObjectPath(f"/musica/{self.at}")
-        if not kind:
+        if kind in ("", "longa"):
             extra |= {"Shuffle": self.mix, "LoopStatus": self.loop}
         return dbus.Dictionary(extra | {"PlaybackStatus": "Playing" if self.on else "Paused", "Metadata": meta, "CanGoNext": self.at < 2, "CanGoPrevious": self.at > 0}, signature="sv")
 

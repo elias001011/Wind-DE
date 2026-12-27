@@ -211,11 +211,11 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .wind-popup .round:disabled { opacity: 0.35; }
 
 /* O tocador, no cartão solto. */
-.music-card { border-radius: 26px; padding: 20px 22px 13px; }
+.music-card { border-radius: 26px; padding: 20px 23px 13px; }
 .player-art { border-radius: 13px; background-color: var(--w-up); }
 .player-title { font-size: 17px; font-weight: 650; }
 .player-artist { font-size: 14px; font-weight: 400; color: var(--w-dim); margin-top: 3px; }
-.player-keys { margin: 9px -11px 1px; }
+.player-keys { margin: 9px -13px 1px; }
 .player .round { min-width: 42px; min-height: 42px; margin: 0; }
 .player .round > * { transition: transform 110ms ease-out; }
 .player .round:active > * { transform: scale(0.84); }

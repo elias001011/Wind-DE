@@ -461,7 +461,7 @@ impl Island {
                 show(playing.get());
             }
         });
-        media.root.set_size_request(px(WIDTH) - px(44), -1);
+        media.root.set_size_request(px(WIDTH) - px(46), -1);
         popup.set_float(&media.root, "music-card");
         main.append(&volume.root);
         main.append(&light.root);
