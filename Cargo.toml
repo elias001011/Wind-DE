@@ -1,6 +1,6 @@
 [package]
 name = "wind-shell"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.93"
 description = "Interface da Wind: dock, menu iniciar, ilha do sistema e papel de parede"
