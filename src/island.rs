@@ -20,7 +20,7 @@ use std::future::Future;
 use std::rc::Rc;
 use std::time::Duration;
 
-const WIDTH: i32 = 352;
+const WIDTH: i32 = 357;
 
 /// Botão rápido: a parte da esquerda liga e desliga, a seta abre as opções.
 struct Tile {
@@ -203,7 +203,12 @@ pub struct Island {
     net_icon: Icon,
     sound_icon: Icon,
     battery: Icon,
-    battery_text: gtk::Label,
+    charge: gtk::Box,
+    charge_icon: Icon,
+    charge_text: gtk::Label,
+    tune: gtk::ToggleButton,
+    /// Só o tocador está aberto, sem o painel.
+    alone: Cell<bool>,
     bus: RefCell<Option<gio::DBusConnection>>,
     audio: RefCell<Option<Rc<Audio>>>,
     stack: gtk::Stack,
@@ -343,10 +348,11 @@ impl Island {
         over.add_overlay(&dot);
         let bell = part(over.upcast_ref(), tr("Notificações"));
 
+        // Só enquanto algo toca. Abre o tocador sozinho, sem o painel.
+        let tune = part(ui::bar_icon("music", 22).upcast_ref(), tr("Música"));
+        tune.set_visible(false);
+
         let line = gtk::Box::builder().halign(gtk::Align::Center).valign(gtk::Align::Center).build();
-        // Só enquanto algo toca. O painel abre com o tocador em cima.
-        let music_icon = ui::bar_icon("music", 22);
-        music_icon.set_visible(false);
         let net_icon = ui::bar_icon("offline", 22);
         let sound_icon = ui::bar_icon("volume", 22);
         sound_icon.set_visible(false);
@@ -354,13 +360,7 @@ impl Island {
         battery.set_visible(false);
         let time = ui::label("", "island-time");
         time.set_justify(gtk::Justification::Center);
-        for w in [
-            music_icon.upcast_ref::<gtk::Widget>(),
-            net_icon.upcast_ref(),
-            sound_icon.upcast_ref(),
-            battery.upcast_ref(),
-            time.upcast_ref(),
-        ] {
+        for w in [net_icon.upcast_ref::<gtk::Widget>(), sound_icon.upcast_ref(), battery.upcast_ref(), time.upcast_ref()] {
             line.append(w);
         }
         let button = part(line.upcast_ref(), tr("Sistema"));
@@ -426,10 +426,13 @@ impl Island {
         let head = gtk::Box::builder().spacing(px(10)).margin_bottom(px(9)).build();
         let date = ui::label("", "panel-date");
         date.set_hexpand(true);
-        let battery_text = ui::label("", "panel-battery");
-        battery_text.set_visible(false);
+        // O mesmo desenho da ilha, com o número ao lado.
+        let charge = gtk::Box::builder().spacing(px(6)).css_classes(["panel-battery"]).visible(false).build();
+        let (charge_icon, charge_text) = (Icon::new("", px(21)), ui::label("", ""));
+        charge.append(&charge_icon);
+        charge.append(&charge_text);
         head.append(&date);
-        head.append(&battery_text);
+        head.append(&charge);
         main.append(&head);
         let volume = Slider::new("volume", tr("Volume"));
         let light = Slider::new("sun", tr("Brilho")).plain();
@@ -437,13 +440,29 @@ impl Island {
         light.button.set_focusable(false);
         let glow = Slider::new("glow", tr("Luz do teclado")).plain();
         glow.scale.set_round_digits(0);
-        let (note, w) = (music_icon.clone(), window.clone());
+        let (t, w, p) = (tune.clone(), window.clone(), popup.clone());
+        // Pausar não tira o botão de baixo do mouse: com o tocador aberto, ele só sai quando fechar.
+        let playing = Rc::new(Cell::new(false));
+        let show = move |on: bool| {
+            if t.get_visible() != on {
+                t.set_visible(on);
+                ui::fit_bar(&w);
+            }
+        };
+        let (s, on_now) = (show.clone(), playing.clone());
         let media = Media::new(move |on| {
-            note.set_visible(on);
-            ui::fit_bar(&w);
+            on_now.set(on);
+            if on || !p.is_open() {
+                s(on);
+            }
         });
-        media.root.set_margin_bottom(px(9));
-        main.append(&media.root);
+        popup.on_change(move |open| {
+            if !open {
+                show(playing.get());
+            }
+        });
+        media.root.set_size_request(px(WIDTH) - px(44), -1);
+        popup.set_float(&media.root, "music-card");
         main.append(&volume.root);
         main.append(&light.root);
         main.append(&glow.root);
@@ -492,7 +511,11 @@ impl Island {
             net_icon,
             sound_icon,
             battery,
-            battery_text,
+            charge,
+            charge_icon,
+            charge_text,
+            tune,
+            alone: Cell::default(),
             bus: RefCell::default(),
             audio: RefCell::default(),
             volume,
@@ -601,11 +624,14 @@ impl Island {
     async fn refresh_battery(&self, c: &gio::DBusConnection) {
         let b = power::battery(c).await;
         self.battery.set_visible(b.is_some());
-        self.battery_text.set_visible(b.is_some());
+        self.charge.set_visible(b.is_some());
         if let Some((pct, charging)) = b {
-            self.battery.set_shape(&icon::battery(pct, charging));
+            for i in [&self.battery, &self.charge_icon] {
+                i.set_shape(&icon::battery(pct, charging));
+            }
+            self.charge_text.set_label(&format!("{pct:.0}%"));
             let text = format!("{}{pct:.0}%", if charging { tr("Carregando, ") } else { tr("Bateria ") });
-            self.battery_text.set_label(&text);
+            self.charge_text.update_property(&[gtk::accessible::Property::Label(&text)]);
         }
     }
 
@@ -645,7 +671,29 @@ impl Island {
         let me = Rc::downgrade(self);
         self.popup.on_change(move |open| {
             if let Some(me) = me.upgrade() {
-                if open { me.opened() } else { me.closed() }
+                if open {
+                    me.media.start();
+                    if me.alone.get() { me.media.focus() } else { me.opened() }
+                } else {
+                    me.closed();
+                    me.alone.set(false);
+                    me.popup.show_panel(true);
+                }
+                me.mark();
+            }
+        });
+        let me = Rc::downgrade(self);
+        self.tune.connect_clicked(move |b| {
+            b.set_active(false);
+            if let Some(me) = me.upgrade() {
+                me.toggle_music();
+            }
+        });
+        // O tocador fechou: sozinho, não sobra nada para mostrar.
+        let me = Rc::downgrade(self);
+        self.media.root.connect_visible_notify(move |r| {
+            if let Some(me) = me.upgrade().filter(|me| !r.get_visible() && me.alone.get()) {
+                me.popup.close();
             }
         });
 
@@ -823,6 +871,32 @@ impl Island {
         }
     }
 
+    /// Abre e fecha o painel. Com o tocador aberto sozinho, o painel aparece embaixo dele.
+    pub fn toggle(self: &Rc<Self>) {
+        if self.popup.is_open() && self.alone.replace(false) {
+            self.popup.show_panel(true);
+            self.opened();
+            return self.mark();
+        }
+        self.popup.toggle();
+    }
+
+    fn toggle_music(&self) {
+        if self.popup.is_open() {
+            return self.popup.close();
+        }
+        self.alone.set(true);
+        self.popup.show_panel(false);
+        self.popup.open();
+    }
+
+    /// O botão de quem está aberto fica marcado.
+    fn mark(&self) {
+        let (open, alone) = (self.popup.is_open(), self.alone.get());
+        self.button.set_active(open && !alone);
+        self.tune.set_active(open && alone);
+    }
+
     fn opened(self: &Rc<Self>) {
         self.note.set_visible(false);
         self.stack.set_transition_duration(0);
@@ -830,7 +904,6 @@ impl Island {
         self.stack.set_transition_duration(140);
         self.t_net.main.grab_focus();
         self.layout();
-        self.media.start();
 
         let sound = self.audio.borrow().clone();
         if let Some(a) = sound {

@@ -12,7 +12,7 @@ pub use wind_ui::pieces::{
     Entry, app_image, clear, close_menu, dash, filled, icon_button, label, menu, menu_at, menus_open, note, on_menu_key, on_menus,
     on_right_click, set_app_icon, show,
 };
-pub use wind_ui::style::{fit, own_env, prepare, px, recolor, scale, screen, style};
+pub use wind_ui::style::{fit, own_env, prepare, px, pxf, recolor, scale, screen, style};
 
 /// Altura padrão da dock e da ilha, e a folga delas até as bordas da tela.
 const BAR: i32 = 68;
@@ -330,6 +330,10 @@ pub enum Spot {
 pub struct Popup {
     pub window: gtk::ApplicationWindow,
     pub panel: gtk::Box,
+    /// O painel com a moldura dele e, se houver, o cartão solto.
+    column: gtk::Box,
+    /// Um cartão à parte, do outro lado do painel em relação à barra.
+    float: Rc<std::cell::OnceCell<gtk::Box>>,
     revealer: gtk::Revealer,
     spot: Spot,
     open: Rc<Cell<bool>>,
@@ -362,18 +366,34 @@ impl Popup {
         let frame = gtk::Box::builder().css_classes([frame_class]).build();
         frame.append(&panel);
         panel.set_hexpand(true);
-        let revealer =
-            gtk::Revealer::builder().child(&frame).transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(110).build();
+        let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        column.append(&frame);
+        let revealer = gtk::Revealer::builder()
+            .child(&column)
+            .transition_type(gtk::RevealerTransitionType::Crossfade)
+            .transition_duration(110)
+            .build();
         window.set_child(Some(&revealer));
 
-        let p = Popup { window, panel, revealer, spot, open: Rc::default(), listeners: Rc::default(), home: Rc::default() };
+        let p = Popup {
+            window,
+            panel,
+            column,
+            float: Rc::default(),
+            revealer,
+            spot,
+            open: Rc::default(),
+            listeners: Rc::default(),
+            home: Rc::default(),
+        };
         POPUPS.with_borrow_mut(|all| all.push(p.clone()));
 
         let click = gtk::GestureClick::builder().button(0).build();
         let me = p.clone();
         click.connect_pressed(move |_, _, x, y| {
-            let inside =
-                me.panel.compute_bounds(&me.window).is_some_and(|b| b.contains_point(&gtk::graphene::Point::new(x as f32, y as f32)));
+            let at = gtk::graphene::Point::new(x as f32, y as f32);
+            let inside = |w: &gtk::Box| w.is_mapped() && w.compute_bounds(&me.window).is_some_and(|b| b.contains_point(&at));
+            let inside = inside(&me.panel) || me.float.get().is_some_and(inside);
             if !inside {
                 me.close();
             }
@@ -397,6 +417,25 @@ impl Popup {
             glib::Propagation::Stop
         });
         p
+    }
+
+    /// Põe `child` num cartão solto, separado do painel por um vão e com o mesmo acabamento.
+    pub fn set_float(&self, child: &impl IsA<gtk::Widget>, class: &str) {
+        let card = gtk::Box::builder().css_classes(["panel", class]).overflow(gtk::Overflow::Hidden).hexpand(true).build();
+        card.append(child);
+        let frame = gtk::Box::builder().css_classes(["halo"]).build();
+        frame.append(&card);
+        self.column.append(&frame);
+        // A moldura some junto com o que está dentro.
+        child.bind_property("visible", &frame, "visible").sync_create().build();
+        let _ = self.float.set(card);
+    }
+
+    /// Só o cartão solto, sem o painel.
+    pub fn show_panel(&self, on: bool) {
+        let Some(frame) = self.panel.parent() else { return };
+        frame.set_visible(on);
+        self.dress();
     }
 
     /// Afasta o painel do canto, ao longo da barra.
@@ -434,9 +473,24 @@ impl Popup {
         };
         self.revealer.set_halign(h);
         self.revealer.set_valign(v);
+        self.dress();
         for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             self.window.set_margin(e, if e == edge() { clearance() } else { 0 });
         }
+    }
+
+    /// O painel encosta na barra, e o cartão solto fica depois dele, com um vão no meio.
+    fn dress(&self) {
+        let (Some(float), Some(frame)) = (self.float.get().and_then(|f| f.parent()), self.panel.parent()) else { return };
+        let below = look().side == Side::Top;
+        let (first, last) = if below { (&frame, &float) } else { (&float, &frame) };
+        self.column.reorder_child_after(last, Some(first));
+        let class = match below {
+            _ if !frame.get_visible() => "alone",
+            true => "below",
+            false => "above",
+        };
+        float.set_css_classes(&["halo", class]);
     }
 
     /// Avisa quando abre (true) e quando fecha (false).

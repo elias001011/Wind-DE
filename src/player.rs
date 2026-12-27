@@ -5,8 +5,9 @@
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::media::{Ask, Loop, Playing};
+use crate::seek::Seek;
 use crate::ui::{self, px};
-use crate::{apps, images};
+use crate::{apps, cover};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
@@ -49,12 +50,11 @@ fn clock(micros: i64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
-/// A capa, de um arquivo ou escrita em base64 no próprio aviso, como o mpv manda.
-fn picture(uri: &str) -> Option<gdk::Texture> {
-    if let Some((_, text)) = uri.strip_prefix("data:").and_then(|d| d.split_once(";base64,")) {
-        return gdk::Texture::from_bytes(&glib::Bytes::from_owned(glib::base64_decode(text))).ok();
-    }
-    gdk::Texture::from_filename(gio::File::for_uri(uri).path()?).ok()
+/// Quantas capas da internet ficam guardadas, só na memória. A mesma música não é buscada de novo.
+const KEPT: usize = 8;
+
+thread_local! {
+    static WEB: RefCell<Vec<(Rc<str>, gdk::Texture)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn moves() -> bool {
@@ -80,7 +80,9 @@ pub struct Card {
     /// O segundo tocador ao mesmo tempo fica com uma linha só.
     pub full: bool,
     ask: Ask,
-    art: gtk::Box,
+    art: gtk::Stack,
+    /// A capa não veio: vale tentar de novo quando o painel abrir outra vez.
+    missing: Cell<bool>,
     texts: gtk::Box,
     title: gtk::Label,
     artist: gtk::Label,
@@ -93,7 +95,7 @@ pub struct Card {
     line: gtk::Box,
     past: gtk::Label,
     total: gtk::Label,
-    bar: gtk::Scale,
+    bar: Seek,
     pub now: RefCell<Playing>,
     point: Cell<Point>,
     checked: Cell<Instant>,
@@ -107,11 +109,19 @@ pub struct Card {
 
 impl Card {
     pub fn new(full: bool, ask: Ask) -> Rc<Self> {
-        let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["media", "player"]).build();
-        let top = gtk::Box::builder().spacing(px(12)).build();
-        let art = gtk::Box::builder().css_classes(["media-art"]).overflow(gtk::Overflow::Hidden).valign(gtk::Align::Center).build();
+        let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["player"]).build();
+        let top = gtk::Box::builder().spacing(px(if full { 14 } else { 12 })).build();
+        let art = gtk::Stack::builder()
+            .css_classes(["player-art"])
+            .overflow(gtk::Overflow::Hidden)
+            .valign(gtk::Align::Center)
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .transition_duration(240)
+            .build();
+        let side = px(if full { 60 } else { 42 });
+        art.set_size_request(side, side);
         let texts = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
-        let (title, artist) = (ui::label("", "row-name"), ui::label("", "row-detail"));
+        let (title, artist) = (ui::label("", "player-title"), ui::label("", "player-artist"));
         for l in [&title, &artist] {
             l.set_max_width_chars(1);
             l.set_hexpand(true);
@@ -132,32 +142,34 @@ impl Card {
             });
             b
         };
-        let back = button("skip-back", 22, tr("Anterior"), "Previous", "to-left");
-        let next = button("skip", 22, tr("Próxima"), "Next", "to-right");
-        let morph = Morph::new(px(if full { 30 } else { 22 }));
+        let back = button("skip-back", 26, tr("Anterior"), "Previous", "to-left");
+        let next = button("skip", 26, tr("Próxima"), "Next", "to-right");
+        let morph = Morph::new(px(if full { 34 } else { 26 }));
         let b = gtk::Button::builder().child(&morph).css_classes(["round", "play"]).valign(gtk::Align::Center).build();
         let a = ask.clone();
         b.connect_clicked(move |_| a.call("PlayPause"));
-        let mix = ui::icon_button("shuffle", px(19), tr("Aleatório"), "round");
-        let again = ui::icon_button("repeat", px(19), tr("Repetir"), "round");
+        let mix = ui::icon_button("shuffle", px(20), tr("Aleatório"), "round");
+        let again = ui::icon_button("repeat", px(20), tr("Repetir"), "round");
         for b in [&mix, &again] {
             b.add_css_class("mode");
         }
 
-        let line = gtk::Box::builder().spacing(px(9)).css_classes(["seek"]).build();
+        let line = gtk::Box::builder().spacing(px(16)).css_classes(["seek"]).build();
         let (past, total) = (ui::label("", "seek-time"), ui::label("", "seek-time"));
         total.set_xalign(1.0);
-        let bar = gtk::Scale::builder().orientation(gtk::Orientation::Horizontal).hexpand(true).draw_value(false).build();
-        bar.set_valign(gtk::Align::Center);
+        let bar = Seek::new();
         bar.update_property(&[gtk::accessible::Property::Label(tr("Posição na música"))]);
         line.append(&past);
         line.append(&bar);
         line.append(&total);
         if full {
             root.add_css_class("full");
-            let keys = gtk::Box::builder().homogeneous(true).css_classes(["player-keys"]).build();
-            for w in [&mix, &back, &b, &next, &again] {
-                w.set_halign(gtk::Align::Center);
+            // Os das pontas ficam na linha da capa e do tempo, e a sobra se divide entre todos.
+            let keys = gtk::Box::builder().css_classes(["player-keys"]).build();
+            for (i, w) in [&mix, &back, &b, &next, &again].into_iter().enumerate() {
+                if i > 0 {
+                    keys.append(&gtk::Box::builder().hexpand(true).build());
+                }
                 keys.append(w);
             }
             root.append(&keys);
@@ -170,6 +182,7 @@ impl Card {
             full,
             ask,
             art,
+            missing: Cell::default(),
             texts,
             title,
             artist,
@@ -249,23 +262,18 @@ impl Card {
             }
         }
         if first || old.art != p.art {
-            self.cover(&p);
-            if !first {
-                play(&self.art, "fresh");
-            }
+            self.cover();
         }
         self.back.set_sensitive(p.back);
         self.next.set_sensitive(p.next);
         self.morph.set(p.on, !first);
         let tip = if p.on { tr("Pausar") } else { tr("Tocar") };
         self.play.update_property(&[gtk::accessible::Property::Label(tip)]);
-        // Um só dos dois deixa o lugar do outro vazio, para o botão de tocar ficar no meio.
-        let modes = p.shuffle.is_some() || p.repeat.is_some();
+        // Quem não oferece deixa o lugar vazio, para os outros não mudarem de lugar.
         for (b, has, on, tip) in [
             (&self.mix, p.shuffle.is_some(), p.shuffle == Some(true), tr("Aleatório")),
             (&self.again, p.repeat.is_some(), !matches!(p.repeat, None | Some(Loop::None)), p.repeat.unwrap_or(Loop::None).title()),
         ] {
-            b.set_visible(modes);
             b.set_opacity(if has { 1.0 } else { 0.0 });
             b.set_sensitive(has);
             if on {
@@ -294,11 +302,7 @@ impl Card {
         }
         self.bar.set_can_target(p.seek);
         self.bar.set_focusable(p.seek);
-        if p.on {
-            self.root.add_css_class("playing")
-        } else {
-            self.root.remove_css_class("playing")
-        }
+        self.bar.set_on(p.on);
         self.root.update_property(&[gtk::accessible::Property::Label(&tf!("{}, em {}", p.title, p.app))]);
         self.draw();
         self.run();
@@ -353,14 +357,47 @@ impl Card {
         }));
     }
 
-    fn cover(&self, p: &Playing) {
-        ui::clear(&self.art);
-        let size = px(if self.full { 52 } else { 42 });
-        let cover = p.art.as_deref().and_then(picture);
+    /// A capa que estava fica até a nova chegar.
+    fn cover(&self) {
+        self.missing.set(false);
+        let Some(uri) = self.now.borrow().art.clone() else { return self.paint(None) };
+        if let Some(t) = WEB.with_borrow(|all| all.iter().find(|(u, _)| *u == uri).map(|(_, t)| t.clone())) {
+            return self.paint(Some(t));
+        }
+        // Com folga para uma tela de escala maior.
+        let most = px(60) * self.root.scale_factor().max(2);
+        let (me, text) = (self.me.clone(), uri.to_string());
+        glib::spawn_future_local(async move {
+            let t = gio::spawn_blocking(move || cover::read(&text, most)).await.ok().flatten();
+            if let Some(t) = t.clone().filter(|_| cover::on_web(&uri)) {
+                WEB.with_borrow_mut(|all| {
+                    all.insert(0, (uri.clone(), t));
+                    all.truncate(KEPT);
+                });
+            }
+            // A música pode ter mudado enquanto isso.
+            if let Some(me) = me.upgrade().filter(|me| me.now.borrow().art.as_ref() == Some(&uri)) {
+                me.missing.set(t.is_none());
+                me.paint(t);
+            }
+        });
+    }
+
+    pub fn retry(&self) {
+        if self.missing.get() {
+            self.cover();
+        }
+    }
+
+    pub fn focus(&self) {
+        self.play.grab_focus();
+    }
+
+    /// Sem capa, o ícone do aplicativo.
+    fn paint(&self, cover: Option<gdk::Texture>) {
+        let size = self.art.width_request();
         let w: gtk::Widget = match cover {
             Some(t) => {
-                let (w, h) = (t.width(), t.height());
-                let t = if w.max(h) > size * 2 { images::small(&t, w, h, size * 2).unwrap_or(t) } else { t };
                 let pic = gtk::Picture::builder().paintable(&t).content_fit(gtk::ContentFit::Cover).can_shrink(true).build();
                 // A capa pede o tamanho natural dela: presa numa caixa, ocupa só o quadrado.
                 let hold = gtk::Overlay::builder().width_request(size).height_request(size).build();
@@ -368,7 +405,8 @@ impl Card {
                 hold.upcast()
             }
             None => {
-                let app = Some(&p.entry).filter(|e| !e.is_empty()).and_then(|e| apps::find(&format!("{e}.desktop")));
+                let entry = self.now.borrow().entry.clone();
+                let app = Some(entry).filter(|e| !e.is_empty()).and_then(|e| apps::find(&format!("{e}.desktop")));
                 match app.and_then(|a| a.icon()) {
                     Some(i) => ui::app_image(Some(&i), size).upcast(),
                     None => {
@@ -379,7 +417,17 @@ impl Card {
                 }
             }
         };
-        self.art.append(&w);
+        // A que está saindo some aos poucos. As mais velhas já podem ir.
+        let now = self.art.visible_child();
+        let mut next = self.art.first_child();
+        while let Some(old) = next {
+            next = old.next_sibling();
+            if Some(&old) != now.as_ref() {
+                self.art.remove(&old);
+            }
+        }
+        self.art.add_child(&w);
+        self.art.set_visible_child(&w);
     }
 
     /// O painel fechou ou o cartão saiu: nada continua contando.
@@ -389,7 +437,6 @@ impl Card {
                 t.remove();
             }
         }
-        self.root.remove_css_class("playing");
     }
 }
 
@@ -403,9 +450,9 @@ impl Drop for Card {
 
 /// Duas metades, com quatro cantos cada uma: o triângulo partido ao meio e as duas barras.
 const PLAY: [[(f32, f32); 4]; 2] =
-    [[(8.6, 5.8), (13.2, 8.9), (13.2, 15.1), (8.6, 18.2)], [(13.2, 8.9), (17.8, 12.0), (17.8, 12.0), (13.2, 15.1)]];
+    [[(7.3, 5.0), (12.95, 8.5), (12.95, 15.5), (7.3, 19.0)], [(12.95, 8.5), (18.6, 12.0), (18.6, 12.0), (12.95, 15.5)]];
 const PAUSE: [[(f32, f32); 4]; 2] =
-    [[(7.6, 6.4), (8.8, 6.4), (8.8, 17.6), (7.6, 17.6)], [(15.2, 6.4), (16.4, 6.4), (16.4, 17.6), (15.2, 17.6)]];
+    [[(6.25, 5.1), (8.4, 5.1), (8.4, 18.9), (6.25, 18.9)], [(15.6, 5.1), (17.75, 5.1), (17.75, 18.9), (15.6, 18.9)]];
 const TURN: f64 = 190_000.0;
 
 mod imp {
@@ -452,7 +499,7 @@ mod imp {
                 path.close();
             }
             let path = path.to_path();
-            let round = gsk::Stroke::builder(1.8).line_join(gsk::LineJoin::Round).build();
+            let round = gsk::Stroke::builder(1.7).line_join(gsk::LineJoin::Round).build();
             s.append_fill(&path, gsk::FillRule::Winding, &w.color());
             s.append_stroke(&path, &round, &w.color());
             s.restore();

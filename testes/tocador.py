@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Tocador de música de mentira (MPRIS). Uso: tocador.py [nome] [capa.png] [radio|simples]"""
+"""Tocador de música de mentira (MPRIS). Uso: tocador.py [nome] [capa.png ou https://...] [radio|simples]"""
 import sys
 import time
 
@@ -10,7 +10,9 @@ from gi.repository import GLib
 
 dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
 name = sys.argv[1] if len(sys.argv) > 1 else "Tocador"
-cover = "file://" + sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else ""
+cover = sys.argv[2] if len(sys.argv) > 2 else ""
+if cover.startswith("/"):
+    cover = "file://" + cover
 kind = sys.argv[3] if len(sys.argv) > 3 else ""
 P = "org.mpris.MediaPlayer2.Player"
 songs = [("Asa Branca", "Luiz Gonzaga"), ("Um título de música bem comprido que não cabe na linha", "Orquestra de Teste"), ("Trem das Onze", "Adoniran Barbosa")]

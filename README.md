@@ -5,7 +5,7 @@ Ambiente gráfico leve para Linux, feito para jogos e simplicidade: a interface 
 - **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
 - **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima, se você ligar, fica em um quadro ao lado do relógio ou em uma pílula junto dos botões, com previsão e alertas ao clicar.
 - **Áreas de trabalho** com miniatura das janelas e busca. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
-- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, VPN, Bluetooth e energia. Em cima dele fica o tocador de música.
+- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, VPN, Bluetooth e energia. O tocador de música fica num cartão solto, junto do painel, e a nota da ilha abre só ele.
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
 - **Bandeja**: aplicativos em segundo plano, como Steam e Discord. A setinha só aparece quando há algum.
 - **Tela de bloqueio** e **senha de administrador** no mesmo estilo.
@@ -299,7 +299,7 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Restauração.** O ponto fica no mesmo disco e guarda o sistema, não os seus arquivos. Não substitui um backup. No Wind OS quem faz as cópias é o próprio sistema (`windos-copia`), antes de cada atualização: a página lê `/var/lib/windos/copias.json` e não oferece o Timeshift. Num disco que não permite essas cópias, a página volta a ser a do Timeshift. A linha "Espaço guardado para o sistema", em Armazenamento, também só existe no Wind OS (`windos-reserva`).
 
-**Música.** Funciona com qualquer programa que fale MPRIS, como navegadores, Spotify e mpv. Um ícone aparece na ilha só enquanto algo toca. As capas vêm do próprio computador: a Wind não busca capa na internet. Com o painel fechado nada é contado nem perguntado, só os avisos dos tocadores são ouvidos.
+**Música.** Funciona com qualquer programa que fale MPRIS, como navegadores, Spotify e mpv. Um ícone aparece na ilha só enquanto algo toca. A capa vem do próprio computador ou, quando o programa só manda um endereço, como o Spotify, da internet: só por https, nunca da rede local, com limite de tamanho e de tempo, uma vez por música e só com o tocador aberto. Com o painel fechado nada é contado nem perguntado, só os avisos dos tocadores são ouvidos.
 
 **Swap no disco.** Em Armazenamento, desligado de fábrica: um arquivo de 2 a 32 GB que entra em uso só depois da memória comprimida (zram). No Btrfs ele fica no subvolume `@swap`, montado em `/swap`, fora das cópias do sistema; no ext4 e no XFS é o `/swapfile`. As linhas dele no `/etc/fstab` vêm depois de um comentário da Wind. Com ele ligado o computador não hiberna. Um instalador pode criar o arquivo de dentro do sistema novo, depois de escrever o `fstab`: `/usr/lib/wind/wind-sistema swap 8 sem-ligar`.
 
@@ -349,7 +349,8 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/energy.rs`, `src/outputs.rs`, `src/night.rs`, `src/autostart.rs` | Energia, monitores, luz noturna e aplicativos ao iniciar |
 | `src/areas.rs`, `src/shots.rs`, `src/desk.rs` | Áreas de trabalho, miniaturas e ícones na área de trabalho |
 | `src/clips.rs`, `src/drives.rs` | Super + V e pendrives |
-| `src/media.rs`, `src/player.rs` | Música: a conversa com os tocadores (MPRIS) e o cartão no painel |
+| `src/media.rs`, `src/player.rs` | Música: a conversa com os tocadores (MPRIS) e o cartão |
+| `src/seek.rs`, `src/cover.rs` | A barra do tempo, com a luz na ponta, e a busca segura da capa |
 | `src/weather.rs`, `src/weather_view.rs`, `src/keyring.rs` | Clima e a chave no chaveiro |
 | `src/report.rs` | Relato de erro |
 | `src/support.rs`, `src/helper.rs`, `src/pointer.rs` | Teclado na tela, leitor de tela, luz noturna e mouse pelo teclado |

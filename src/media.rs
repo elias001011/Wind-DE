@@ -52,8 +52,7 @@ pub struct Playing {
     pub name: String,
     pub title: String,
     pub artist: String,
-    /// Só capas que já estão no computador, num arquivo ou dentro do próprio aviso: buscar na internet seria um acesso
-    /// que ninguém pediu.
+    /// Num arquivo, dentro do próprio aviso ou num endereço https. Quem confere e abre é `cover`.
     pub art: Option<Rc<str>>,
     pub app: String,
     pub entry: String,
@@ -85,7 +84,7 @@ impl Playing {
             title: if title.is_empty() { app.clone() } else { title },
             artist: Some(one_line(&artist)).filter(|a| !a.is_empty()).unwrap_or_else(|| app.clone()),
             art: Some(meta.text("mpris:artUrl"))
-                .filter(|u| u.starts_with("file://") || u.starts_with("data:image/") && u.len() < HEAVY)
+                .filter(|u| u.starts_with("file://") || crate::cover::on_web(u) || u.starts_with("data:image/") && u.len() < HEAVY)
                 .map(Rc::from),
             app,
             entry: root.text("DesktopEntry"),
@@ -188,7 +187,7 @@ impl Media {
     /// `told` é avisado quando algo começa a tocar e quando tudo para.
     pub fn new(told: impl Fn(bool) + 'static) -> Rc<Self> {
         let me = Rc::new(Media {
-            root: gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).visible(false).build(),
+            root: gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).hexpand(true).visible(false).build(),
             cards: RefCell::default(),
             last: RefCell::default(),
             live: RefCell::default(),
@@ -237,12 +236,20 @@ impl Media {
     pub fn start(self: &Rc<Self>) {
         self.open.set(true);
         self.show();
+        // A internet pode ter voltado.
+        self.cards.borrow().iter().for_each(|c| c.retry());
         self.changed();
     }
 
     pub fn stop(&self) {
         self.open.set(false);
         self.cards.borrow().iter().for_each(|c| c.rest());
+    }
+
+    pub fn focus(&self) {
+        if let Some(c) = self.cards.borrow().first() {
+            c.focus();
+        }
     }
 
     /// Uma tecla de música vale para quem está tocando ou, com tudo parado, para o último.
@@ -331,7 +338,10 @@ mod tests {
     fn reads_what_is_playing() {
         let root = Props::from([("Identity".to_string(), "Tocador".to_variant())]);
         let p = Playing::read("org.mpris.MediaPlayer2.x", &root, &player("Playing", "Uma\nmúsica")).unwrap();
-        assert_eq!((p.title.as_str(), p.artist.as_str(), p.on, p.art), ("Uma música", "Um, Dois", true, None));
+        assert_eq!(
+            (p.title.as_str(), p.artist.as_str(), p.on, p.art),
+            ("Uma música", "Um, Dois", true, Some("https://exemplo.invalid/capa.jpg".into()))
+        );
         assert!(Playing::read("org.mpris.MediaPlayer2.x", &root, &player("Stopped", "")).is_none());
         // Quem não oferece fica sem o botão, e sem duração não há barra.
         assert_eq!((p.shuffle, p.repeat, p.length, p.seek), (None, None, 0, false));

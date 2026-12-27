@@ -19,6 +19,11 @@ pub fn px(n: i32) -> i32 {
     (n as f64 * SCALE.get()).round() as i32
 }
 
+/// O mesmo sem arredondar, para o que é desenhado à mão.
+pub fn pxf(n: f32) -> f32 {
+    n * SCALE.get() as f32
+}
+
 /// Área da menor tela ligada, já descontada a escala do monitor.
 pub fn screen() -> Option<(i32, i32)> {
     let monitors = gdk::Display::default()?.monitors();

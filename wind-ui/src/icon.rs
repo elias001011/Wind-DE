@@ -30,6 +30,11 @@ fn shape(stroke: &str, fill: &str) -> Shape {
     Shape { stroke: stroke.into(), fill: fill.into(), ..Default::default() }
 }
 
+/// Desenho cheio, com os cantos arredondados pelo próprio traço.
+fn solid(path: &str) -> Shape {
+    shape(path, path)
+}
+
 const SPEAKER: &str = "M4 9.5 H7.2 L11.5 6 V18 L7.2 14.5 H4 Z";
 const MIC: &str = "M12 3.5 A2.75 2.75 0 0 1 14.75 6.25 V11 A2.75 2.75 0 0 1 9.25 11 V6.25 A2.75 2.75 0 0 1 12 3.5 Z M6 11 A6 6 0 0 0 18 11 M12 17 V20.5 M9 20.5 H15";
 const WIFI: &str = "M3 9.5 A12.7 12.7 0 0 1 21 9.5 M6.1 12.9 A8.3 8.3 0 0 1 17.9 12.9 M9.2 16.1 A4 4 0 0 1 14.8 16.1";
@@ -130,8 +135,8 @@ pub fn named(name: &str) -> Shape {
         ),
         "play" => shape("M8.5 5.5 L18 12 L8.5 18.5 Z", "M8.5 5.5 L18 12 L8.5 18.5 Z"),
         "pause" => shape("M8.5 6 V18 M15.5 6 V18", "M7.6 6 H9.4 V18 H7.6 Z M14.6 6 H16.4 V18 H14.6 Z"),
-        "skip" => shape("M6 6 L14.5 12 L6 18 Z M18 6 V18", "M6 6 L14.5 12 L6 18 Z"),
-        "skip-back" => shape("M18 6 L9.5 12 L18 18 Z M6 6 V18", "M18 6 L9.5 12 L18 18 Z"),
+        "skip" => solid("M5.8 5.8 L14.6 12 L5.8 18.2 Z M17.2 5.8 H18.2 V18.2 H17.2 Z"),
+        "skip-back" => solid("M18.2 5.8 L9.4 12 L18.2 18.2 Z M5.8 5.8 H6.8 V18.2 H5.8 Z"),
         "shuffle" => shape(
             "M4 7 H7.5 C11 7 13 17 16.5 17 H20 M4 17 H7.5 C8.9 17 10 15.6 11 13.9 M13 10.1 C14 8.4 15.1 7 16.5 7 H20 M17.3 4.3 L20 7 L17.3 9.7 M17.3 14.3 L20 17 L17.3 19.7",
             "",

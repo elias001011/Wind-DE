@@ -20,6 +20,7 @@ mod clean;
 mod clips;
 mod clock;
 mod config;
+mod cover;
 mod datetime;
 mod desk;
 mod dialog;
@@ -61,6 +62,7 @@ mod quick;
 mod record;
 mod report;
 mod secret;
+mod seek;
 mod session;
 mod settings;
 mod share;
@@ -448,8 +450,8 @@ fn start(app: &gtk::Application) {
         })
     };
     let toggle_panel = {
-        let p = island.popup.clone();
-        Rc::new(move || p.toggle())
+        let i = island.clone();
+        Rc::new(move || i.toggle())
     };
 
     // O botão da Wind e a tecla Super abrem o que a pessoa escolheu.
@@ -472,8 +474,6 @@ fn start(app: &gtk::Application) {
         b.set_active(false);
         t();
     });
-    let b = island.button.clone();
-    island.popup.on_change(move |open| b.set_active(open));
 
     let layouts = {
         let (app, dock, config, screen) = (app.clone(), dock.clone(), config.clone(), screen.clone());
