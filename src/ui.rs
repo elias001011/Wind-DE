@@ -12,6 +12,7 @@ pub use wind_ui::pieces::{
     Entry, app_image, clear, close_menu, dash, filled, icon_button, label, menu, menu_at, menus_open, note, on_menu_key, on_menus,
     on_right_click, set_app_icon, show,
 };
+pub use wind_ui::rise::Rise;
 pub use wind_ui::style::{fit, own_env, prepare, px, pxf, recolor, scale, screen, style};
 
 /// Altura padrão da dock e da ilha, e a folga delas até as bordas da tela.
@@ -20,6 +21,8 @@ const BOTTOM: i32 = 10;
 const SIDE: i32 = 12;
 /// Espaço em volta das barras para a sombra delas.
 pub const SHADE: i32 = 10;
+/// Quanto os painéis e os avisos andam ao aparecer.
+pub const RISE: i32 = 36;
 /// Folga entre a dock e uma janela maximizada.
 const AIR: i32 = 6;
 
@@ -87,6 +90,16 @@ pub fn away() -> gtk::PositionType {
         Side::Top => gtk::PositionType::Bottom,
         Side::Left => gtk::PositionType::Right,
         Side::Right => gtk::PositionType::Left,
+    }
+}
+
+/// De onde vem o que abre das barras: do lado em que elas estão, `n` pontos antes do lugar.
+pub fn from_bar(n: i32) -> (i32, i32) {
+    match look().side {
+        Side::Bottom => (0, n),
+        Side::Top => (0, -n),
+        Side::Left => (-n, 0),
+        Side::Right => (n, 0),
     }
 }
 
@@ -307,6 +320,7 @@ pub fn corner_busy() -> bool {
 }
 
 type Listeners = Rc<RefCell<Vec<Box<dyn Fn(bool)>>>>;
+type Gone = Rc<RefCell<Vec<Box<dyn Fn()>>>>;
 
 /// Onde uma janela suspensa abre.
 #[derive(Clone, Copy, PartialEq)]
@@ -334,10 +348,11 @@ pub struct Popup {
     column: gtk::Box,
     /// Um cartão à parte, do outro lado do painel em relação à barra.
     float: Rc<std::cell::OnceCell<gtk::Box>>,
-    revealer: gtk::Revealer,
+    rise: Rise,
     spot: Spot,
     open: Rc<Cell<bool>>,
     listeners: Listeners,
+    gone: Gone,
     /// Monitor em que abre, quando não é o principal.
     home: Rc<RefCell<Option<gdk::Monitor>>>,
 }
@@ -368,22 +383,19 @@ impl Popup {
         panel.set_hexpand(true);
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         column.append(&frame);
-        let revealer = gtk::Revealer::builder()
-            .child(&column)
-            .transition_type(gtk::RevealerTransitionType::Crossfade)
-            .transition_duration(110)
-            .build();
-        window.set_child(Some(&revealer));
+        let rise = Rise::new(&column);
+        window.set_child(Some(&rise));
 
         let p = Popup {
             window,
             panel,
             column,
             float: Rc::default(),
-            revealer,
+            rise,
             spot,
             open: Rc::default(),
             listeners: Rc::default(),
+            gone: Rc::default(),
             home: Rc::default(),
         };
         POPUPS.with_borrow_mut(|all| all.push(p.clone()));
@@ -441,8 +453,8 @@ impl Popup {
     /// Afasta o painel do canto, ao longo da barra.
     pub fn shift(&self, n: i32) {
         let vertical = look().side.vertical();
-        self.revealer.set_margin_end(if vertical { 0 } else { n.max(0) });
-        self.revealer.set_margin_bottom(if vertical { n.max(0) } else { 0 });
+        self.rise.set_margin_end(if vertical { 0 } else { n.max(0) });
+        self.rise.set_margin_bottom(if vertical { n.max(0) } else { 0 });
     }
 
     /// Encosta o painel na barra, do lado em que ela estiver.
@@ -471,8 +483,10 @@ impl Popup {
             Side::Left => (Start, along),
             Side::Right => (End, along),
         };
-        self.revealer.set_halign(h);
-        self.revealer.set_valign(v);
+        self.rise.set_halign(h);
+        self.rise.set_valign(v);
+        let (x, y) = from_bar(px(RISE));
+        self.rise.come_from(x, y);
         self.dress();
         for e in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             self.window.set_margin(e, if e == edge() { clearance() } else { 0 });
@@ -496,6 +510,11 @@ impl Popup {
     /// Avisa quando abre (true) e quando fecha (false).
     pub fn on_change(&self, f: impl Fn(bool) + 'static) {
         self.listeners.borrow_mut().push(Box::new(f));
+    }
+
+    /// Avisa quando já saiu da tela, para soltar o que estava dentro.
+    pub fn on_gone(&self, f: impl Fn() + 'static) {
+        self.gone.borrow_mut().push(Box::new(f));
     }
 
     fn notify(&self) {
@@ -547,13 +566,18 @@ impl Popup {
     }
 
     fn appear(&self) {
+        // Ainda estava saindo: termina já, para abrir de novo do começo.
+        if self.window.is_visible() {
+            self.vanish();
+        }
+        self.window.set_keyboard_mode(KeyboardMode::Exclusive);
         self.window.set_monitor(self.home.borrow().clone().or_else(main_monitor).as_ref());
         close_menu();
         self.place();
+        self.rise.show_up();
         self.window.present();
         // Depois de aparecer, para o foco no campo de busca valer.
         self.notify();
-        self.revealer.set_reveal_child(true);
         busy_changed();
     }
 
@@ -561,12 +585,27 @@ impl Popup {
         if !self.open.replace(false) {
             return;
         }
-        self.revealer.set_reveal_child(false);
-        self.window.set_visible(false);
+        // O teclado e o mouse já são da janela de baixo; o desenho termina de sair sozinho.
+        self.window.set_keyboard_mode(KeyboardMode::None);
+        if let Some(s) = self.window.surface() {
+            s.set_input_region(Some(&gtk::cairo::Region::create()));
+        }
+        self.window.queue_draw();
+        let me = self.clone();
+        self.rise.go_away(move || {
+            if !me.is_open() {
+                me.vanish();
+            }
+        });
         self.notify();
         busy_changed();
+    }
+
+    fn vanish(&self) {
+        self.window.set_visible(false);
         // Solta também a imagem do tamanho da tela que a janela guardava.
         WidgetExt::unrealize(&self.window);
+        self.gone.borrow().iter().for_each(|f| f());
         // Fechou: devolve ao sistema a memória que a janela usou.
         glib::timeout_add_local_once(std::time::Duration::from_millis(400), || unsafe {
             libc::malloc_trim(0);
@@ -576,6 +615,7 @@ impl Popup {
     /// Fecha e esquece a janela, para outra ser montada no lugar.
     pub fn destroy(&self) {
         self.close();
+        self.rise.settle();
         POPUPS.with_borrow_mut(|all| all.retain(|p| p.window != self.window));
         self.window.destroy();
     }

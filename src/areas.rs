@@ -366,7 +366,10 @@ impl Areas {
         column.append(&middle);
         column.append(&pill);
         let over = gtk::Overlay::builder().child(&back).hexpand(true).vexpand(true).build();
-        over.add_overlay(&column);
+        // O fundo clareia no lugar, e o que está na frente sobe.
+        let rise = ui::Rise::new(&column);
+        rise.come_from(0, px(40));
+        over.add_overlay(&rise);
         popup.panel.append(&over);
 
         let me = Rc::new(Areas {
@@ -417,8 +420,13 @@ impl Areas {
 
         let weak = Rc::downgrade(&me);
         me.popup.on_change(move |open| {
+            if open {
+                rise.show_up();
+            }
+        });
+        me.popup.on_gone(move || {
             // Fechou: solta as imagens.
-            if let (false, Some(me)) = (open, weak.upgrade()) {
+            if let Some(me) = weak.upgrade() {
                 me.back.set_paintable(gdk::Paintable::NONE);
                 ui::clear(&me.strip);
                 ui::clear(&me.middle);

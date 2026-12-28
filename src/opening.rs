@@ -10,8 +10,11 @@ use gtk::{glib, graphene, gsk};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
-/// Quanto dura, em microssegundos.
-const TIME: i64 = 420_000;
+/// Quanto dura, em microssegundos, e quanto a cápsula do começo espera parada, para a pessoa ver de onde a barra sai.
+const TIME: i64 = 1_000_000;
+const HOLD: i64 = 250_000;
+/// Os dois juntos, em milissegundos, para quem espera a barra terminar.
+pub const WHOLE: u64 = (TIME + HOLD) as u64 / 1000;
 
 /// O arquivo que diz que a pessoa já viu a barra abrir.
 fn seen() -> PathBuf {
@@ -29,14 +32,13 @@ pub fn wanted(always: bool, still: bool) -> bool {
 }
 
 /// Nos testes, `WIND_LENTO=20` deixa a abertura 20 vezes mais lenta, para olhar quadro a quadro.
-fn time() -> i64 {
-    let slow = std::env::var("WIND_LENTO").ok().filter(|_| cfg!(debug_assertions)).and_then(|n| n.parse().ok());
-    TIME * slow.unwrap_or(1)
+fn slow() -> i64 {
+    std::env::var("WIND_LENTO").ok().filter(|_| cfg!(debug_assertions)).and_then(|n| n.parse().ok()).unwrap_or(1)
 }
 
 /// Quanto da barra aparece, de 0 a 1: rápido no começo e macio no fim.
 fn curve(t: f64) -> f64 {
-    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(4)
+    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
 
 mod imp {
@@ -120,13 +122,13 @@ impl Opening {
 
     pub fn play(&self) {
         self.imp().at.set(Some(0.0));
-        let (start, time) = (Cell::new(None), time());
+        let (start, time, hold) = (Cell::new(None), TIME * slow(), HOLD * slow());
         self.add_tick_callback(move |me, _| {
             // Não usa a hora do quadro, que recomeça se a janela for refeita no meio, como quando um monitor muda.
             let now = glib::monotonic_time();
             let from = start.get().unwrap_or(now);
             start.set(Some(from));
-            let t = (now - from) as f64 / time as f64;
+            let t = (now - from - hold).max(0) as f64 / time as f64;
             me.imp().at.set((t < 1.0).then(|| curve(t)));
             me.queue_draw();
             if t < 1.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
@@ -141,6 +143,6 @@ mod tests {
     #[test]
     fn starts_fast_and_ends_whole() {
         assert_eq!((curve(0.0), curve(1.0), curve(2.0)), (0.0, 1.0, 1.0));
-        assert!(curve(0.2) > 0.55 && curve(0.6) > 0.95);
+        assert!(curve(0.2) > 0.45 && curve(0.6) > 0.9);
     }
 }

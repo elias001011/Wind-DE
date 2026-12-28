@@ -73,7 +73,7 @@ struct Notice {
 
 struct Toast {
     id: u32,
-    card: gtk::Widget,
+    card: ui::Rise,
     /// Muda quando a contagem recomeça ou para.
     round: Rc<Cell<u32>>,
 }
@@ -548,7 +548,9 @@ impl Notices {
             let oldest = self.toasts.borrow()[0].id;
             self.leave(oldest);
         }
-        let card = self.card(n, true);
+        let card = ui::Rise::new(&self.card(n, true));
+        let (x, y) = ui::from_bar(px(ui::RISE));
+        card.come_from(x, y);
         let round = Rc::new(Cell::new(0));
         let hover = gtk::EventControllerMotion::new();
         let r = round.clone();
@@ -561,9 +563,10 @@ impl Notices {
         });
         card.add_controller(hover);
         self.toast_box.append(&card);
-        self.toasts.borrow_mut().push(Toast { id, card, round });
+        self.toasts.borrow_mut().push(Toast { id, card: card.clone(), round });
         self.toast_window.set_default_size(-1, -1);
         ui::place_corner(&self.toast_window);
+        card.show_up();
         self.toast_window.present();
         if let Some(t) = n.stay {
             self.count(n.id, t);
@@ -587,28 +590,33 @@ impl Notices {
         if transient { self.close(id, EXPIRED) } else { self.hide_toast(id) }
     }
 
-    fn hide_toast(&self, id: u32) {
+    fn hide_toast(self: &Rc<Self>, id: u32) {
         let gone = {
             let mut all = self.toasts.borrow_mut();
             all.iter().position(|t| t.id == id).map(|i| all.remove(i))
         };
         let Some(t) = gone else { return };
         t.round.set(t.round.get() + 1);
-        self.toast_box.remove(&t.card);
-        self.toast_window.set_default_size(-1, -1);
-        if self.toasts.borrow().is_empty() {
-            self.toast_window.set_visible(false);
-            WidgetExt::unrealize(&self.toast_window);
-        }
+        t.card.set_can_target(false);
+        let (me, card) = (Rc::downgrade(self), t.card.clone());
+        t.card.go_away(move || {
+            let Some(me) = me.upgrade() else { return };
+            me.toast_box.remove(&card);
+            me.toast_window.set_default_size(-1, -1);
+            if me.toast_box.first_child().is_none() {
+                me.toast_window.set_visible(false);
+                WidgetExt::unrealize(&me.toast_window);
+            }
+        });
     }
 
-    pub fn hide_all_toasts(&self) {
+    pub fn hide_all_toasts(self: &Rc<Self>) {
         let ids: Vec<u32> = self.toasts.borrow().iter().map(|t| t.id).collect();
         ids.into_iter().for_each(|id| self.hide_toast(id));
     }
 
     /// Entrou um jogo em tela cheia: tira da frente o que estava à mostra.
-    pub fn windows_changed(&self) {
+    pub fn windows_changed(self: &Rc<Self>) {
         if !self.toasts.borrow().is_empty() && self.dock.fullscreen() {
             self.hide_all_toasts();
         }

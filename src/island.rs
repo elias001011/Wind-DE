@@ -480,11 +480,7 @@ impl Island {
                 s(on);
             }
         });
-        popup.on_change(move |open| {
-            if !open {
-                show(playing.get());
-            }
-        });
+        popup.on_gone(move || show(playing.get()));
         media.root.set_size_request(px(WIDTH) - px(48), -1);
         popup.set_float(&media.root, "music-card");
         main.append(&volume.root);
@@ -701,11 +697,16 @@ impl Island {
                 if open {
                     me.media.start();
                     if me.alone.get() { me.media.focus() } else { me.opened() }
-                } else {
-                    me.closed();
-                    me.alone.set(false);
-                    me.popup.show_panel(true);
                 }
+                me.mark();
+            }
+        });
+        let me = Rc::downgrade(self);
+        self.popup.on_gone(move || {
+            if let Some(me) = me.upgrade() {
+                me.closed();
+                me.alone.set(false);
+                me.popup.show_panel(true);
                 me.mark();
             }
         });

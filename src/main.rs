@@ -740,7 +740,7 @@ fn start(app: &gtk::Application) {
     });
 
     // O que abre sozinho, como o tour da primeira vez, espera a barra terminar.
-    glib::timeout_add_local_once(std::time::Duration::from_millis(if opens { 450 } else { 0 }), move || autostart::run(&config));
+    glib::timeout_add_local_once(std::time::Duration::from_millis(if opens { opening::WHOLE } else { 0 }), move || autostart::run(&config));
 
     // Vive enquanto a sessão existir, mesmo sem nenhuma janela visível.
     std::mem::forget(app.hold());

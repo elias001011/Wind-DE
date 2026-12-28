@@ -457,11 +457,7 @@ impl Clips {
         });
         let w = Window { popup, rows, empty, clear, turn_on };
         let r = w.rows.clone();
-        w.popup.on_change(move |open| {
-            if !open {
-                ui::clear(&r);
-            }
-        });
+        w.popup.on_gone(move || ui::clear(&r));
         *self.window.borrow_mut() = Some(w.clone());
         w
     }

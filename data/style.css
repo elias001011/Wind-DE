@@ -42,6 +42,8 @@
 .dock.vertical, .island.vertical { padding: 10Bx 0; }
 .wind-bar .dock-item { border-radius: 18Bx; }
 .wind-bar .dock-item image { margin: 4Bx; }
+.wind-bar .dock-item > * { transition: transform 140ms ease-out; }
+.wind-bar .dock-item:active > * { transform: scale(0.88); }
 .wind-bar .dock-item:hover { background-color: var(--w-touch); }
 .wind-bar .dock-item:active { background-color: var(--w-hover); }
 .wind-bar .start { min-width: 56Bx; min-height: 56Bx; }
@@ -337,6 +339,9 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .wind-lock .lock-pick:hover, .wind-lock .lock-corner:hover { background-color: rgba(255, 255, 255, 0.14); }
 
 .wind-popup.dimmed { background-color: rgba(0, 0, 0, 0.5); }
+.wind-popup.dimmed { animation: dim 180ms ease-out; }
+.wind-popup.dimmed .ask { animation: rise 220ms ease-out; }
+@keyframes dim { from { background-color: transparent; } }
 .ask { border-radius: 28px; padding: 26px 24px 24px; }
 .ask-badge { min-width: 46px; min-height: 46px; border-radius: 99px; background-color: var(--w-up); }
 .ask-title { font-size: 18px; font-weight: 600; }
@@ -480,6 +485,8 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 
 /* Menus do botão direito */
 .wind-menu > contents { background-color: var(--w-float); color: var(--w-fg); border: 1px solid var(--w-edge); border-radius: 16px; padding: 6px; box-shadow: none; }
+.wind-menu > contents { animation: rise 170ms ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 .wind-menu .menu-row { padding: 8px 14px; border-radius: 10px; }
 .wind-menu .menu-row:hover { background-color: var(--w-hover); }
 .wind-menu .menu-row:disabled { opacity: 0.4; }
