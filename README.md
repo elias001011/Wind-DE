@@ -1,109 +1,116 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Wind — o ambiente gráfico do Wind OS" width="100%">
+  <img src="docs/banner.png" alt="Wind — the Wind OS desktop" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/elias001011/Wind-DE/releases/latest"><img alt="Versão mais nova" src="https://img.shields.io/github/v/release/elias001011/Wind-DE?label=vers%C3%A3o&color=2ea44f"></a>
+  <a href="https://github.com/elias001011/Wind-DE/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/elias001011/Wind-DE?label=version&color=2ea44f"></a>
   <img alt="Rust + GTK4" src="https://img.shields.io/badge/Rust%20%2B%20GTK4-000000">
-  <img alt="Wayland sobre labwc" src="https://img.shields.io/badge/Wayland-labwc-111111">
-  <img alt="Feita para o Debian Testing" src="https://img.shields.io/badge/para-Debian%20Testing-a80030">
-  <img alt="Licença GPL-3.0" src="https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-blue">
+  <img alt="Wayland on labwc" src="https://img.shields.io/badge/Wayland-labwc-111111">
+  <img alt="Made for Debian Testing" src="https://img.shields.io/badge/for-Debian%20Testing-a80030">
+  <img alt="GPL-3.0 license" src="https://img.shields.io/badge/license-GPL--3.0-blue">
 </p>
 
-<h3 align="center">O ambiente gráfico do <a href="https://github.com/elias001011/Wind-OS">Wind OS</a>.<br>Leve, bonito e sem nada rodando sem você pedir.</h3>
+<p align="center"><strong>English</strong> · <a href="README.pt-BR.md">Português</a></p>
 
-<p align="center"><em>The Wind OS desktop: a light, beautiful Wayland environment in Rust + GTK4. One process, nothing running in the background, updates only when you ask.</em></p>
+<h3 align="center">The <a href="https://github.com/elias001011/Wind-OS">Wind OS</a> desktop.<br>Light, beautiful, and nothing runs unless you ask.</h3>
 
 > [!WARNING]
-> **Ainda não chegou à versão 1.0.** A Wind já é o ambiente do dia a dia de quem faz, mas tem dias de vida e falta testar em hardware variado. Estamos chamando uma **rebelião** de desenvolvedores e testers: instale, quebre, conte o que aconteceu e ajude a construir.
+> **Not at version 1.0 yet.** Wind is already the daily desktop of the person building it, but it's only days old and still needs testing on varied hardware. We're calling a **rebellion** of developers and testers: install it, break it, tell us what happened, and help build it.
 
-## Por que ela se destaca
+## Why it stands out
 
 | | |
 |---|---|
-| 🪶 **Um processo só** | A interface inteira — dock, menu, ilha, configurações — é um programa em Rust + GTK4 sobre o compositor **labwc** oficial. Dorme até chegar um evento e acorda uma vez por minuto para o relógio. |
-| 🎨 **Bonita sem custar a placa de vídeo** | O desenho é feito pelo processador: a interface não ocupa a GPU, que fica livre para o jogo. Tema claro, grafite ou preto absoluto, cor de destaque e movimento em tudo que abre e fecha. |
-| 🏝️ **Ilha do sistema** | Som, brilho, rede, VPN, Bluetooth, energia, bandeja, notificações e o tocador de música num lugar só, no canto da tela. |
-| 🗂️ **Áreas que nascem conforme o uso** | Começa com uma; ao usar a última, nasce outra vazia depois dela, até nove. Miniatura das janelas, busca e arrastar janela entre áreas. |
-| ⚙️ **Configurações de verdade** | Aparência, monitores, som, energia, contas, impressoras, celular, armazenamento, restauração e atualizações — tudo num aplicativo só, que fecha de verdade: não fica nada rodando. |
-| 🔄 **Atualizador único e educado** | apt e Flatpak na mesma lista, separados em Wind DE, Wind OS, sistema e aplicativos. Só procura quando você pede e **nunca instala sozinho**. |
-| 🤫 **Desligado não existe** | Clima, histórico de cópias, luz noturna, busca na nuvem, teclado na tela: o que vem desligado não roda, não procura e não aparece até você ligar. |
-| 🔒 **Senha fora do processo principal** | Tela de bloqueio e janela de senha rodam à parte, só enquanto estão na tela. Uma falha na interface não libera o computador. |
-| 🎮 **Feita pensando em jogo** | Nada aparece sobre jogo ou vídeo em tela cheia, a tela não apaga no meio, e a limpeza do sistema espera o jogo fechar. |
-| 🧩 **Não sequestra seu computador** | Entra como uma sessão a mais na tela de login. O GNOME (ou o que você usa) continua igual, e tirar a Wind é um comando. |
+| 🪶 **One process** | The whole interface — dock, menu, island, settings — is one Rust + GTK4 program on top of the official **labwc** compositor. It sleeps until an event arrives and wakes once a minute for the clock. |
+| 🎨 **Beautiful without costing you the GPU** | Drawing is done by the CPU: the interface doesn't take up the graphics card, which stays free for your game. Light, graphite or absolute black theme, accent color, and motion in everything that opens and closes. |
+| 🏝️ **System island** | Sound, brightness, network, VPN, Bluetooth, power, tray, notifications and the music player in one place, in the corner of the screen. |
+| 🗂️ **Workspaces that grow as you use them** | It starts with one; when you use the last one, a new empty one appears after it, up to nine. Window thumbnails, search, and dragging windows between workspaces. |
+| ⚙️ **Settings that mean it** | Appearance, displays, sound, power, accounts, printers, phone, storage, restore and updates — all in one app, which truly closes: nothing stays running. |
+| 🔄 **One polite updater** | apt and Flatpak in the same list, split into Wind DE, Wind OS, system and apps. It only checks when you ask and **never installs on its own**. |
+| 🤫 **Off means it doesn't exist** | Weather, clipboard history, night light, cloud search, on-screen keyboard: whatever ships off doesn't run, doesn't check anything and doesn't show up until you turn it on. |
+| 🔒 **Password outside the main process** | The lock screen and the password window run separately, only while they're on screen. A failure in the interface doesn't unlock the computer. |
+| 🎮 **Built with games in mind** | Nothing pops up over a fullscreen game or video, the screen doesn't go dark in the middle, and system cleanup waits for the game to close. |
+| 🧩 **Doesn't hijack your computer** | It comes in as one more session on the login screen. GNOME (or whatever you use) stays exactly as it was, and removing Wind is one command. |
 
-## O que tem
+## Screenshots
 
-- **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
-- **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima, se você ligar, fica em um quadro ao lado do relógio ou em uma pílula junto dos botões, com previsão e alertas ao clicar.
-- **Áreas de trabalho** com miniatura das janelas e busca. Começa com uma; ao usar a última nasce outra vazia depois dela, até nove, e a que fica vazia some quando se sai dela. Arrastar uma janela até uma miniatura leva ela para lá. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
-- **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, VPN, Bluetooth e energia. O tocador de música fica num cartão solto, junto do painel, e a nota da ilha abre só ele.
-- **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
-- **Bandeja**: aplicativos em segundo plano, como Steam e Discord. A setinha só aparece quando há algum.
-- **Tela de bloqueio** e **senha de administrador** no mesmo estilo.
-- **Configurações**: aparência, dock, menu, janelas, monitores e luz noturna, som, energia, data e hora, teclado e mouse, acessibilidade, aplicativos, contas (o seu nome e a sua senha, e as da internet), impressoras, celular, armazenamento, restauração e atualizações. Fecha de verdade: não fica nada rodando.
-- **Atualizador único**: apt e Flatpak na mesma lista. Só procura quando você pede, ou uma vez por dia se você ligar a chave, e nunca instala sozinho.
-- **Aplicativos de fora** no mesmo visual: os do GNOME, os antigos em GTK 3 e os do KDE seguem o tema, a letra e a cor.
-- **Papel de parede** próprio: três montanhas na neve.
+<p align="center">
+  <img src="docs/desktop.jpg" alt="Wind desktop, with dock, system island and music player" width="100%">
+  <br><em>Dock at the bottom, system island and music player on the right. The wallpaper is the house one: three mountains in the snow.</em>
+</p>
 
-A interface roda em um processo só (`wind-shell`, em Rust + GTK4), por cima do compositor **labwc** oficial. A tela de bloqueio e a janela de senha rodam à parte, e só enquanto estão na tela: assim uma falha na interface não libera o computador, e a senha nunca passa pelo processo que fica aberto o tempo todo.
+## What's in it
 
-## Instalar
+- **Dock** centered at the bottom: start button and apps, exactly as wide as what's inside. It can move to another side of the screen, span the full width, go transparent and hide itself.
+- **Start menu**: search, favorites, clock, app list (A to Z or by category) and session. Weather, if you turn it on, sits in a card next to the clock or in a pill by the buttons, with forecast and alerts on click.
+- **Workspaces** with window thumbnails and search. It starts with one; when you use the last one, a new empty one appears after it, up to nine, and one that becomes empty disappears when you leave it. Dragging a window onto a thumbnail moves it there. Thumbnails need labwc 0.20 or newer; on older versions the icon shows instead.
+- **System island** in the right corner, with icons on one side and the time on the other. The little arrow opens the tray, the bell opens notifications, and the rest opens the panel for sound, brightness, keyboard backlight, network, VPN, Bluetooth and power. The music player sits in a loose card next to the panel, and the note icon on the island opens just it.
+- **Notifications**: a toast above the island, a list with "Clear" and "Do not disturb". Nothing appears over a fullscreen game or video.
+- **Tray**: background apps like Steam and Discord. The little arrow only appears when there is one.
+- **Lock screen** and **administrator password** in the same style.
+- **Settings**: appearance, dock, menu, windows, displays and night light, sound, power, date and time, keyboard and mouse, accessibility, apps, accounts (your name and password, and your internet accounts), printers, phone, storage, restore and updates. It truly closes: nothing stays running.
+- **One updater**: apt and Flatpak in the same list. It only checks when you ask, or once a day if you turn the switch on, and never installs on its own.
+- **Outside apps** in the same look: GNOME apps, old GTK 3 ones and KDE ones follow the theme, font and color.
+- Its own **wallpaper**: three mountains in the snow.
 
-Feita para o Debian Testing. Baixe o `.deb` da [versão mais nova](https://github.com/elias001011/Wind-DE/releases/latest) e instale:
+The interface runs in a single process (`wind-shell`, in Rust + GTK4), on top of the official **labwc** compositor. The lock screen and the password window run separately, and only while they're on screen: that way a failure in the interface doesn't unlock the computer, and the password never goes through the process that stays open all the time.
+
+## Install
+
+Made for Debian Testing. Download the `.deb` from the [latest version](https://github.com/elias001011/Wind-DE/releases/latest) and install it:
 
 ```sh
 sudo apt install ./wind_*_amd64.deb
 ```
 
-As versões seguintes chegam pela página Atualizações, junto com as do sistema.
+Later versions arrive through the Updates page, together with the system's.
 
-O GNOME (ou o que você usa) continua igual. A Wind entra como uma opção a mais.
+GNOME (or whatever you use) stays exactly as it was. Wind comes in as one more option.
 
-## Testar
+## Try it
 
-**Em uma janela**, sem sair do ambiente atual:
+**In a window**, without leaving your current desktop:
 
 ```sh
 wind-janela
 ```
 
-A tecla Super fica com o ambiente de fora; dentro da janela, clique no botão iniciar. Para fechar: menu iniciar, Sair. Nesse modo as notificações, o bloqueio e os pedidos de senha do ambiente de fora continuam com ele; bloquear ali dentro bloqueia só a janela.
+The Super key stays with the outside desktop; inside the window, click the start button. To close it: start menu, Log out. In this mode, notifications, locking and password prompts from the outside desktop stay with it; locking in there only locks the window.
 
-**Como sessão completa:** saia da conta, escolha seu usuário na tela de login, clique na engrenagem e escolha **Wind**. A opção "labwc" que aparece ao lado é do próprio compositor, sem a interface. Para voltar, saia e escolha **Ubuntu** (ou GNOME) na mesma engrenagem.
+**As a full session:** log out, pick your user on the login screen, click the gear and choose **Wind**. The "labwc" option next to it is the compositor itself, without the interface. To go back, log out and choose **Ubuntu** (or GNOME) in the same gear.
 
-## Remover
+## Remove
 
 ```sh
 sudo apt purge wind && sudo apt autoremove
-rm -r ~/.config/wind    # só as suas preferências da Wind
+rm -r ~/.config/wind    # only your Wind preferences
 ```
 
-## Se a tela de bloqueio ou a janela de senha falhar
+## If the lock screen or the password window fails
 
-A tela de bloqueio confere a mesma senha da sua conta. Se ela cair, volta sozinha, e a área de trabalho continua escondida. Se mesmo assim algo prender você:
+The lock screen checks the same password as your account. If it crashes, it comes back on its own, and the desktop stays hidden. If something still traps you:
 
-1. Aperte **Super + L**, ou o atalho de bloquear que você escolheu. Isso reabre a tela de bloqueio se ela tiver sumido.
-2. Aperte **Ctrl + Alt + F3**, entre com seu usuário e senha nesse terminal e rode:
+1. Press **Super + L**, or the lock shortcut you chose. That reopens the lock screen if it disappeared.
+2. Press **Ctrl + Alt + F3**, log in with your user and password in that terminal and run:
    ```sh
    pkill -USR1 wind-shell
    ```
-   Volte com **Ctrl + Alt + F1** ou **F2** (depende da tela de login).
-3. Em último caso, no mesmo terminal, `pkill -x labwc` encerra a sessão da Wind e volta para a tela de login. O que não estava salvo se perde.
+   Come back with **Ctrl + Alt + F1** or **F2** (depends on the login screen).
+3. As a last resort, in the same terminal, `pkill -x labwc` ends the Wind session and returns to the login screen. Anything unsaved is lost.
 
-Depois, em Configurações, **Sobre**, "Relato de erro" junta em um arquivo de texto as versões, as preferências e os avisos da Wind e do labwc. Nada é enviado. O nome do usuário, o do computador, a cidade do clima, os monitores e os comandos dos seus atalhos ficam de fora. Na mesma página, "Restaurar padrões" desfaz as mudanças de aparência e de uso, e dá para voltar atrás.
+Afterwards, in Settings, **About**, "Problem report" gathers the versions, preferences and Wind and labwc messages into a text file. Nothing is sent. Your user name, computer name, weather city, displays and shortcut commands are left out. On the same page, "Restore defaults" undoes appearance and behavior changes, and you can undo that too.
 
-Se a janela de senha de administrador não abrir, o comando com `sudo` em um terminal continua funcionando igual.
+If the administrator password window doesn't open, the command with `sudo` in a terminal still works the same.
 
-As regras da senha ficam em `/etc/pam.d/wind-bloqueio`. Sem esse arquivo a Wind não bloqueia, para não prender ninguém.
+The password rules live in `/etc/pam.d/wind-bloqueio`. Without that file Wind doesn't lock, so it never traps anyone.
 
-## Trocar ou tirar
+## Switch or remove
 
-Dá para instalar outro ambiente e tirar a Wind quando quiser. Antes de tirar um pacote sem o qual o computador ficaria sem ambiente gráfico, tela de entrada, rede, kernel ou o programa que liga o sistema, o `apt` mostra o que vai acontecer e pede para escrever "sim". Com outro ambiente instalado ele nem pergunta. Sem um terminal para perguntar, a remoção não segue. Quem monta sistemas por roteiro desliga isso criando `/etc/wind/sem-aviso`.
+You can install another desktop and remove Wind whenever you want. Before removing a package without which the computer would be left with no desktop, login screen, network, kernel or boot program, `apt` shows what will happen and asks you to type "sim". With another desktop installed it doesn't even ask. Without a terminal to ask in, the removal doesn't go ahead. People who build systems by script turn this off by creating `/etc/wind/sem-aviso`.
 
-## Tela de entrada
+## Login screen
 
-Quem quiser pode trocar a tela de entrada do computador pela da Wind, que tem o mesmo visual do bloqueio. Ela é opcional, não é ligada pelo pacote e usa o **greetd**, que confere a senha e abre a sessão. Em `/etc/greetd/config.toml`:
+If you want, you can replace the computer's login screen with Wind's, which has the same look as the lock screen. It's optional, the package doesn't turn it on, and it uses **greetd**, which checks the password and opens the session. In `/etc/greetd/config.toml`:
 
 ```toml
 [default_session]
@@ -111,61 +118,61 @@ command = "wind-entrada"
 user = "_greetd"
 ```
 
-Com uma conta só, ela pede direto a senha. Com mais de uma, começa pela última usada. A escolha de ambiente só aparece se houver outro instalado, inclusive os que ainda usam o X11, como o Cinnamon e o Xfce (esses precisam do pacote `xinit`). Nenhuma senha é guardada: em disco ficam só o último usuário e o ambiente dele, em `~_greetd/.cache/wind-entrada`.
+With a single account, it asks for the password right away. With more than one, it starts with the last one used. The desktop choice only appears if another one is installed, including ones that still use X11, like Cinnamon and Xfce (those need the `xinit` package). No password is stored: on disk there's only the last user and their desktop, in `~_greetd/.cache/wind-entrada`.
 
-## Atalhos
+## Shortcuts
 
-Estes são os de fábrica. Em Configurações, **Teclado e mouse**, **Atalhos**, quase todos podem ser trocados ou tirados, e dá para criar outros para um aplicativo ou um comando.
+These are the factory ones. In Settings, **Keyboard and mouse**, **Shortcuts**, almost all of them can be changed or removed, and you can create new ones for an app or a command.
 
-| Tecla | O que faz |
+| Key | What it does |
 |---|---|
-| Super | Menu iniciar (digite para buscar) |
-| Super + A | Painel do sistema |
-| Super + N | Notificações |
-| Super + V | Histórico do copiar e colar (vem desligado; a chave fica em Teclado e mouse) |
-| Super + Z | Layouts: dividir a tela entre as janelas (também com o botão direito no maximizar) |
-| Super + Tab | Áreas de trabalho e janelas |
-| Ctrl + Super + setas | Ir para a área ao lado |
-| Shift + Super + setas | Levar a janela para a área ao lado |
+| Super | Start menu (type to search) |
+| Super + A | System panel |
+| Super + N | Notifications |
+| Super + V | Clipboard history (ships off; the switch is in Keyboard and mouse) |
+| Super + Z | Layouts: split the screen between windows (also with a right-click on maximize) |
+| Super + Tab | Workspaces and windows |
+| Ctrl + Super + arrows | Go to the workspace next door |
+| Shift + Super + arrows | Take the window to the workspace next door |
 | Ctrl + Alt + T | Terminal |
-| Ctrl + Shift + Esc | Monitor do sistema, se houver um instalado |
-| Super + I | Configurações |
-| Super + 1 a 9 | Abrir ou trazer o aplicativo daquele lugar da dock |
-| Super + T | Usar a dock pelo teclado |
-| Super + B | Usar a ilha e a bandeja pelo teclado |
-| Super + S | Lista do botão de atalhos (o botão vem desligado; a escolha fica em Teclado e mouse) |
-| Super + L | Bloquear a tela |
-| Super + E | Arquivos |
-| Super + setas | Encaixar, maximizar e restaurar a janela |
-| Super + F | Tela cheia |
-| Super + Q ou Alt + F4 | Fechar a janela |
-| Alt + Tab | Trocar de janela |
-| Super + (+), (-) e 0 | Lupa, com a chave em Acessibilidade |
-| Super + M | Mover o ponteiro pelo teclado, com a chave em Acessibilidade |
-| Super + Alt + S | Ligar e desligar o leitor de tela |
-| Print | Foto ou vídeo da tela; durante uma gravação, para |
-| Shift + Print ou Super + Shift + S | O mesmo, já com uma área |
-| Ctrl + Print | Foto da tela inteira, na hora |
+| Ctrl + Shift + Esc | System monitor, if one is installed |
+| Super + I | Settings |
+| Super + 1 to 9 | Open or bring up the app in that dock spot |
+| Super + T | Use the dock from the keyboard |
+| Super + B | Use the island and tray from the keyboard |
+| Super + S | Shortcut button list (the button ships off; the choice is in Keyboard and mouse) |
+| Super + L | Lock the screen |
+| Super + E | Files |
+| Super + arrows | Snap, maximize and restore the window |
+| Super + F | Fullscreen |
+| Super + Q or Alt + F4 | Close the window |
+| Alt + Tab | Switch windows |
+| Super + (+), (-) and 0 | Magnifier, with the switch in Accessibility |
+| Super + M | Move the pointer from the keyboard, with the switch in Accessibility |
+| Super + Alt + S | Turn the screen reader on and off |
+| Print | Photo or video of the screen; while recording, stops |
+| Shift + Print or Super + Shift + S | The same, with an area already picked |
+| Ctrl + Print | Photo of the whole screen, right away |
 
-Na dock e na ilha pelo teclado: setas andam, Enter abre, a tecla Menu mostra as opções e Esc sai. As teclas de brilho, volume, luz do teclado e o botão de ligar também funcionam.
+In the dock and island from the keyboard: arrows move, Enter opens, the Menu key shows the options and Esc leaves. The brightness, volume and keyboard backlight keys and the power button work too.
 
-Na dock: clique abre, minimiza ou traz de volta; botão do meio abre outra janela; botão direito mostra as ações do aplicativo, fixa, tira e fecha. No menu iniciar e na busca, o botão direito também cria um atalho na área de trabalho e desinstala: a janela mostra o que sai junto, o que só ele usava e as pastas de configuração, e recusa tirar algo de que a Wind ou o sistema precisa. No painel, o botão direito em uma rede salva ou em um aparelho Bluetooth pareado o esquece.
+In the dock: click opens, minimizes or brings back; middle-click opens another window; right-click shows the app's actions, pins, unpins and closes. In the start menu and in search, right-click also creates a desktop shortcut and uninstalls: the window shows what goes with it, what only it used and the config folders, and refuses to remove anything Wind or the system needs. In the panel, right-clicking a saved network or a paired Bluetooth device forgets it.
 
-Um programa baixado entra no "Abrir local do arquivo" e no "Desinstalar" se o atalho dele em `~/.local/share/applications` tiver `X-Wind-Caminho` (o arquivo ou a pasta), `X-Wind-Remover` (o comando que tira sem perguntar) e, se houver, `X-Wind-Dados` (as pastas que são só dele, separadas por `;`, apagadas quando o comando recebe `--dados`).
+A downloaded program joins "Open file location" and "Uninstall" if its shortcut in `~/.local/share/applications` has `X-Wind-Caminho` (the file or folder), `X-Wind-Remover` (the command that removes it without asking) and, if there are any, `X-Wind-Dados` (the folders that are only its own, separated by `;`, deleted when the command gets `--dados`).
 
-## Preferências
+## Preferences
 
-Quase tudo está no aplicativo **Configurações** (Super + I) e vale na hora. Por baixo fica o arquivo `~/.config/wind/wind.conf`, com só o que você mudou:
+Almost everything is in the **Settings** app (Super + I) and applies right away. Underneath is the file `~/.config/wind/wind.conf`, with only what you changed:
 
 ```ini
 [aparencia]
-# claro ou escuro
+# light or dark (claro or escuro)
 tema=escuro
-# no escuro: true é 100% preto, false é grafite
+# in dark: true is 100% black, false is graphite
 preto_absoluto=true
-# neutro, vermelho, laranja, amarelo, verde, turquesa, azul, roxo ou rosa
+# neutro, vermelho, laranja, amarelo, verde, turquesa, azul, roxo or rosa
 destaque=azul
-# tamanho só da interface da Wind: 1 é o padrão. Em telas baixas ela já diminui sozinha.
+# size of the Wind interface only: 1 is the default. On short screens it already shrinks on its own.
 escala=1
 
 [fundo]
@@ -173,30 +180,30 @@ imagem=/caminho/da/imagem.png
 
 [dock]
 fixados=org.gnome.Ptyxis.desktop;firefox.desktop;org.gnome.Nautilus.desktop;
-# flutuante ou largura
+# flutuante (floating) or largura (full width)
 estilo=flutuante
-# embaixo, em-cima, esquerda ou direita
+# embaixo, em-cima, esquerda or direita (bottom, top, left or right)
 posicao=embaixo
 tamanho=68
-# em porcentagem
+# in percent
 transparencia=0
 ocultar=false
-# botão que abre as áreas de trabalho
+# button that opens the workspaces
 botao_areas=false
 
 [menu]
 favoritos=org.gnome.Ptyxis.desktop;steam.desktop;
-# alfabetica ou categoria
+# alfabetica (alphabetical) or categoria (category)
 ordem=alfabetica
-# false só esconde: a lista de favoritos continua guardada
+# false only hides: the favorites list stays saved
 mostrar_favoritos=true
 relogio=true
-# menu, areas ou nada
+# menu, areas or nada (none)
 botao=menu
 tecla_super=menu
 
 [sistema]
-# sistema, pt ou en; vale na próxima entrada
+# sistema (system), pt or en; applies at the next login
 idioma=sistema
 
 [busca]
@@ -204,7 +211,7 @@ aplicativos=true
 configuracoes=true
 arquivos=true
 internet=true
-# pergunta às contas do Nextcloud
+# asks the Nextcloud accounts
 nuvem=false
 web=https://www.google.com/search?q=%s
 
@@ -216,35 +223,35 @@ botoes_a_esquerda=false
 foco_segue_o_mouse=false
 
 [teclado e mouse]
-# nomes do XKB; vazio segue o sistema
+# XKB names; empty follows the system
 teclado=br
 segundo_teclado=us(intl)
-# super_espaco, alt_shift ou caps_lock
+# super_espaco, alt_shift or caps_lock
 trocar_teclado=super_espaco
-# letras por segundo e milésimos de espera
+# letters per second and milliseconds of delay
 repeticao_velocidade=25
 repeticao_espera=600
 clique_duplo=500
-# 24, 32, 48 ou 64
+# 24, 32, 48 or 64
 ponteiro_tamanho=24
 colar_botao_do_meio=true
 touchpad_para_ao_digitar=true
 touchpad_para_com_mouse=false
 touchpad_dois_dedos=false
-# em porcentagem
+# in percent
 touchpad_rolagem_velocidade=100
 
 [atalhos]
-# W é Super, C é Ctrl, A é Alt e S é Shift; "nenhum" tira o atalho
+# W is Super, C is Ctrl, A is Alt and S is Shift; "nenhum" removes the shortcut
 painel=W-j
 
 [atalho 1]
 teclas=W-Return
-# ou comando=…
+# or comando=…
 aplicativo=org.gnome.Ptyxis.desktop
 
 [clima]
-# nao, quadro ou compacto
+# nao (no), quadro (card) or compacto (compact)
 estilo=nao
 mostrar_cidade=true
 mostrar_maxima_minima=true
@@ -253,17 +260,17 @@ mostrar_maxima_minima=true
 usar=true
 
 [tela]
-# minutos parado até a tela apagar; 0 nunca apaga. Não vale com jogo ou vídeo em tela cheia.
+# idle minutes until the screen turns off; 0 never turns off. Doesn't apply with a fullscreen game or video.
 apagar_minutos=10
 apagar_minutos_bateria=5
 
 [energia]
-# minutos parado até suspender; 0, o padrão, nunca suspende
+# idle minutes until suspend; 0, the default, never suspends
 suspender_minutos=0
 suspender_minutos_bateria=0
 
 [atualizacoes]
-# procurar sozinho, uma vez por dia
+# check on its own, once a day
 procurar=false
 
 [acessibilidade]
@@ -275,131 +282,131 @@ teclado_na_tela=false
 mouse_pelo_teclado=false
 ```
 
-Se você editar o arquivo à mão, `wind-shell recarregar` aplica. Para ir além do que as Configurações mudam nas janelas e nos atalhos, copie `/usr/share/wind/labwc` para `~/.config/wind/labwc`, edite `rc.xml` e use o mesmo comando. A partir daí, os atalhos da Wind mudam só por esse arquivo.
+If you edit the file by hand, `wind-shell recarregar` applies it. To go beyond what Settings changes in windows and shortcuts, copy `/usr/share/wind/labwc` to `~/.config/wind/labwc`, edit `rc.xml` and use the same command. From then on, Wind's shortcuts change only through that file.
 
-A Wind não muda as preferências do GNOME nem de outro ambiente: o tema, a cor e o teclado escolhidos aqui só valem na sessão da Wind.
+Wind doesn't change GNOME's preferences or another desktop's: the theme, color and keyboard chosen here only apply in the Wind session.
 
-## Licença
+## License
 
-Copyright (C) 2026 Elias Nunes. A Wind é software livre, sob a [GNU GPL, versão 3](LICENSE) (GPL-3.0-only), sem nenhuma garantia.
+Copyright (C) 2026 Elias Nunes. Wind is free software, under the [GNU GPL, version 3](LICENSE) (GPL-3.0-only), with no warranty at all.
 
-As bibliotecas que entram dentro do programa têm licenças permissivas (MIT, Apache 2.0 e parecidas), compatíveis com a GPL 3; a lista e os textos estão em `licencas/terceiros.txt` e vão no pacote. Os ícones, a montanha de fundo e os temas de janela foram desenhados para a Wind. O labwc (GPL 2) e os outros programas são instalados pela distribuição, à parte.
+The libraries that go inside the program have permissive licenses (MIT, Apache 2.0 and the like), compatible with GPL 3; the list and the texts are in `licencas/terceiros.txt` and ship in the package. The icons, the mountain wallpaper and the window themes were designed for Wind. labwc (GPL 2) and the other programs are installed by the distribution, separately.
 
-## Idiomas
+## Languages
 
-Português e inglês, conforme o idioma do sistema. Quem usa outro idioma vê o inglês. Os textos em inglês ficam em `idiomas/en.po`, e um dos testes avisa quando falta algum.
+Portuguese and English, following the system language. Anyone using another language sees English. The English texts live in `idiomas/en.po`, and one of the tests warns when one is missing.
 
-## O que depende do computador
+## What depends on the computer
 
-Bluetooth, modo avião, bateria, tampa, touchpad, brilho da tela, luz do teclado, microfone, som, suspender e modos de desempenho só aparecem quando o computador tem. Sem Wi-Fi, o botão vira "Internet", da rede por cabo. O que é ligado depois, como um adaptador USB, aparece na hora em que o serviço dele avisa ou quando o painel ou a página abre de novo.
+Bluetooth, airplane mode, battery, lid, touchpad, screen brightness, keyboard backlight, microphone, sound, suspend and performance modes only appear when the computer has them. Without Wi-Fi, the button becomes "Internet", for the wired network. Whatever gets plugged in later, like a USB adapter, appears the moment its service reports it or when the panel or page opens again.
 
-A luz do teclado usa os aparelhos `kbd_backlight` do Linux. Quando o próprio notebook já muda a luz com a tecla, a Wind percebe e não muda de novo.
+The keyboard backlight uses Linux's `kbd_backlight` devices. When the notebook itself already changes the light with the key, Wind notices and doesn't change it again.
 
-## O que roda parado
+## What runs while idle
 
-Nada além da interface. Ela dorme até chegar um evento e acorda uma vez por minuto para o relógio. O som avisa quando muda, sem ninguém perguntar; o Bluetooth só é consultado com o painel aberto e só procura aparelhos na página dele, e a busca de arquivos lê o disco só enquanto você digita, sem índice. As notificações ficam na memória e somem ao sair da sessão. As senhas dos aplicativos ficam no chaveiro do sistema (gnome-keyring), que só abre se um aplicativo pedir. O desenho da interface é feito pelo processador, então ela não ocupa a placa de vídeo.
+Nothing beyond the interface. It sleeps until an event arrives and wakes once a minute for the clock. Sound reports when it changes, with nobody asking; Bluetooth is only queried with the panel open and only looks for devices on its page, and file search reads the disk only while you type, with no index. Notifications live in memory and disappear when you log out. App passwords live in the system keyring (gnome-keyring), which only opens if an app asks. The interface is drawn by the CPU, so it doesn't take up the graphics card.
 
-O que vem desligado não existe para o sistema até você ligar: o histórico de cópias, a luz noturna, o clima, a busca na nuvem, os pontos de restauração, o teclado na tela, o leitor de tela e a procura por atualizações. O clima só pergunta à internet quando o menu abre e a resposta guardada passou de 30 minutos.
+Whatever ships off doesn't exist for the system until you turn it on: clipboard history, night light, weather, cloud search, restore points, the on-screen keyboard, the screen reader and update checking. Weather only asks the internet when the menu opens and the saved answer is more than 30 minutes old.
 
-## O que é baixado só quando você usa
+## What only downloads when you use it
 
-| Onde | O que baixa |
+| Where | What it downloads |
 |---|---|
-| Tela, Luz noturna | `wlsunset` |
-| Captura, Vídeo | `wf-recorder` |
-| Contas, Adicionar | `gnome-online-accounts-gtk` e `gvfs` |
-| Restauração | `timeshift` |
-| Acessibilidade, Teclado na tela | `wvkbd` |
-| Acessibilidade, Leitor de tela | `orca` e a voz `espeak-ng` |
+| Screen, Night light | `wlsunset` |
+| Capture, Video | `wf-recorder` |
+| Accounts, Add | `gnome-online-accounts-gtk` and `gvfs` |
+| Restore | `timeshift` |
+| Accessibility, On-screen keyboard | `wvkbd` |
+| Accessibility, Screen reader | `orca` and the `espeak-ng` voice |
 
-Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
+It asks for the password once. None of these are Wind's: it uses the ready-made ones.
 
-**Captura.** Print abre a barra: foto ou vídeo da tela, de uma janela (só foto) ou de uma área. As fotos vão para Imagens/Capturas de tela e ficam prontas para colar; os vídeos, para Vídeos/Gravações. O vídeo é comprimido pela placa (H.264 por VA-API) e, sem ela, pelo processador. O `wf-recorder` lê a tela pelo compositor, sem permissão especial, e só existe enquanto grava.
+**Capture.** Print opens the bar: photo or video of the screen, of a window (photo only) or of an area. Photos go to Pictures/Screenshots and are ready to paste; videos go to Videos/Recordings. Video is compressed by the graphics card (H.264 via VA-API) and, without one, by the CPU. `wf-recorder` reads the screen through the compositor, with no special permission, and only exists while recording.
 
-**Celular.** Com o pacote `kdeconnect` instalado aparece a página Celular, que liga o serviço dele, pareia, envia arquivos e faz o aparelho tocar. Ele vem desligado, e desligar encerra tudo na hora.
+**Phone.** With the `kdeconnect` package installed, the Phone page appears: it starts its service, pairs, sends files and makes the device ring. It ships off, and turning it off ends everything right away.
 
-**Ao iniciar.** Em Aplicativos dá para pôr um aplicativo, um comando ou um script para abrir com a sessão. Rodam só como a pessoa, nunca como administrador, e um script que outra conta possa mudar não abre.
+**At startup.** In Apps you can set an app, a command or a script to open with the session. They run only as you, never as administrator, and a script another account can change doesn't open.
 
-**Impressoras.** A procura acha as que falam IPP, na rede ou no cabo, que são quase todas as de hoje e não precisam de programa próprio. Para uma antiga no cabo, a Wind baixa os programas livres e escolhe o dela. Quando é a Wind que instala o CUPS, ele fica dormindo e acorda só para imprimir ou com esta página aberta. Para isso, a página dele no navegador (localhost:631) vem desligada, e ele não guarda cópia do que imprimiu.
+**Printers.** Discovery finds the ones that speak IPP, on the network or on a cable, which are almost all of today's and need no program of their own. For an old one on a cable, Wind downloads the free programs and picks its own. When Wind is the one installing CUPS, it stays asleep and wakes only to print or with this page open. For that, its web page (localhost:631) ships off, and it keeps no copy of what it printed.
 
-**VPN.** Aceita arquivos do WireGuard e do OpenVPN. Depois de adicionada, ela vira um botão no painel da ilha. Nenhuma liga sozinha com o computador.
+**VPN.** Accepts WireGuard and OpenVPN files. Once added, it becomes a button in the island panel. None of them turns on by itself with the computer.
 
-**Armazenamento.** Mostra o que ocupa o disco em nomes comuns (Sistema, Aplicativos, Jogos, Fotos…); quem abre as pastas é o aplicativo de arquivos. "Limpar o sistema" junta os pacotes guardados, os pacotes e as peças do Flatpak sem uso, os registros com mais de duas semanas e as miniaturas, e mostra tudo antes. "Limpar sozinho" liga um agendamento do systemd, a cada 10 dias ou uma vez por mês, com uma lista fixa que não enxerga as pastas das pessoas; desligado, ele não existe. A senha é pedida só ao escolher. Se houver um jogo ou vídeo em tela cheia, a limpeza espera.
+**Storage.** Shows what takes up the disk in plain names (System, Apps, Games, Photos…); opening the folders is the file app's job. "Clean up the system" gathers saved packages, unused Flatpak packages and pieces, logs older than two weeks and thumbnails, and shows everything first. "Clean on its own" turns on a systemd schedule, every 10 days or once a month, with a fixed list that can't see people's folders; off, it doesn't exist. The password is only asked when you choose. If a fullscreen game or video is running, cleanup waits.
 
-**Loja.** A Wind não traz uma. Se você instalar a do GNOME (`gnome-software` e `gnome-software-plugin-flatpak`), aqui ela só procura e instala: as atualizações ficam na página Atualizações, e ela é encerrada pouco depois de fechar a janela, quando termina o que estava fazendo.
+**Store.** Wind doesn't bring one. If you install GNOME's (`gnome-software` and `gnome-software-plugin-flatpak`), here it only searches and installs: updates stay on the Updates page, and it's closed shortly after its window closes, once it finishes what it was doing.
 
-**Clima.** Sem cadastro, os dados são do [Open-Meteo](https://open-meteo.com) (CC BY 4.0, grátis para uso não comercial). Com uma chave sua dá para usar o OpenWeather grátis ou o One Call 4.0, que traz os alertas. A chave fica no chaveiro do sistema.
+**Weather.** With no sign-up, the data comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0, free for non-commercial use). With a key of your own you can use free OpenWeather or One Call 4.0, which brings the alerts. The key lives in the system keyring.
 
-**Restauração.** O ponto fica no mesmo disco e guarda o sistema, não os seus arquivos. Não substitui um backup. No Wind OS quem faz as cópias é o próprio sistema (`windos-copia`), antes de cada atualização: a página lê `/var/lib/windos/copias.json` e não oferece o Timeshift. Num disco que não permite essas cópias, a página volta a ser a do Timeshift. A linha "Espaço guardado para o sistema", em Armazenamento, também só existe no Wind OS (`windos-reserva`).
+**Restore.** The point lives on the same disk and keeps the system, not your files. It doesn't replace a backup. On Wind OS, the system itself makes the copies (`windos-copia`), before each update: the page reads `/var/lib/windos/copias.json` and doesn't offer Timeshift. On a disk that doesn't allow those copies, the page goes back to Timeshift's. The "Space kept for the system" line, in Storage, also only exists on Wind OS (`windos-reserva`).
 
-**Música.** Funciona com qualquer programa que fale MPRIS, como navegadores, Spotify e mpv. Um ícone aparece na ilha só enquanto algo toca. A capa vem do próprio computador ou, quando o programa só manda um endereço, como o Spotify, da internet: só por https, nunca da rede local, com limite de tamanho e de tempo, uma vez por música e só com o tocador aberto. Com o painel fechado nada é contado nem perguntado, só os avisos dos tocadores são ouvidos.
+**Music.** Works with any program that speaks MPRIS, like browsers, Spotify and mpv. An icon appears on the island only while something is playing. The cover comes from the computer itself or, when the program only sends an address, like Spotify, from the internet: https only, never from the local network, with size and time limits, once per song and only with the player open. With the panel closed nothing is counted or asked; only the players' messages are heard.
 
-**Swap no disco.** Em Armazenamento, desligado de fábrica: um arquivo de 2 a 32 GB que entra em uso só depois da memória comprimida (zram). No Btrfs ele fica no subvolume `@swap`, montado em `/swap`, fora das cópias do sistema; no ext4 e no XFS é o `/swapfile`. As linhas dele no `/etc/fstab` vêm depois de um comentário da Wind. Com ele ligado o computador não hiberna. Um instalador pode criar o arquivo de dentro do sistema novo, depois de escrever o `fstab`: `/usr/lib/wind/wind-sistema swap 8 sem-ligar`.
+**Swap on disk.** In Storage, off by default: a 2 to 32 GB file that only comes into use after the compressed memory (zram). On Btrfs it lives in the `@swap` subvolume, mounted at `/swap`, outside the system copies; on ext4 and XFS it's `/swapfile`. Its lines in `/etc/fstab` come after a Wind comment. With it on, the computer doesn't hibernate. An installer can create the file from inside the new system, after writing `fstab`: `/usr/lib/wind/wind-sistema swap 8 sem-ligar`.
 
-## Compartilhar a tela
+## Sharing the screen
 
-Quando um aplicativo pede para ver a tela (chamada de vídeo, OBS), a Wind pergunta o que ele pode ver: uma tela ou só uma janela. Nada vem marcado, e cancelar é recusar. Enquanto alguém vê, um monitor aparece na ilha; clicar nele encerra. Quem entrega a imagem é o `xdg-desktop-portal-wlr`, com a configuração em `/etc/xdg/xdg-desktop-portal-wlr/Wind`.
+When an app asks to see the screen (video call, OBS), Wind asks what it can see: a screen or just a window. Nothing comes pre-checked, and canceling is refusing. While someone is watching, a monitor appears on the island; clicking it ends it. The image is delivered by `xdg-desktop-portal-wlr`, with its config in `/etc/xdg/xdg-desktop-portal-wlr/Wind`.
 
-## Atualizações
+## Updates
 
-"Verificar" lê as listas do apt em uma cópia só sua, sem senha, e pergunta ao Flatpak. A lista vem separada em Wind DE, Wind OS (só em quem o usa), a distribuição e os aplicativos. "Atualizar tudo" faz o mesmo que `apt upgrade` e cuida dos Flatpaks. "Atualizar só este" fica em um grupo: traz junto apenas o que ele precisa, e a tela diz quantos pacotes são. Nenhum dos dois remove pacote: se uma atualização precisar remover algo, a tela diz quantos estão esperando. A senha de administrador só é pedida se houver algo do apt. Arquivos de configuração que você mudou ficam como estão. Fechar a janela não interrompe a instalação. O firmware das peças do computador, com o `fwupd` instalado, é um grupo à parte: nunca entra no "Atualizar tudo", só grava na tomada e depois de uma pergunta e da senha.
+"Check" reads the apt lists in a copy that's only yours, with no password, and asks Flatpak. The list comes split into Wind DE, Wind OS (only for those who use it), the distribution and the apps. "Update everything" does the same as `apt upgrade` and takes care of Flatpaks. "Update only this" stays within one group: it brings along only what that group needs, and the screen says how many packages that is. Neither one removes packages: if an update needs to remove something, the screen says how many are waiting. The administrator password is only asked if there's something from apt. Config files you changed stay as they are. Closing the window doesn't interrupt the install. Firmware for the computer's parts, with `fwupd` installed, is a separate group: it never joins "Update everything", only writes while plugged in, and only after a question and the password.
 
-O grupo de cada pacote vem do rótulo (Label) que o repositório dele assina: `Wind`, `WindOS`, o da distribuição ou outro, que conta como aplicativo. O ajudante que roda como administrador recebe só uma palavra, de uma lista fixa, e calcula os pacotes por conta própria.
+Each package's group comes from the label (Label) its repository signs: `Wind`, `WindOS`, the distribution's, or another one, which counts as an app. The helper that runs as administrator receives only one word, from a fixed list, and works out the packages on its own.
 
-Repositórios de terceiros já configurados no apt (navegador, Steam e outros) entram na mesma lista. Se um deles estiver fora do ar, os outros continuam, e a tela avisa.
+Third-party repositories already set up in apt (browser, Steam and others) join the same list. If one of them is down, the others carry on, and the screen warns you.
 
-Com a chave desligada, a Wind não procura nada. O próprio sistema pode ter o serviço dele (`apt-daily`), que não é da Wind.
+With the switch off, Wind checks nothing. The system itself may have its own service (`apt-daily`), which isn't Wind's.
 
-## Compilar
+## Build
 
 ```sh
 sudo apt install build-essential cargo pkg-config libgtk-4-dev libgtk4-layer-shell-dev libpulse-dev libpam0g-dev libpolkit-agent-1-dev dconf-cli
-./empacotar.sh        # gera o .deb em dist/
+./empacotar.sh        # builds the .deb in dist/
 cargo test --workspace
 ```
 
-Precisa do Rust 1.93 ou mais novo.
+Needs Rust 1.93 or newer.
 
-## Onde fica cada coisa
+## Where everything lives
 
-| Arquivo | Conteúdo |
+| File | Contents |
 |---|---|
-| `src/dock.rs`, `src/menu.rs`, `src/island.rs` | As três partes da interface |
-| `wind-ui/`, `data/style.css`, `data/cores/` | Biblioteca com as peças comuns a todos os programas da Wind: linhas, chaves, perguntas, ícones, cores e tradução |
-| `src/ui.rs` | O que é só da dock, da ilha e dos painéis |
-| `data/cores/` | As cores, um arquivo por tema: `dark.css` (preto), `escuro.css` (grafite) e `claro.css` |
-| `src/wl.rs` | Janelas abertas e papel de parede, direto com o compositor |
-| `src/printers.rs` | Impressoras pelo CUPS, que só acorda quando a página abre ou algo é impresso |
-| `src/vpn.rs` | VPN de WireGuard e OpenVPN pelo NetworkManager |
-| `src/net.rs`, `src/bt.rs`, `src/audio.rs`, `src/power.rs` | NetworkManager, BlueZ, PipeWire, energia, brilho e sessão |
-| `src/notices.rs`, `src/tray.rs`, `src/awake.rs` | Notificações, bandeja e pedidos de tela acesa |
-| `src/lock.rs`, `src/pam.rs`, `src/secret.rs` | Tela de bloqueio e conferência da senha |
-| `src/greeter.rs`, `src/front.rs`, `data/entrada` | Tela de entrada pelo greetd, e o que ela divide com a de bloqueio |
-| `src/polkit.rs`, `src/ask.rs`, `src/dialog.rs` | Pedidos de administrador, janela de senha e perguntas antes de desligar |
-| `src/settings/` | O aplicativo de configurações, uma página por arquivo |
-| `src/updates.rs`, `data/atualizar/` | Atualizador e o ajudante que instala como administrador |
-| `src/session.rs`, `src/portal.rs` | O que a sessão entrega ao compositor e aos aplicativos: tema, cor, teclado |
-| `src/energy.rs`, `src/outputs.rs`, `src/night.rs`, `src/autostart.rs` | Energia, monitores, luz noturna e aplicativos ao iniciar |
-| `src/areas.rs`, `src/shots.rs`, `src/slide.rs` | Áreas de trabalho, miniaturas e a troca com movimento |
-| `src/desk.rs` | Ícones na área de trabalho |
-| `src/level.rs` | Indicador de volume, brilho e luz do teclado |
-| `wind-ui/src/rise.rs`, `src/opening.rs` | O movimento do que abre e fecha, e a abertura da dock |
-| `src/clips.rs`, `src/drives.rs` | Super + V e pendrives |
-| `src/media.rs`, `src/player.rs` | Música: a conversa com os tocadores (MPRIS) e o cartão |
-| `src/seek.rs`, `src/cover.rs` | A barra do tempo, com a luz na ponta, e a busca segura da capa |
-| `src/weather.rs`, `src/weather_view.rs`, `src/keyring.rs` | Clima e a chave no chaveiro |
-| `src/report.rs` | Relato de erro |
-| `src/support.rs`, `src/helper.rs`, `src/pointer.rs` | Teclado na tela, leitor de tela, luz noturna e mouse pelo teclado |
-| `src/accounts.rs`, `src/store.rs`, `src/system.rs` | Contas e Nextcloud, a loja do GNOME e o que é baixado sob demanda |
-| `src/programs.rs`, `src/space.rs` | Aplicativos instalados e espaço em disco |
-| `idiomas/`, `wind-ui/idiomas/` | Tradução |
-| `src/files.rs`, `src/apps.rs` | Busca de arquivos e aplicativos |
-| `data/labwc/`, `data/themes/` | Configuração e moldura das janelas |
-| `publicar/` | Assinatura e releases; veja [publicar/LEIA-ME.md](publicar/LEIA-ME.md) |
-| `testes/` | Sessão sem monitor com Wi-Fi, Bluetooth e bateria simulados, e os testes de bloqueio, avisos e tela parada |
+| `src/dock.rs`, `src/menu.rs`, `src/island.rs` | The three parts of the interface |
+| `wind-ui/`, `data/style.css`, `data/cores/` | Library with the pieces common to all Wind programs: rows, switches, questions, icons, colors and translation |
+| `src/ui.rs` | What's only for the dock, the island and the panels |
+| `data/cores/` | The colors, one file per theme: `dark.css` (black), `escuro.css` (graphite) and `claro.css` |
+| `src/wl.rs` | Open windows and wallpaper, straight with the compositor |
+| `src/printers.rs` | Printers through CUPS, which only wakes when the page opens or something is printed |
+| `src/vpn.rs` | WireGuard and OpenVPN VPN through NetworkManager |
+| `src/net.rs`, `src/bt.rs`, `src/audio.rs`, `src/power.rs` | NetworkManager, BlueZ, PipeWire, power, brightness and session |
+| `src/notices.rs`, `src/tray.rs`, `src/awake.rs` | Notifications, tray and keep-awake requests |
+| `src/lock.rs`, `src/pam.rs`, `src/secret.rs` | Lock screen and password checking |
+| `src/greeter.rs`, `src/front.rs`, `data/entrada` | Login screen through greetd, and what it shares with the lock screen |
+| `src/polkit.rs`, `src/ask.rs`, `src/dialog.rs` | Administrator requests, password window and questions before shutting down |
+| `src/settings/` | The settings app, one page per file |
+| `src/updates.rs`, `data/atualizar/` | Updater and the helper that installs as administrator |
+| `src/session.rs`, `src/portal.rs` | What the session hands to the compositor and the apps: theme, color, keyboard |
+| `src/energy.rs`, `src/outputs.rs`, `src/night.rs`, `src/autostart.rs` | Power, displays, night light and apps at startup |
+| `src/areas.rs`, `src/shots.rs`, `src/slide.rs` | Workspaces, thumbnails and switching with motion |
+| `src/desk.rs` | Desktop icons |
+| `src/level.rs` | Volume, brightness and keyboard backlight indicator |
+| `wind-ui/src/rise.rs`, `src/opening.rs` | The motion of what opens and closes, and the dock opening |
+| `src/clips.rs`, `src/drives.rs` | Super + V and USB drives |
+| `src/media.rs`, `src/player.rs` | Music: the conversation with players (MPRIS) and the card |
+| `src/seek.rs`, `src/cover.rs` | The time bar, with the light at the tip, and safe cover fetching |
+| `src/weather.rs`, `src/weather_view.rs`, `src/keyring.rs` | Weather and the key in the keyring |
+| `src/report.rs` | Problem report |
+| `src/support.rs`, `src/helper.rs`, `src/pointer.rs` | On-screen keyboard, screen reader, night light and mouse from the keyboard |
+| `src/accounts.rs`, `src/store.rs`, `src/system.rs` | Accounts and Nextcloud, the GNOME store and what's downloaded on demand |
+| `src/programs.rs`, `src/space.rs` | Installed apps and disk space |
+| `idiomas/`, `wind-ui/idiomas/` | Translation |
+| `src/files.rs`, `src/apps.rs` | File and app search |
+| `data/labwc/`, `data/themes/` | Window config and frame |
+| `publicar/` | Signing and releases; see [publicar/LEIA-ME.md](publicar/LEIA-ME.md) |
+| `testes/` | Session with no monitor and simulated Wi-Fi, Bluetooth and battery, and the lock, notice and frozen-screen tests |
 
-## O que ainda não faz
+## What it doesn't do yet
 
-- Aplicativos antigos que só conhecem a bandeja do X11 (sem StatusNotifier) não aparecem na setinha.
-- O Google Drive não aparece nos arquivos: a peça do GNOME que fazia isso saiu e a nova ainda não foi lançada.
-- Wi-Fi de empresa (com usuário e senha) ainda precisa ser configurado por fora.
+- Old apps that only know the X11 tray (without StatusNotifier) don't show up in the little arrow.
+- Google Drive doesn't appear in files: the GNOME piece that did that is gone and the new one hasn't been released yet.
+- Company Wi-Fi (with user name and password) still needs to be set up from outside.
