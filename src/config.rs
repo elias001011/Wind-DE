@@ -73,7 +73,6 @@ pub struct Windows {
     pub maximize: bool,
     pub gap: i32,
     pub use_areas: bool,
-    pub areas: i32,
     pub icons: bool,
     pub icon_size: IconSize,
     /// Botões de fechar, minimizar e maximizar do lado esquerdo.
@@ -84,11 +83,12 @@ pub struct Windows {
 
 impl Windows {
     pub const GAP: std::ops::RangeInclusive<i32> = 0..=32;
-    pub const AREAS: std::ops::RangeInclusive<i32> = 2..=9;
+    /// O máximo de áreas. A pessoa só vê as que estão em uso.
+    pub const AREAS: i32 = 9;
 
     /// Quantas áreas o compositor deve ter.
     pub fn count(&self) -> i32 {
-        if self.use_areas { self.areas } else { 1 }
+        if self.use_areas { Self::AREAS } else { 1 }
     }
 }
 
@@ -183,6 +183,8 @@ pub struct Bar {
     pub hide: bool,
     /// Mostra o botão da Wind.
     pub start: bool,
+    /// Mostra o botão das áreas de trabalho.
+    pub areas: bool,
 }
 
 impl Bar {
@@ -192,7 +194,7 @@ impl Bar {
 
 impl Default for Bar {
     fn default() -> Self {
-        Bar { full: false, side: Side::Bottom, size: 68, clear: 0, hide: false, start: true }
+        Bar { full: false, side: Side::Bottom, size: 68, clear: 0, hide: false, start: true, areas: false }
     }
 }
 
@@ -511,6 +513,8 @@ fn parse() -> Data {
             clear: number("dock", "transparencia", 0, Bar::CLEAR),
             hide: flag("dock", "ocultar", false),
             start: flag("dock", "botao_wind", true),
+            // Sem áreas de trabalho o botão não teria o que mostrar.
+            areas: flag("dock", "botao_areas", false) && flag("areas", "usar", true),
         },
         language: pick(&Language::ALL, text("sistema", "idioma")),
         quick: pick(&Quick::ALL, text("dock", "atalhos")),
@@ -519,7 +523,6 @@ fn parse() -> Data {
             maximize: flag("janelas", "maximizar", true),
             gap: number("janelas", "espaco", 8, Windows::GAP),
             use_areas: flag("areas", "usar", true),
-            areas: number("areas", "quantidade", 4, Windows::AREAS),
             icons: flag("area_de_trabalho", "icones", false),
             icon_size: pick(&IconSize::ALL, text("area_de_trabalho", "tamanho")),
             left_buttons: flag("janelas", "botoes_a_esquerda", false),

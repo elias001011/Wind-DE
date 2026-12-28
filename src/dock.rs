@@ -15,6 +15,8 @@ use std::rc::Rc;
 pub struct Dock {
     pub window: gtk::ApplicationWindow,
     pub start: gtk::ToggleButton,
+    /// Abre a tela das áreas de trabalho. Só aparece se a pessoa quiser.
+    pub areas: gtk::ToggleButton,
     /// O que vai dentro da janela: a dock, ou a barra inteira com a ilha.
     pub shell: gtk::Box,
     pub pill: gtk::Box,
@@ -51,8 +53,16 @@ impl Dock {
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
             .build();
+        let areas = gtk::ToggleButton::builder()
+            .child(&ui::bar_icon("layers", 28))
+            .css_classes(["dock-item", "start"])
+            .tooltip_text(tr("Áreas de trabalho"))
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .build();
         let row = gtk::Box::builder().spacing(px(4)).build();
         pill.append(&start);
+        pill.append(&areas);
         pill.append(&row);
         window.set_child(Some(&Opening::new(&shell)));
 
@@ -62,6 +72,7 @@ impl Dock {
             pill,
             room: Cell::new(0),
             start,
+            areas,
             row,
             config,
             windows: RefCell::default(),
@@ -79,6 +90,7 @@ impl Dock {
         self.pill.set_orientation(ui::axis());
         self.row.set_orientation(ui::axis());
         self.start.set_visible(ui::look().start);
+        self.areas.set_visible(ui::look().areas);
         self.room.set(room);
         self.buttons.borrow_mut().clear();
         self.rebuild();
@@ -144,6 +156,7 @@ impl Dock {
         let me = self.clone();
         self.places.settle(move || {
             me.places.learn(me.active());
+            me.places.tidy(&me.all_windows());
             me.listeners.borrow().iter().for_each(|f| f());
         });
     }

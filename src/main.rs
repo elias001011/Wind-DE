@@ -67,6 +67,7 @@ mod session;
 mod settings;
 mod share;
 mod shots;
+mod slide;
 mod space;
 mod store;
 mod support;
@@ -92,11 +93,15 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 46] = [
+const COMMANDS: [&str; 50] = [
     "menu",
     "layouts",
     "fundo",
     "areas",
+    "area-anterior",
+    "area-proxima",
+    "levar-anterior",
+    "levar-proxima",
     "copiar",
     "monitor",
     "terminal",
@@ -145,6 +150,10 @@ const HELP: &str = "Uso: wind-shell [comando]
 Sem comando, inicia a interface. Com a interface aberta:
   menu           abre ou fecha o menu iniciar
   areas          mostra as áreas de trabalho e as janelas abertas
+  area-anterior, area-proxima
+                 vai para a área de trabalho ao lado
+  levar-anterior, levar-proxima
+                 vai para ela levando a janela em uso
   layouts        mostra como dividir a tela, para a janela em uso
   copiar         abre o histórico do copiar e colar
   super          faz o que estiver escolhido para a tecla Super
@@ -435,15 +444,19 @@ fn start(app: &gtk::Application) {
         Rc::new(move || menu().popup.toggle())
     };
     // A tela de áreas também nasce no primeiro uso.
+    let steps = areas::Steps::new(config.clone(), dock.clone(), screen.clone());
     let toggle_areas = {
-        let (app, dock, config, bars) = (app.clone(), dock.clone(), config.clone(), bars.clone());
+        let (app, dock, config, bars, steps) = (app.clone(), dock.clone(), config.clone(), bars.clone(), steps.clone());
         let made = std::cell::OnceCell::<Rc<areas::Areas>>::new();
         Rc::new(move || {
             made.get_or_init(|| {
                 let menu = get_menu.clone();
-                let a = areas::Areas::new(&app, config.clone(), dock.clone(), move |text| menu().search_for(text));
-                let bars = bars.clone();
-                a.popup.on_change(move |open| bars.above(open));
+                let a = areas::Areas::new(&app, config.clone(), dock.clone(), steps.clone(), move |text| menu().search_for(text));
+                let (bars, button) = (bars.clone(), dock.areas.clone());
+                a.popup.on_change(move |open| {
+                    bars.above(open);
+                    button.set_active(open);
+                });
                 a
             })
             .toggle()
@@ -468,6 +481,11 @@ fn start(app: &gtk::Application) {
         b.set_active(false);
         let what = c.get().menu.button;
         o(what);
+    });
+    let t = toggle_areas.clone();
+    dock.areas.connect_clicked(move |b| {
+        b.set_active(false);
+        t();
     });
     let t = toggle_panel.clone();
     island.button.connect_clicked(move |b| {
@@ -563,6 +581,15 @@ fn start(app: &gtk::Application) {
             move || c.toggle(what)
         }
     };
+    let s = steps.clone();
+    let walk = move |forward: bool| {
+        let s = s.clone();
+        move || s.go(forward)
+    };
+    let carry = move |forward: bool| {
+        let s = steps.clone();
+        move || s.take(forward)
+    };
     let i = island.clone();
     let light = move |step: f64| {
         let i = i.clone();
@@ -584,6 +611,10 @@ fn start(app: &gtk::Application) {
         ("menu", Box::new(move || toggle_menu()) as Box<dyn Fn()>),
         ("fundo", Box::new(move || ground.open())),
         ("areas", Box::new(move || toggle_areas())),
+        ("area-anterior", Box::new(walk(false))),
+        ("area-proxima", Box::new(walk(true))),
+        ("levar-anterior", Box::new(carry(false))),
+        ("levar-proxima", Box::new(carry(true))),
         ("layouts", Box::new(layouts)),
         ("copiar", Box::new(move || clips.toggle())),
         (

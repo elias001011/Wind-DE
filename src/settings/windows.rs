@@ -1,10 +1,9 @@
 //! Página Janelas e áreas: encaixe, espaço, áreas de trabalho e ícones no fundo.
 
-use super::{App, Card, choice, head, more, page, pick, range, switch_with, toggle};
+use super::{App, Card, head, more, page, pick, range, switch_with, toggle};
 use crate::config::{IconSize, Windows};
 use crate::i18n::tr;
 use gtk::prelude::*;
-use std::cell::Cell;
 use std::rc::Rc;
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
@@ -23,21 +22,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 
     root.append(&head(tr("Áreas de trabalho")));
     let card = Card::new();
-    let count = Rc::new(Cell::new(w.areas));
-    let (a, c) = (app.clone(), count.clone());
-    let many = choice(
-        Some("hash"),
-        tr("Quantidade"),
-        &w.areas.to_string(),
-        move || Windows::AREAS.map(|n| (n.to_string(), n == count.get())).collect(),
-        move |i| {
-            let n = Windows::AREAS.start() + i as i32;
-            c.set(n);
-            a.save("areas", "quantidade", &n.to_string());
-        },
-    );
-    many.set_visible(w.use_areas);
-    let (a, m) = (app.clone(), many.clone());
+    let a = app.clone();
     let keys = &app.config.get().keys;
     let hint = match (keys.shown("areas"), keys.is_changed("anterior") || keys.is_changed("proxima")) {
         (Some(k), false) => tf!("{} mostra todas. Super + Ctrl + setas troca de área.", k),
@@ -45,11 +30,10 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         _ => String::new(),
     };
     card.add(&switch_with(Some("layers"), tr("Usar áreas de trabalho"), &hint, w.use_areas, move |on| {
-        m.set_visible(on);
         a.save("areas", "usar", if on { "true" } else { "false" });
     }));
-    card.add(&many);
     root.append(&card.0);
+    root.append(&crate::ui::note(tr("Começa com uma. Ao usar a última, aparece outra vazia depois dela, e a que ficar vazia some.")));
 
     root.append(&head(tr("Área de trabalho")));
     let card = Card::new();

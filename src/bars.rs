@@ -218,7 +218,7 @@ impl Bars {
         // Dos dois lados da dock o espaço é o mesmo: os atalhos usam o que a ilha já toma ou um sexto da tela.
         self.quick.lay(island.max(length / 6));
         let quick = if self.quick.on() { self.quick.pill.measure(axis, -1).1 } else { 0 };
-        let start = if look.start { ui::bar_px(74) } else { ui::bar_px(20) };
+        let start = ui::bar_px(20 + 54 * (i32::from(look.start) + i32::from(look.areas)));
         let taken = if look.full { island + quick + px(24) } else { 2 * (island.max(quick) + px(24)) };
         self.dock.lay(length - taken - start);
     }

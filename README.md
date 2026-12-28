@@ -149,6 +149,8 @@ tamanho=68
 # em porcentagem
 transparencia=0
 ocultar=false
+# botão que abre as áreas de trabalho
+botao_areas=false
 
 [menu]
 favoritos=org.gnome.Ptyxis.desktop;steam.desktop;
@@ -217,7 +219,6 @@ mostrar_maxima_minima=true
 
 [areas]
 usar=true
-quantidade=4
 
 [tela]
 # minutos parado até a tela apagar; 0 nunca apaga. Não vale com jogo ou vídeo em tela cheia.

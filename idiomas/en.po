@@ -3505,3 +3505,18 @@ msgstr "The weather service is down right now (error {}). Trying again shortly."
 
 msgid "O serviço de clima recusou o pedido (erro {})."
 msgstr "The weather service refused the request (error {})."
+
+msgid "Área {}"
+msgstr "Workspace {}"
+
+msgid "vazia"
+msgstr "empty"
+
+msgid "Botão das áreas de trabalho"
+msgstr "Workspaces button"
+
+msgid "Abre todas as áreas e as janelas de cada uma."
+msgstr "Opens all workspaces and the windows in each one."
+
+msgid "Começa com uma. Ao usar a última, aparece outra vazia depois dela, e a que ficar vazia some."
+msgstr "It starts with one. When you use the last one, another empty one appears after it, and an empty one goes away."

@@ -46,6 +46,10 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         "ocultar",
     ));
     card.add(&toggle(app, "wind", tr("Mostrar o botão da Wind"), "", bar.start, "dock", "botao_wind"));
+    if app.config.get().windows.use_areas {
+        let hint = tr("Abre todas as áreas e as janelas de cada uma.");
+        card.add(&toggle(app, "layers", tr("Botão das áreas de trabalho"), hint, bar.areas, "dock", "botao_areas"));
+    }
     let always = app.config.get().open_always;
     card.add(&toggle(
         app,

@@ -66,10 +66,10 @@
 
     <!-- Áreas de trabalho: Super + Tab mostra todas, Ctrl + Super + setas troca, e com Shift leva a janela junto. -->
     <keybind key="W-Tab"><action name="Execute" command="wind-shell areas" /></keybind>
-    <keybind key="W-C-Left"><action name="GoToDesktop" to="left" wrap="no" /></keybind>
-    <keybind key="W-C-Right"><action name="GoToDesktop" to="right" wrap="no" /></keybind>
-    <keybind key="W-S-Left"><action name="SendToDesktop" to="left" follow="yes" wrap="no" /></keybind>
-    <keybind key="W-S-Right"><action name="SendToDesktop" to="right" follow="yes" wrap="no" /></keybind>
+    <keybind key="W-C-Left"><action name="Execute" command="wind-shell area-anterior" /></keybind>
+    <keybind key="W-C-Right"><action name="Execute" command="wind-shell area-proxima" /></keybind>
+    <keybind key="W-S-Left"><action name="Execute" command="wind-shell levar-anterior" /></keybind>
+    <keybind key="W-S-Right"><action name="Execute" command="wind-shell levar-proxima" /></keybind>
 
     <keybind allowWhenLocked="yes" key="XF86AudioRaiseVolume"><action name="Execute" command="wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+" /></keybind>
     <keybind allowWhenLocked="yes" key="XF86AudioLowerVolume"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-" /></keybind>

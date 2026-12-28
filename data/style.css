@@ -507,6 +507,7 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
 .wind-popup button.area { padding: 4px; border-radius: 18px; }
 .wind-popup button.area:hover { background-color: rgba(255, 255, 255, 0.25); }
 .wind-popup button.area.active { background-color: var(--w-accent-dark); }
+.wind-popup button.area:drop(active) { background-color: var(--w-accent-dark); }
 .area-desk { border-radius: 14px; }
 .area-mini { border-radius: 4px; }
 .area-plain { background-color: #1c1c20; }

@@ -26,22 +26,81 @@ const AREA: (i32, i32) = (208, 117);
 const CAPTION: i32 = 60;
 const GAP: i32 = 56;
 
-/// Em que área cada janela está.
+/// As áreas que existem e em qual cada janela está.
+///
+/// O compositor tem sempre o mesmo número de áreas, e a Wind mostra só as que estão em uso, como no COSMIC: começa com
+/// uma, há sempre uma vazia no fim quando a última tem janelas, e uma vazia some quando a pessoa sai dela. Assim uma
+/// área nasce e some sem o compositor ler a configuração de novo, e nenhuma janela troca de lugar.
 #[derive(Default)]
 pub struct Places {
+    /// Todas as do compositor.
     areas: RefCell<Vec<wl::Area>>,
+    /// As que existem para a pessoa, na ordem em que aparecem.
+    order: RefCell<Vec<u32>>,
     homes: RefCell<HashMap<u32, u32>>,
     round: Cell<u32>,
+    /// O que valia antes de a interface ser reiniciada, até as janelas aparecerem de novo.
+    past: RefCell<Option<Past>>,
+}
+
+/// Quais áreas existem: `order` é como estava, `all` são todas as do compositor e `busy` as que têm janela.
+fn existing(order: &[u32], all: &[u32], busy: impl Fn(u32) -> bool, active: Option<u32>) -> Vec<u32> {
+    let known = order.iter().filter(|a| all.contains(a));
+    let new = all.iter().filter(|a| !order.contains(a));
+    let mut out: Vec<u32> = known.chain(new).copied().filter(|a| busy(*a) || active == Some(*a)).collect();
+    // A vazia do fim. A que já estava lá continua sendo ela.
+    if out.last().is_none_or(|last| busy(*last)) {
+        let spare = order.iter().rev().chain(all).copied().find(|a| all.contains(a) && !out.contains(a));
+        out.extend(spare);
+    }
+    out
+}
+
+/// As áreas guardadas para quando a interface reinicia, pela posição de cada uma no compositor.
+#[derive(Default, PartialEq, Debug)]
+struct Past {
+    order: Vec<usize>,
+    /// Área, aplicativo e título de cada janela.
+    windows: Vec<(usize, String, String)>,
+}
+
+impl Past {
+    fn write(&self) -> String {
+        let order: Vec<_> = self.order.iter().map(usize::to_string).collect();
+        let clean = |t: &str| t.replace(['\t', '\n'], " ");
+        let lines = self.windows.iter().map(|(a, app, title)| format!("{a}\t{}\t{}\n", clean(app), clean(title)));
+        format!("{}\n{}", order.join(" "), lines.collect::<String>())
+    }
+
+    fn read(text: &str) -> Self {
+        let mut lines = text.lines();
+        let order = lines.next().unwrap_or_default().split(' ').filter_map(|n| n.parse().ok()).collect();
+        let window = |l: &str| {
+            let mut p = l.splitn(3, '\t');
+            Some((p.next()?.parse().ok()?, p.next()?.to_string(), p.next()?.to_string()))
+        };
+        Past { order, windows: lines.filter_map(window).collect() }
+    }
+
+    /// Fica na pasta da sessão, que some quando ela acaba.
+    fn file() -> std::path::PathBuf {
+        glib::user_runtime_dir().join("wind-areas")
+    }
 }
 
 impl Places {
     pub fn set_areas(&self, areas: Vec<wl::Area>) {
+        if self.areas.borrow().is_empty() {
+            let past = std::fs::read_to_string(Past::file()).map(|t| Past::read(&t)).unwrap_or_default();
+            *self.order.borrow_mut() = past.order.iter().filter_map(|i| areas.get(*i)).map(|a| a.id).collect();
+            *self.past.borrow_mut() = Some(past);
+        }
         *self.areas.borrow_mut() = areas;
     }
 
-    /// Janela que acabou de abrir: nasce na área em uso.
+    /// Janela que acabou de abrir: nasce na área em uso. As que já estavam abertas antes da interface esperam o `tidy`.
     pub fn born(&self, window: u32) {
-        if !self.homes.borrow().contains_key(&window) {
+        if self.past.borrow().is_none() && !self.areas.borrow().is_empty() && !self.homes.borrow().contains_key(&window) {
             self.learn(Some(window));
         }
     }
@@ -61,24 +120,85 @@ impl Places {
         });
     }
 
+    fn now(&self) -> Option<u32> {
+        self.areas.borrow().iter().find(|a| a.active).map(|a| a.id)
+    }
+
     /// `active` é a janela em uso.
     pub fn learn(&self, active: Option<u32>) {
-        let now = self.areas.borrow().iter().find(|a| a.active).map(|a| a.id);
-        if let (Some(w), Some(a)) = (active, now) {
+        if let (Some(w), Some(a)) = (active, self.now()) {
             self.homes.borrow_mut().insert(w, a);
         }
     }
 
-    /// A janela está na área em uso?
-    pub fn here(&self, window: u32) -> bool {
-        self.areas.borrow().iter().position(|a| a.active).unwrap_or(0) == self.of(window)
+    /// Depois de cada mudança: dá uma área às janelas que não têm e refaz a lista das áreas que existem.
+    pub fn tidy(&self, windows: &[(u32, String, wl::Window)]) {
+        let Some(now) = self.now() else { return };
+        let ids: Vec<u32> = self.areas.borrow().iter().map(|a| a.id).collect();
+        {
+            let mut homes = self.homes.borrow_mut();
+            let mut past = self.past.take().unwrap_or_default().windows;
+            for (id, _, w) in windows {
+                if !homes.contains_key(id) {
+                    let same = past.iter().position(|(_, app, title)| *app == w.app_id && *title == w.title);
+                    let same = same.or_else(|| past.iter().position(|(_, app, _)| *app == w.app_id));
+                    let home = same.and_then(|i| ids.get(past.remove(i).0).copied());
+                    homes.insert(*id, home.unwrap_or(now));
+                }
+            }
+            homes.retain(|id, _| windows.iter().any(|w| w.0 == *id));
+            let busy = |a: u32| homes.values().any(|h| *h == a);
+            let order = existing(&self.order.borrow(), &ids, busy, Some(now));
+            *self.order.borrow_mut() = order;
+        }
+        self.save(&ids, windows);
     }
 
-    /// Posição da área da janela na lista.
-    fn of(&self, window: u32) -> usize {
-        let areas = self.areas.borrow();
-        let home = self.homes.borrow().get(&window).and_then(|h| areas.iter().position(|a| a.id == *h));
-        home.or_else(|| areas.iter().position(|a| a.active)).unwrap_or(0)
+    fn save(&self, ids: &[u32], windows: &[(u32, String, wl::Window)]) {
+        thread_local!(static WRITTEN: RefCell<Past> = RefCell::default());
+        let at = |a: &u32| ids.iter().position(|i| i == a);
+        let homes = self.homes.borrow();
+        let of = |w: &(u32, String, wl::Window)| Some((at(homes.get(&w.0)?)?, w.2.app_id.clone(), w.2.title.clone()));
+        let past = Past { order: self.order.borrow().iter().filter_map(at).collect(), windows: windows.iter().filter_map(of).collect() };
+        WRITTEN.with_borrow_mut(|old| {
+            if *old != past {
+                let _ = std::fs::write(Past::file(), past.write());
+                *old = past;
+            }
+        });
+    }
+
+    /// As áreas que existem para a pessoa, em ordem.
+    pub fn shown(&self) -> Vec<wl::Area> {
+        let all = self.areas.borrow();
+        self.order.borrow().iter().filter_map(|id| all.iter().find(|a| a.id == *id)).cloned().collect()
+    }
+
+    /// A área ao lado da atual, para frente ou para trás.
+    pub fn beside(&self, forward: bool) -> Option<wl::Area> {
+        let shown = self.shown();
+        let at = shown.iter().position(|a| a.active)?;
+        shown.get(if forward { at + 1 } else { at.checked_sub(1)? }).cloned()
+    }
+
+    /// O número da área no compositor, que é o que as teclas de levar janela conhecem.
+    pub fn number(&self, area: u32) -> Option<usize> {
+        self.areas.borrow().iter().position(|a| a.id == area)
+    }
+
+    /// A janela foi levada para outra área.
+    pub fn moved(&self, window: u32, area: u32) {
+        self.homes.borrow_mut().insert(window, area);
+    }
+
+    /// A janela está na área em uso?
+    pub fn here(&self, window: u32) -> bool {
+        self.now().is_none_or(|now| self.of(window).is_none_or(|a| a == now))
+    }
+
+    /// A área da janela.
+    fn of(&self, window: u32) -> Option<u32> {
+        self.homes.borrow().get(&window).copied().or_else(|| self.now())
     }
 }
 
@@ -146,6 +266,67 @@ impl Pictures {
     }
 }
 
+/// Primeira das teclas que levam a janela em uso para uma área; as de antes são dos layouts.
+const FIRST_KEY: usize = 20;
+
+/// As teclas de levar janela, para a configuração do compositor.
+pub fn labwc() -> String {
+    let line = |(i, key): (usize, u32)| {
+        let action = format!("<action name=\"SendToDesktop\" to=\"{}\" follow=\"no\" />", i + 1);
+        format!("    <keybind key=\"{key:#x}\" layoutDependent=\"yes\">{action}</keybind>\n")
+    };
+    let keys: String = wl::KEYS.skip(FIRST_KEY).take(crate::config::Windows::AREAS as usize).enumerate().map(line).collect();
+    format!("  <keyboard>\n{keys}  </keyboard>\n")
+}
+
+/// Andar entre as áreas e levar janelas de uma para outra.
+pub struct Steps {
+    config: Config,
+    dock: Rc<Dock>,
+    screen: wl::Commands,
+}
+
+impl Steps {
+    pub fn new(config: Config, dock: Rc<Dock>, screen: wl::Commands) -> Rc<Self> {
+        Rc::new(Steps { config, dock, screen })
+    }
+
+    /// Vai para a área ao lado.
+    pub fn go(&self, forward: bool) {
+        self.dock.places.tidy(&self.dock.all_windows());
+        if let Some(area) = self.dock.places.beside(forward) {
+            self.enter(area, forward);
+        }
+    }
+
+    fn enter(&self, area: wl::Area, forward: bool) {
+        let moves = !self.config.get().look.still && gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
+        // Em tela cheia a foto ficaria por baixo do jogo.
+        if moves && !self.dock.fullscreen() {
+            crate::slide::go(area, forward, ui::look().side);
+        } else {
+            area.activate();
+        }
+    }
+
+    /// Leva a janela em uso para a área ao lado e vai junto.
+    pub fn take(&self, forward: bool) {
+        let places = &self.dock.places;
+        places.tidy(&self.dock.all_windows());
+        let (Some(id), Some(area)) = (self.dock.active(), places.beside(forward)) else { return };
+        self.send(id, area.id);
+        self.enter(area, forward);
+    }
+
+    /// Leva uma janela para uma área, sem ir junto.
+    fn send(&self, window: u32, area: u32) {
+        let all = self.dock.all_windows();
+        let (Some((_, _, w)), Some(n)) = (all.iter().find(|w| w.0 == window), self.dock.places.number(area)) else { return };
+        self.dock.places.moved(window, area);
+        self.screen.send(wl::Command::Press(Box::new(w.clone()), FIRST_KEY + n));
+    }
+}
+
 pub struct Areas {
     pub popup: Popup,
     config: Config,
@@ -159,12 +340,13 @@ pub struct Areas {
     /// A janela com o foco, para ele voltar a ela quando a tela é refeita.
     focus: Cell<Option<u32>>,
     opening: Cell<bool>,
+    steps: Rc<Steps>,
     search: Box<dyn Fn(&str)>,
 }
 
 impl Areas {
     /// `search` abre o menu iniciar já pesquisando o que foi digitado.
-    pub fn new(app: &gtk::Application, config: Config, dock: Rc<Dock>, search: impl Fn(&str) + 'static) -> Rc<Self> {
+    pub fn new(app: &gtk::Application, config: Config, dock: Rc<Dock>, steps: Rc<Steps>, search: impl Fn(&str) + 'static) -> Rc<Self> {
         let popup = Popup::new(app, "wind-areas", ui::Spot::Screen);
         let back = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_target(false).build();
         let column = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
@@ -198,6 +380,7 @@ impl Areas {
             small: RefCell::default(),
             focus: Cell::new(None),
             opening: Cell::new(false),
+            steps,
             search: Box::new(search),
         });
         let weak = Rc::downgrade(&me);
@@ -315,18 +498,18 @@ impl Areas {
             _ => ui::screen().unwrap_or((1920, 1080)),
         };
         let places = &self.dock.places;
-        let areas = places.areas.borrow().clone();
+        let areas = places.shown();
         let all = self.dock.all_windows();
-        let now = areas.iter().position(|a| a.active).unwrap_or(0);
 
         ui::clear(&self.strip);
-        self.strip.set_visible(areas.len() > 1);
-        if areas.len() > 1 {
+        let many = self.config.get().windows.use_areas;
+        self.strip.set_visible(many);
+        if many && !areas.is_empty() {
             // Com muitas áreas as miniaturas encolhem para caber.
             let most = (w - px(80)) / areas.len() as i32 - px(18);
             for (i, a) in areas.iter().enumerate() {
-                let own: Vec<_> = all.iter().filter(|w| places.of(w.0) == i).collect();
-                self.strip.append(&self.area(a, &own, px(AREA.0).min(most)));
+                let own: Vec<_> = all.iter().filter(|w| places.of(w.0) == Some(a.id)).collect();
+                self.strip.append(&self.area(a, i + 1, &own, px(AREA.0).min(most)));
             }
         }
 
@@ -336,8 +519,8 @@ impl Areas {
         if let Some(pill) = self.middle.next_sibling() {
             pill.set_margin_bottom(foot);
         }
-        let used = px(50) + foot + if areas.len() > 1 { px(40 + AREA.1) } else { 0 };
-        let mine: Vec<_> = all.iter().filter(|w| places.of(w.0) == now).collect();
+        let used = px(50) + foot + if many { px(40 + AREA.1) } else { 0 };
+        let mine: Vec<_> = all.iter().filter(|w| places.here(w.0)).collect();
         if mine.is_empty() {
             self.middle.append(&ui::label(tr("Nenhuma janela aberta aqui"), "area-empty"));
             self.strip.child_focus(gtk::DirectionType::TabForward);
@@ -364,7 +547,7 @@ impl Areas {
     }
 
     /// Miniatura de uma área, com as janelas dela.
-    fn area(self: &Rc<Self>, a: &wl::Area, windows: &[&(u32, String, wl::Window)], width: i32) -> gtk::Button {
+    fn area(self: &Rc<Self>, a: &wl::Area, number: usize, windows: &[&(u32, String, wl::Window)], width: i32) -> gtk::Button {
         let height = width * AREA.1 / AREA.0;
         let desk = gtk::Overlay::builder().overflow(gtk::Overflow::Hidden).css_classes(["area-desk"]).build();
         desk.set_size_request(width, height);
@@ -384,16 +567,30 @@ impl Areas {
             }
             desk.add_overlay(&grid);
         }
-        let b = gtk::Button::builder().child(&desk).css_classes(["area"]).tooltip_text(&a.name).valign(gtk::Align::Start).build();
+        let name = tf!("Área {}", number);
+        let b = gtk::Button::builder().child(&desk).css_classes(["area"]).tooltip_text(&name).valign(gtk::Align::Start).build();
         if a.active {
             b.add_css_class("active");
         }
         let count = match windows.len() {
-            0 => "vazia".into(),
+            0 => tr("vazia").into(),
             1 => tr("1 janela").into(),
             n => tf!("{} janelas", n),
         };
-        b.update_property(&[gtk::accessible::Property::Label(&format!("{}, {count}", a.name))]);
+        b.update_property(&[gtk::accessible::Property::Label(&format!("{name}, {count}"))]);
+        // Soltar uma janela em outra área leva ela para lá.
+        if !a.active {
+            let drop = gtk::DropTarget::new(glib::Type::U32, gdk::DragAction::MOVE);
+            let (area, weak) = (a.id, Rc::downgrade(self));
+            drop.connect_drop(move |_, value, _, _| match (weak.upgrade(), value.get::<u32>()) {
+                (Some(me), Ok(window)) => {
+                    me.send(window, area);
+                    true
+                }
+                _ => false,
+            });
+            b.add_controller(drop);
+        }
         let (area, weak) = (a.clone(), Rc::downgrade(self));
         b.connect_clicked(move |_| match weak.upgrade() {
             // A área em que já se está: volta para ela.
@@ -405,6 +602,25 @@ impl Areas {
             None => {}
         });
         b
+    }
+
+    /// Leva uma janela para outra área com esta tela aberta.
+    fn send(self: &Rc<Self>, window: u32, area: u32) {
+        use gtk4_layer_shell::{KeyboardMode, LayerShell};
+        // A janela só fica em uso, para a tecla valer nela, com o teclado solto por esta tela.
+        self.popup.window.set_keyboard_mode(KeyboardMode::None);
+        if let Some(d) = gdk::Display::default() {
+            d.sync();
+        }
+        self.steps.send(window, area);
+        let me = self.clone();
+        glib::timeout_add_local_once(Duration::from_millis(120), move || {
+            me.popup.window.set_keyboard_mode(KeyboardMode::Exclusive);
+            me.dock.places.tidy(&me.dock.all_windows());
+            if me.popup.is_open() {
+                me.fill();
+            }
+        });
     }
 
     fn card(self: &Rc<Self>, id: u32, key: &str, win: &wl::Window, (w, h): (i32, i32)) -> (gtk::Overlay, gtk::Button) {
@@ -452,6 +668,20 @@ impl Areas {
             glib::Propagation::Proceed
         });
         button.add_controller(keys);
+        if self.config.get().windows.use_areas {
+            let drag = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
+            // Antes do botão, que ficaria com o clique para ele.
+            drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+            drag.set_content(Some(&gdk::ContentProvider::for_value(&id.to_value())));
+            let small = self.pictures.show(id, key, (px(140), px(140) * h / w.max(1)), "area-shot");
+            drag.connect_drag_begin(move |_, d| {
+                d.set_hotspot(px(70), px(40));
+                if let Ok(icon) = gtk::DragIcon::for_drag(d).downcast::<gtk::DragIcon>() {
+                    icon.set_child(Some(&small));
+                }
+            });
+            button.add_controller(drag);
+        }
 
         let card = gtk::Overlay::builder().child(&button).css_classes(["area-card"]).valign(gtk::Align::Center).build();
         let close = ui::icon_button("close", px(16), tr("Fechar"), "area-close");
@@ -507,6 +737,36 @@ mod tests {
             let rows: Vec<_> = fit.chunks(cols).map(|l| l.iter().map(|s| s.1).max().unwrap() + 60).collect();
             assert!(rows.iter().sum::<i32>() + 28 * (rows.len() as i32 - 1) <= 640, "{n} {rows:?}");
         }
+    }
+
+    #[test]
+    fn areas_como_no_cosmic() {
+        let all: Vec<u32> = (1..=9).collect();
+        let see = |order: &[u32], busy: &[u32], active| existing(order, &all, |a| busy.contains(&a), Some(active));
+        // Começa com uma. Com a primeira janela, nasce uma vazia no fim.
+        assert_eq!(see(&[], &[], 1), [1]);
+        assert_eq!(see(&[1], &[1], 1), [1, 2]);
+        // Na vazia do fim não nasce outra até ela ter janela.
+        assert_eq!(see(&[1, 2], &[1], 2), [1, 2]);
+        assert_eq!(see(&[1, 2], &[1, 2], 2), [1, 2, 3]);
+        // Uma vazia no meio fica enquanto a pessoa está nela, e some depois, sem mexer nas outras.
+        assert_eq!(see(&[1, 2, 3, 4], &[1, 3], 2), [1, 2, 3, 4]);
+        assert_eq!(see(&[1, 2, 3, 4], &[1, 3], 3), [1, 3, 4]);
+        // A que sumiu volta a servir, mas no fim.
+        assert_eq!(see(&[1, 3, 4], &[1, 3, 4], 4), [1, 3, 4, 2]);
+        // Fechou tudo: volta a ser uma.
+        assert_eq!(see(&[1, 3, 4], &[], 3), [3]);
+        // Todas ocupadas: não há de onde tirar outra.
+        assert_eq!(see(&all, &all, 9), all);
+    }
+
+    #[test]
+    fn areas_voltam_depois_de_reiniciar() {
+        let past = Past { order: vec![0, 4, 2], windows: vec![(4, "a.b".into(), "Um\ttítulo".into()), (0, String::new(), String::new())] };
+        let back = Past::read(&past.write());
+        assert_eq!(back.order, past.order);
+        assert_eq!(back.windows, [(4, "a.b".into(), "Um título".into()), (0, String::new(), String::new())]);
+        assert_eq!(Past::read(""), Past::default());
     }
 
     #[test]

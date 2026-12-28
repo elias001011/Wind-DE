@@ -106,6 +106,7 @@ fn write(config: &Config) -> io::Result<bool> {
     let (rc, changed_keys) = if stock { d.keys.apply(&rc) } else { (rc, String::new()) };
     let extra = windows(&d.windows)
         + &crate::layouts::labwc()
+        + &crate::areas::labwc()
         + &font(&d.look)
         + &icons(&wind_ui::icons::theme(wind_ui::icons::settings().as_ref(), &d.look))
         + &magnifier(d.magnifier)
@@ -204,7 +205,7 @@ fn windows(w: &Windows) -> String {
     let range = if w.snap { 10 } else { 0 };
     format!(
         "  <core><gap>{}</gap></core>\n  <snapping><range inner=\"{range}\" outer=\"{range}\" /><topMaximize>{}</topMaximize></snapping>\n  \
-         <desktops number=\"{}\" prefix=\"{}\" popupTime=\"700\" />\n{}",
+         <desktops number=\"{}\" prefix=\"{}\" popupTime=\"0\" />\n{}",
         w.gap,
         yes(w.maximize),
         w.count(),
