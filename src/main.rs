@@ -39,6 +39,7 @@ mod keyring;
 mod keys;
 mod language;
 mod layouts;
+mod level;
 mod lock;
 mod markup;
 mod media;
@@ -93,7 +94,7 @@ use wind_ui::{colors, icon, icons};
 const ID: &str = "io.github.elias001011.Wind";
 const OPEN: &str = "abrir";
 /// Comandos que a interface aberta atende.
-const COMMANDS: [&str; 50] = [
+const COMMANDS: [&str; 54] = [
     "menu",
     "layouts",
     "fundo",
@@ -118,6 +119,10 @@ const COMMANDS: [&str; 50] = [
     "reiniciar",
     "sair",
     "botao-ligar",
+    "som-mais",
+    "som-menos",
+    "som-mudo",
+    "microfone",
     "brilho-mais",
     "brilho-menos",
     "luz-teclado-mais",
@@ -170,6 +175,8 @@ Sem comando, inicia a interface. Com a interface aberta:
   desligar, reiniciar, sair
                  pergunta antes de cada um
   botao-ligar    faz o que estiver escolhido para o botão de ligar
+  som-mais, som-menos, som-mudo, microfone
+                 muda o volume em 5%, tira e devolve o som, liga e desliga o microfone
   brilho-mais, brilho-menos
                  muda o brilho da tela em 5%
   tocar, proxima, anterior
@@ -590,6 +597,11 @@ fn start(app: &gtk::Application) {
         let s = steps.clone();
         move || s.take(forward)
     };
+    let (i, mic) = (island.clone(), island.clone());
+    let sound = move |step: Option<f64>| {
+        let i = i.clone();
+        move || i.step_sound(step)
+    };
     let i = island.clone();
     let light = move |step: f64| {
         let i = i.clone();
@@ -667,6 +679,10 @@ fn start(app: &gtk::Application) {
         ("reiniciar", Box::new(|| dialog::confirm(power::Action::Restart))),
         ("sair", Box::new(|| dialog::confirm(power::Action::Exit))),
         ("botao-ligar", Box::new(move || rules.power_button())),
+        ("som-mais", Box::new(sound(Some(0.05)))),
+        ("som-menos", Box::new(sound(Some(-0.05)))),
+        ("som-mudo", Box::new(sound(None))),
+        ("microfone", Box::new(move || mic.turn_mic())),
         ("brilho-mais", Box::new(light(0.05))),
         ("brilho-menos", Box::new(light(-0.05))),
         ("tocar", Box::new(music("PlayPause"))),

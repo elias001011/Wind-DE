@@ -6,6 +6,7 @@ use crate::clock::{self, Clock};
 use crate::drives::{Drive, Drives};
 use crate::i18n::tr;
 use crate::icon::{self, Icon};
+use crate::level::Level;
 use crate::media::Media;
 use crate::notices::Notices;
 use crate::opening::Opening;
@@ -240,6 +241,10 @@ pub struct Island {
     glow_round: Cell<u32>,
     /// Último nível que a Wind viu, para saber se o próprio notebook já atendeu a tecla.
     glow_seen: Cell<Option<u32>>,
+    /// O indicador das teclas.
+    level: Rc<Level>,
+    /// O volume pedido pela última tecla e quando: com a tecla segura, o sistema ainda não contou a mudança.
+    asked: Cell<Option<(f64, std::time::Instant)>>,
     /// Último nível aceso, para onde a tecla de ligar volta.
     glow_lit: Cell<u32>,
     grid: gtk::Box,
@@ -278,6 +283,14 @@ pub struct Island {
     pub pill: gtk::Box,
     line: gtk::Box,
     time: gtk::Label,
+}
+
+fn sound_icon(volume: f64) -> &'static str {
+    match volume {
+        v if v <= 0.0 => "volume-mute",
+        v if v < 0.45 => "volume-low",
+        _ => "volume",
+    }
 }
 
 /// Uma linha por pendrive ligado: o clique abre a pasta, o botão libera para tirar.
@@ -546,6 +559,8 @@ impl Island {
             light_round: Cell::default(),
             glow,
             glow_round: Cell::default(),
+            level: Level::new(app),
+            asked: Cell::default(),
             glow_seen: Cell::new(power::glow().and_then(|g| g.now())),
             glow_lit: Cell::default(),
             grid,
@@ -598,6 +613,16 @@ impl Island {
         });
         sound.connect();
         *me.audio.borrow_mut() = Some(sound);
+        if let Some(g) = power::glow() {
+            let weak = Rc::downgrade(&me);
+            let light = g.clone();
+            g.watch(move || {
+                if let (Some(me), Some(now)) = (weak.upgrade(), light.now()) {
+                    me.show_glow(&light, now);
+                    me.level.show("glow", now as f64 / light.max as f64);
+                }
+            });
+        }
         let start = me.clone();
         glib::spawn_future_local(async move { start.watch_system(c).await });
         me
@@ -1097,11 +1122,7 @@ impl Island {
             if (self.volume.scale.value() - shown).abs() > 0.011 {
                 self.volume.set(shown);
             }
-            let icon = match shown {
-                v if v <= 0.0 => "volume-mute",
-                v if v < 0.45 => "volume-low",
-                _ => "volume",
-            };
+            let icon = sound_icon(shown);
             self.volume.icon.set(icon);
             self.sound_icon.set(icon);
         }
@@ -1144,6 +1165,36 @@ impl Island {
             });
         }
         self.p_sound.say(if s.sinks.is_empty() { tr("Nenhuma saída de som encontrada.") } else { "" });
+    }
+
+    /// Teclas de volume do teclado. Sem degrau, tira ou devolve o som.
+    pub fn step_sound(&self, step: Option<f64>) {
+        let audio = self.audio.borrow();
+        let Some((a, c)) = audio.as_ref().and_then(|a| Some((a, a.state().current()?.clone()))) else { return };
+        let Some(step) = step else {
+            self.asked.set(None);
+            a.toggle_mute();
+            let v = if c.muted { c.volume.min(1.0) } else { 0.0 };
+            return self.level.show(sound_icon(v), v);
+        };
+        let recent = self.asked.get().filter(|(_, at)| at.elapsed() < Duration::from_millis(400)).map(|(v, _)| v);
+        // Baixar o volume de quem está sem som não devolve o som.
+        let now = recent.unwrap_or(if c.muted && step < 0.0 { 0.0 } else { c.volume });
+        let v = (now + step).clamp(0.0, 1.0);
+        if !(c.muted && step < 0.0) {
+            self.asked.set(Some((v, std::time::Instant::now())));
+            a.set_volume(v);
+        }
+        self.level.show(sound_icon(v), v);
+    }
+
+    /// A tecla do microfone.
+    pub fn turn_mic(&self) {
+        let audio = self.audio.borrow();
+        let Some((a, muted)) = audio.as_ref().and_then(|a| Some((a, a.state().mic?))) else { return };
+        a.toggle_mic();
+        let (icon, text) = if muted { ("mic", tr("Microfone ligado")) } else { ("mic-off", tr("Microfone desligado")) };
+        self.level.say(icon, text);
     }
 
     // Brilho.
@@ -1209,12 +1260,14 @@ impl Island {
         glib::timeout_add_local_once(Duration::from_millis(40), move || {
             let Some((g, now)) = power::glow().and_then(|g| Some((g.clone(), g.now()?))) else { return };
             if g.by_itself() && me.glow_seen.get().is_some_and(|seen| seen != now) {
-                return me.show_glow(&g, now);
+                me.show_glow(&g, now);
+                return me.level.show("glow", now as f64 / g.max as f64);
             }
             me.seen_glow(now);
             let next = g.turn(now, me.glow_lit.get(), turn);
             me.show_glow(&g, next);
             me.set_glow(next);
+            me.level.show("glow", next as f64 / g.max as f64);
         });
     }
 
@@ -1262,6 +1315,7 @@ impl Island {
             let v = (me.light.scale.value() + step).clamp(0.0, 1.0);
             me.light.set(v);
             me.set_light(v);
+            me.level.show("sun", v);
         });
     }
 

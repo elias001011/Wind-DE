@@ -306,6 +306,33 @@ impl Glow {
         self.dir.join("brightness_hw_changed").exists()
     }
 
+    /// Avisa quando o próprio notebook muda a luz: em alguns a tecla nem chega ao sistema. A espera fica parada no
+    /// kernel, que só acorda nessa hora.
+    pub fn watch(&self, f: impl Fn() + 'static) {
+        use std::io::{Read, Seek};
+        use std::os::fd::AsRawFd;
+        let Ok(mut file) = std::fs::File::open(self.dir.join("brightness_hw_changed")) else { return };
+        let (tx, rx) = async_channel::bounded(1);
+        std::thread::spawn(move || {
+            loop {
+                // Ler de novo é o que prepara o próximo aviso. Antes da primeira mudança não há o que ler.
+                let _ = file.rewind();
+                let _ = file.read(&mut [0; 16]);
+                let mut fd = libc::pollfd { fd: file.as_raw_fd(), events: libc::POLLPRI | libc::POLLERR, revents: 0 };
+                let woke = unsafe { libc::poll(&mut fd, 1, -1) };
+                // O teclado saiu, ou não é um arquivo que avisa.
+                if woke < 1 || fd.revents & libc::POLLPRI == 0 || tx.send_blocking(()).is_err() {
+                    return;
+                }
+            }
+        });
+        gtk::glib::spawn_future_local(async move {
+            while rx.recv().await.is_ok() {
+                f();
+            }
+        });
+    }
+
     /// Um degrau das teclas: de um em um quando há poucos níveis.
     pub fn step(&self) -> u32 {
         (self.max / 10).max(1)
