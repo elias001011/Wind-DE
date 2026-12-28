@@ -39,6 +39,9 @@ pub struct Places {
     order: RefCell<Vec<u32>>,
     homes: RefCell<HashMap<u32, u32>>,
     round: Cell<u32>,
+    /// A janela que acabou de ser levada para outra área. O compositor ainda pode dizer por um tempo que ela está em
+    /// uso, e isso não quer dizer que ela esteja aqui.
+    sent: Cell<Option<u32>>,
     /// O que valia antes de a interface ser reiniciada, até as janelas aparecerem de novo.
     past: RefCell<Option<Past>>,
 }
@@ -95,7 +98,11 @@ impl Places {
             *self.order.borrow_mut() = past.order.iter().filter_map(|i| areas.get(*i)).map(|a| a.id).collect();
             *self.past.borrow_mut() = Some(past);
         }
+        let before = self.now();
         *self.areas.borrow_mut() = areas;
+        if self.now() != before {
+            self.sent.set(None);
+        }
     }
 
     /// Janela que acabou de abrir: nasce na área em uso. As que já estavam abertas antes da interface esperam o `tidy`.
@@ -126,9 +133,12 @@ impl Places {
 
     /// `active` é a janela em uso.
     pub fn learn(&self, active: Option<u32>) {
-        if let (Some(w), Some(a)) = (active, self.now()) {
-            self.homes.borrow_mut().insert(w, a);
+        let (Some(w), Some(a)) = (active, self.now()) else { return };
+        if self.sent.get() == Some(w) {
+            return;
         }
+        self.sent.set(None);
+        self.homes.borrow_mut().insert(w, a);
     }
 
     /// Depois de cada mudança: dá uma área às janelas que não têm e refaz a lista das áreas que existem.
@@ -189,6 +199,7 @@ impl Places {
     /// A janela foi levada para outra área.
     pub fn moved(&self, window: u32, area: u32) {
         self.homes.borrow_mut().insert(window, area);
+        self.sent.set(Some(window));
     }
 
     /// A janela está na área em uso?
