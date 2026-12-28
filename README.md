@@ -4,7 +4,7 @@ Ambiente gráfico leve para Linux, feito para jogos e simplicidade: a interface 
 
 - **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
 - **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima, se você ligar, fica em um quadro ao lado do relógio ou em uma pílula junto dos botões, com previsão e alertas ao clicar.
-- **Áreas de trabalho** com miniatura das janelas e busca. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
+- **Áreas de trabalho** com miniatura das janelas e busca. Começa com uma; ao usar a última nasce outra vazia depois dela, até nove, e a que fica vazia some quando se sai dela. Arrastar uma janela até uma miniatura leva ela para lá. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
 - **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, VPN, Bluetooth e energia. O tocador de música fica num cartão solto, junto do painel, e a nota da ilha abre só ele.
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
 - **Bandeja**: aplicativos em segundo plano, como Steam e Discord. A setinha só aparece quando há algum.
@@ -348,7 +348,10 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/updates.rs`, `data/atualizar/` | Atualizador e o ajudante que instala como administrador |
 | `src/session.rs`, `src/portal.rs` | O que a sessão entrega ao compositor e aos aplicativos: tema, cor, teclado |
 | `src/energy.rs`, `src/outputs.rs`, `src/night.rs`, `src/autostart.rs` | Energia, monitores, luz noturna e aplicativos ao iniciar |
-| `src/areas.rs`, `src/shots.rs`, `src/desk.rs` | Áreas de trabalho, miniaturas e ícones na área de trabalho |
+| `src/areas.rs`, `src/shots.rs`, `src/slide.rs` | Áreas de trabalho, miniaturas e a troca com movimento |
+| `src/desk.rs` | Ícones na área de trabalho |
+| `src/level.rs` | Indicador de volume, brilho e luz do teclado |
+| `wind-ui/src/rise.rs`, `src/opening.rs` | O movimento do que abre e fecha, e a abertura da dock |
 | `src/clips.rs`, `src/drives.rs` | Super + V e pendrives |
 | `src/media.rs`, `src/player.rs` | Música: a conversa com os tocadores (MPRIS) e o cartão |
 | `src/seek.rs`, `src/cover.rs` | A barra do tempo, com a luz na ponta, e a busca segura da capa |

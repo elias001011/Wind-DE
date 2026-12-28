@@ -301,8 +301,8 @@ impl Steps {
 
     fn enter(&self, area: wl::Area, forward: bool) {
         let moves = !self.config.get().look.still && gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
-        // Em tela cheia a foto ficaria por baixo do jogo.
-        if moves && !self.dock.fullscreen() {
+        // Em tela cheia a foto ficaria por baixo do jogo, e a tela de áreas já mostra para onde se foi.
+        if moves && !self.dock.fullscreen() && !ui::screen_busy() {
             crate::slide::go(area, forward, ui::look().side);
         } else {
             area.activate();

@@ -319,6 +319,11 @@ pub fn corner_busy() -> bool {
     POPUPS.with_borrow(|all| all.iter().any(|p| p.is_open() && p.spot == Spot::Corner))
 }
 
+/// A tela de áreas está aberta?
+pub fn screen_busy() -> bool {
+    POPUPS.with_borrow(|all| all.iter().any(|p| p.is_open() && p.spot == Spot::Screen))
+}
+
 type Listeners = Rc<RefCell<Vec<Box<dyn Fn(bool)>>>>;
 type Gone = Rc<RefCell<Vec<Box<dyn Fn()>>>>;
 
