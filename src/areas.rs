@@ -626,19 +626,24 @@ impl Areas {
     /// Leva uma janela para outra área com esta tela aberta.
     fn send(self: &Rc<Self>, window: u32, area: u32) {
         use gtk4_layer_shell::{KeyboardMode, LayerShell};
-        // A janela só fica em uso, para a tecla valer nela, com o teclado solto por esta tela.
+        // A janela só fica em uso, para a tecla valer nela, depois que o compositor tirou o teclado desta tela.
         self.popup.window.set_keyboard_mode(KeyboardMode::None);
-        if let Some(d) = gdk::Display::default() {
-            d.sync();
-        }
-        self.steps.send(window, area);
-        let me = self.clone();
-        glib::timeout_add_local_once(Duration::from_millis(120), move || {
-            me.popup.window.set_keyboard_mode(KeyboardMode::Exclusive);
-            me.dock.places.tidy(&me.dock.all_windows());
-            if me.popup.is_open() {
-                me.fill();
+        let (me, tries) = (self.clone(), Cell::new(0));
+        glib::timeout_add_local(Duration::from_millis(12), move || {
+            tries.set(tries.get() + 1);
+            if me.popup.window.is_active() && tries.get() < 40 {
+                return glib::ControlFlow::Continue;
             }
+            me.steps.send(window, area);
+            let me = me.clone();
+            glib::timeout_add_local_once(Duration::from_millis(120), move || {
+                if me.popup.is_open() {
+                    me.popup.window.set_keyboard_mode(KeyboardMode::Exclusive);
+                    me.dock.places.tidy(&me.dock.all_windows());
+                    me.fill();
+                }
+            });
+            glib::ControlFlow::Break
         });
     }
 

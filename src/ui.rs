@@ -606,6 +606,16 @@ impl Popup {
         busy_changed();
     }
 
+    /// Fecha sem movimento, para o que vem em seguida já encontrar as outras janelas livres.
+    pub fn close_now(&self) {
+        if self.open.replace(false) {
+            self.rise.settle();
+            self.vanish();
+            self.notify();
+            busy_changed();
+        }
+    }
+
     fn vanish(&self) {
         self.window.set_visible(false);
         // Solta também a imagem do tamanho da tela que a janela guardava.

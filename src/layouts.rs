@@ -315,7 +315,7 @@ impl Layouts {
             self.used.borrow_mut().push(id);
         }
         self.moving.set(true);
-        self.popup.close();
+        self.popup.close_now();
         // O compositor precisa saber que esta tela saiu, para a janela poder ficar em uso.
         if let Some(d) = gdk::Display::default() {
             d.sync();
