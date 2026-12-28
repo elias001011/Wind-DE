@@ -3,8 +3,10 @@
   --w-bg: #1b1c20;
   --w-list: #151619;
   --w-up: #282930;
-  --w-hover: #34353d;
-  --w-press: #40414a;
+  --w-touch: #24252a;
+  --w-open: #2b2c32;
+  --w-hover: #30313a;
+  --w-press: #393a43;
   --w-track: #3a3b43;
   --w-float: #232429;
   --w-edge: rgba(255, 255, 255, 0.07);
@@ -12,5 +14,5 @@
   --w-fg: #f1f1f4;
   --w-dim: #a3a4ad;
   --w-alert: #ffb224;
-  --w-shadow: rgba(0, 0, 0, 0.34);
+  --w-shadow: rgba(0, 0, 0, 0.20);
 }

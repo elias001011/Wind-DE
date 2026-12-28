@@ -42,12 +42,12 @@
 .dock.vertical, .island.vertical { padding: 10Bx 0; }
 .wind-bar .dock-item { border-radius: 18Bx; }
 .wind-bar .dock-item image { margin: 4Bx; }
-.wind-bar .dock-item:hover { background-color: var(--w-up); }
+.wind-bar .dock-item:hover { background-color: var(--w-touch); }
 .wind-bar .dock-item:active { background-color: var(--w-hover); }
 .wind-bar .start { min-width: 56Bx; min-height: 56Bx; }
 .wind-bar .horizontal > .start { margin-right: 4Bx; }
 .wind-bar .vertical > .start { margin-bottom: 4Bx; }
-.wind-bar .start:checked { background-color: var(--w-hover); }
+.wind-bar .start:checked { background-color: var(--w-open); }
 .dot { min-width: 5px; min-height: 4px; border-radius: 9px; background-color: var(--w-dim); transition: min-width 120ms ease-out, min-height 120ms ease-out; }
 .vertical .dot { min-width: 4px; min-height: 5px; }
 .to-bottom .dot { margin-bottom: -4px; }
@@ -66,8 +66,8 @@
 .wind-bar .alone { padding: 0; }
 .wind-bar .alone > .island-part { min-width: 54Bx; min-height: 54Bx; margin: 7Bx; }
 .wind-bar .sharing { color: var(--w-accent); }
-.wind-bar .island-part:hover { background-color: var(--w-up); }
-.wind-bar .island-part:checked { background-color: var(--w-hover); }
+.wind-bar .island-part:hover { background-color: var(--w-touch); }
+.wind-bar .island-part:checked { background-color: var(--w-open); }
 .island-time { font-size: 20Bx; font-weight: 600; font-feature-settings: "tnum"; }
 .news { min-width: 10Bx; min-height: 10Bx; border-radius: 99px; background-color: var(--w-accent); margin: 11Bx 8Bx 0 0; }
 
@@ -93,7 +93,7 @@ entry selection, text selection { background-color: alpha(var(--w-accent), 0.35)
 
 .section { font-size: 16px; font-weight: 600; margin: 18px 0 0 10px; }
 .wind-popup button.fav { border-radius: 18px; padding: 8px 0 6px; }
-.wind-popup button.fav:hover { background-color: var(--w-up); }
+.wind-popup button.fav:hover { background-color: var(--w-touch); }
 .wind-popup button.fav:active { background-color: var(--w-hover); }
 .fav-name { font-size: 13.5px; line-height: 1.1; }
 
@@ -109,7 +109,7 @@ entry selection, text selection { background-color: alpha(var(--w-accent), 0.35)
 .sky-text.dim { font-weight: 400; color: var(--w-dim); }
 .sky-alarm { font-size: 14.5px; font-weight: 600; }
 .wind-popup button.sky { background-color: var(--w-list); }
-.wind-popup button.sky:hover { background-color: var(--w-up); }
+.wind-popup button.sky:hover { background-color: var(--w-touch); }
 .wind-popup button.sky.alarmed { box-shadow: inset 0 0 0 1px var(--w-alert); }
 .wind-popup button.sky-card { padding: 12px 16px; border-radius: 18px; }
 .wind-popup button.sky-focus { padding: 14px 20px; border-radius: 20px; }
@@ -143,7 +143,7 @@ entry selection, text selection { background-color: alpha(var(--w-accent), 0.35)
 .weather-head-text { font-size: 14.5px; font-weight: 600; color: var(--w-dim); }
 .weather-hour { min-width: 52px; padding: 4px 0; }
 .wind-popup .weather-credit { margin-top: 8px; padding: 4px 10px; border-radius: 10px; font-size: 13px; font-weight: 400; color: var(--w-dim); }
-.wind-popup .weather-credit:hover { background-color: var(--w-up); }
+.wind-popup .weather-credit:hover { background-color: var(--w-touch); }
 
 .session { margin-left: 8px; }
 .wind-popup button.round-action { min-width: 44px; min-height: 44px; border-radius: 999px; background-color: var(--w-up); }
@@ -153,13 +153,13 @@ entry selection, text selection { background-color: alpha(var(--w-accent), 0.35)
 
 .all-apps { border-radius: 20px; background-color: var(--w-list); padding: 8px 0 0; }
 .wind-popup .order { margin: 0 8px 2px; padding: 0 12px; min-height: 40px; border-radius: 12px; }
-.wind-popup .order:hover { background-color: var(--w-up); }
+.wind-popup .order:hover { background-color: var(--w-touch); }
 .order-text { font-size: 16px; font-weight: 600; }
 .order > box > widget { color: var(--w-dim); }
 
 .apps { all: unset; padding: 0 8px 10px; }
 .apps > row { all: unset; border-radius: 12px; }
-.apps > row.activatable:hover { background-color: var(--w-up); }
+.apps > row.activatable:hover { background-color: var(--w-touch); }
 .apps > row.activatable:active { background-color: var(--w-hover); }
 .apps > row:selected { background-color: var(--w-hover); }
 .apps > row:focus-visible { outline: 2px solid var(--w-accent); outline-offset: -2px; }
@@ -177,14 +177,15 @@ scrollbar slider:hover { background-color: var(--w-dim); }
 scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shadow: none; }
 
 /* Painel do sistema */
-.system-panel { border-radius: 26px; padding: 19px 23px 23px; }
+.system-panel { border-radius: 28px; padding: 21px 24px 24px; }
 .panel-date { font-size: 16px; font-weight: 600; }
 .panel-battery { font-size: 14.5px; font-weight: 400; color: var(--w-dim); }
 .wind-popup .slider-icon, .wind-popup .slider-more, .wind-popup .round { min-width: 35px; min-height: 35px; border-radius: 99px; }
 .wind-popup .slider-icon { margin-left: -7px; }
+.wind-popup .slider-more.open { background-color: var(--w-touch); }
 .wind-popup .slider-more { margin-right: -7px; color: var(--w-dim); }
 .wind-popup .round { margin-left: -7px; }
-.wind-popup .slider-icon:hover, .wind-popup .slider-more:hover, .wind-popup .round:hover { background-color: var(--w-up); }
+.wind-popup .slider-icon:hover, .wind-popup .slider-more:hover, .wind-popup .round:hover { background-color: var(--w-touch); }
 .slider-row:disabled { opacity: 0.4; }
 .slider-row scale { all: unset; min-height: 35px; }
 /* O preenchido termina no meio da ponta em qualquer valor, e a ponta não passa do trilho. */
@@ -193,15 +194,26 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .slider-row scale > trough > slider { all: unset; margin: 0 -4.5px; min-width: 9px; min-height: 9px; border-radius: 99px; background-color: var(--w-accent); }
 .slider-row scale:focus-visible > trough { outline: 2px solid var(--w-accent); outline-offset: 3px; }
 
-.tile { border-radius: 99px; min-height: 46px; background-color: var(--w-up); transition: background-color 120ms ease-out; }
+.tile { border-radius: 99px; min-height: 48px; background-color: var(--w-up); transition: background-color 120ms ease-out; }
 .tile.on { background-color: var(--w-accent); color: var(--w-on-accent); }
-.wind-popup .tile-main { padding: 0 4px 0 14px; border-radius: 99px; }
-.wind-popup .tile-main:last-child { padding-right: 14px; }
-.wind-popup .tile-more { min-width: 34px; border-radius: 0 99px 99px 0; color: var(--w-dim); }
+.wind-popup .tile-main { padding: 0 4px 0 16px; border-radius: 99px; }
+.wind-popup .tile-main:last-child { padding-right: 16px; }
+/* O realce cobre o botão inteiro, e a seta tem o círculo dela: nenhuma borda cortada no meio. */
+.wind-popup .tile:hover { background-color: var(--w-hover); }
+.wind-popup .tile.on:hover { background-color: color-mix(in srgb, var(--w-on-accent) 7%, var(--w-accent)); }
+.wind-popup .tile-more { min-width: 36px; min-height: 36px; margin: 6px; border-radius: 99px; color: var(--w-dim); }
 .wind-popup .tile.on .tile-more { color: alpha(var(--w-on-accent), 0.7); }
-.wind-popup .tile-main:hover, .wind-popup .tile-more:hover { background-color: var(--w-hover); }
-.wind-popup .tile.on .tile-main:hover, .wind-popup .tile.on .tile-more:hover { background-color: alpha(var(--w-on-accent), 0.10); }
+.wind-popup .tile-more:hover, .wind-popup .tile-more.open { background-color: alpha(var(--w-fg), 0.07); }
+.wind-popup .tile.on .tile-more:hover, .wind-popup .tile.on .tile-more.open { background-color: alpha(var(--w-on-accent), 0.10); }
 .wind-popup .tile.on button:focus-visible { outline-color: var(--w-on-accent); }
+/* A gaveta com as opções, dentro do próprio painel. */
+.drawer { border-radius: 20px; padding: 12px 8px 8px; background-color: var(--w-list); }
+.drawer-title { font-size: 15px; font-weight: 600; margin: 0 12px 6px; }
+.drawer .group { margin: 6px 12px 0; }
+.wind-popup .drawer .choice { padding: 6px 12px; }
+.drawer .dim { margin: 4px 12px 8px; }
+.turns > * { transition: transform 180ms ease-out; }
+.turns.open > * { transform: rotate(90deg); }
 .tile-title { font-size: 15px; }
 
 .media { border-radius: 18px; padding: 9px; background-color: var(--w-up); }
@@ -211,7 +223,7 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .wind-popup .round:disabled { opacity: 0.35; }
 
 /* O tocador, no cartão solto. */
-.music-card { border-radius: 26px; padding: 20px 23px 13px; }
+.music-card { border-radius: 28px; padding: 21px 24px 14px; }
 .player-art { border-radius: 13px; background-color: var(--w-up); }
 .player-title { font-size: 17px; font-weight: 650; }
 .player-artist { font-size: 14px; font-weight: 400; color: var(--w-dim); margin-top: 3px; }
@@ -242,7 +254,7 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .page-title { font-size: 16px; font-weight: 600; }
 .group { font-size: 14px; font-weight: 600; color: var(--w-dim); margin: 8px 12px 2px; }
 .wind-popup .choice { border-radius: 12px; padding: 8px 12px; min-height: 26px; }
-.wind-popup .choice:hover { background-color: var(--w-up); }
+.wind-popup .choice:hover { background-color: var(--w-touch); }
 .wind-popup .choice:active { background-color: var(--w-hover); }
 .wind-popup .choice:disabled { opacity: 0.45; }
 .password { all: unset; margin: 4px 0 6px; padding: 0 16px; min-height: 42px; border-radius: 99px; color: var(--w-fg); caret-color: var(--w-fg); background-color: var(--w-up); }
@@ -257,12 +269,12 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .wind-popup .pill-button.strong:hover { background-color: var(--w-accent-up); }
 .wind-popup .pill-button:disabled { opacity: 0.5; }
 .wind-popup .text-button { padding: 4px 10px; margin-right: -10px; border-radius: 9px; color: var(--w-dim); font-size: 15px; }
-.wind-popup .text-button:hover { background-color: var(--w-up); color: var(--w-fg); }
+.wind-popup .text-button:hover { background-color: var(--w-touch); color: var(--w-fg); }
 
 /* Lista do botão de atalhos */
 .quick-list { padding: 10px; }
 .wind-popup button.quick-row { min-height: 46px; padding: 0 14px; border-radius: 18px; }
-.wind-popup button.quick-row:hover { background-color: var(--w-up); }
+.wind-popup button.quick-row:hover { background-color: var(--w-touch); }
 .wind-popup button.quick-row:active { background-color: var(--w-hover); }
 .quick-name { font-size: 16px; }
 .quick-keys { font-size: 13.5px; font-weight: 400; color: var(--w-dim); }
@@ -301,7 +313,7 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 /* Bandeja */
 .tray { border-radius: 25px; padding: 9px; }
 .wind-popup .tray-item { min-width: 54px; min-height: 54px; border-radius: 17px; }
-.wind-popup .tray-item:hover { background-color: var(--w-up); }
+.wind-popup .tray-item:hover { background-color: var(--w-touch); }
 .wind-popup .tray-item:active { background-color: var(--w-hover); }
 
 /* Tela de bloqueio e senha de administrador */
@@ -334,7 +346,7 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .ask-field text > placeholder { color: var(--w-dim); opacity: 1; font-weight: 400; }
 .wind-popup .ask .pill-button { min-height: 46px; }
 .wind-popup button.ask-icon { min-height: 44px; border-radius: 14px; color: var(--w-dim); }
-.wind-popup button.ask-icon:hover { background-color: var(--w-up); }
+.wind-popup button.ask-icon:hover { background-color: var(--w-touch); }
 .wind-popup button.ask-icon:checked { background-color: var(--w-hover); color: var(--w-fg); }
 .ask-keys { font-size: 21px; font-weight: 600; padding: 20px; border-radius: 14px; background-color: var(--w-up); }
 .ask-keys:focus { box-shadow: inset 0 0 0 2px var(--w-accent); outline: none; }
@@ -342,7 +354,7 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 
 /* Configurações. As medidas seguem as da interface: tela de 1080 linhas. */
 .wind-settings { background-color: var(--w-bg); color: var(--w-fg); }
-.wind-settings.csd { border-radius: 24px; box-shadow: 0 0 0 1px var(--w-edge), 0 6px 22px var(--w-shadow); margin: 14Px 20Px 26Px; }
+.wind-settings.csd { border-radius: 24px; box-shadow: 0 0 0 1px var(--w-edge), 0 4px 18px var(--w-shadow); margin: 14Px 20Px 26Px; }
 .wind-settings.csd:backdrop { box-shadow: 0 0 0 1px var(--w-edge), 0 3px 12px var(--w-shadow); }
 .wind-settings.csd.maximized, .wind-settings.csd.fullscreen, .wind-settings.csd.tiled { border-radius: 0; box-shadow: none; margin: 0; }
 .ask-scroll { border-radius: 14px; background-color: var(--w-up); }
@@ -376,14 +388,14 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .set-title { font-size: 21.5px; font-weight: 600; padding: 24px 110px 18px 4px; }
 .set-buttons { margin: 21px 18px 0; }
 .wind-popup .set-more { min-height: 36px; padding: 0 14px; margin: 18px 0 8px 6px; border-radius: 99px; font-size: 14px; color: var(--w-dim); }
-.wind-popup .set-more:hover, .wind-popup .set-more:checked { background-color: var(--w-up); color: var(--w-fg); }
+.wind-popup .set-more:hover, .wind-popup .set-more:checked { background-color: var(--w-touch); color: var(--w-fg); }
 .wind-popup .set-window { min-width: 32px; min-height: 32px; border-radius: 99px; color: var(--w-dim); }
-.wind-popup .set-window:hover { background-color: var(--w-up); color: var(--w-fg); }
+.wind-popup .set-window:hover { background-color: var(--w-touch); color: var(--w-fg); }
 .set-page { padding: 0 0 28px; }
 .set-head { font-size: 14.5px; font-weight: 600; color: var(--w-dim); margin: 26px 4px 12px; }
 .set-head:first-child { margin-top: 4px; }
 .wind-settings button.set-link { margin: 0 2px 6px; padding: 5px 12px; border-radius: 99px; font-size: 14px; font-weight: 600; }
-.wind-settings button.set-link:hover { background-color: var(--w-up); }
+.wind-settings button.set-link:hover { background-color: var(--w-touch); }
 .wind-settings button.set-link:disabled { opacity: 0.45; }
 .set-card { background-color: var(--w-list); border-radius: 18px; }
 .set-gap { margin-top: 14px; }
@@ -412,7 +424,7 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .wind-popup button.set-star:hover { background-color: var(--w-hover); }
 .wind-popup button.set-star:checked { color: var(--w-accent); }
 .wind-popup .set-choice { border-radius: 18px; }
-.wind-popup .set-choice:hover { background-color: var(--w-up); }
+.wind-popup .set-choice:hover { background-color: var(--w-touch); }
 .wind-popup .set-choice:hover .set-value { color: var(--w-fg); }
 .set-block { padding: 14px 16px 15px; }
 .set-block .set-detail { margin: 13px 4px 0; }
@@ -422,7 +434,7 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .wind-popup .set-segment:checked { background-color: var(--w-accent); color: var(--w-on-accent); font-weight: 600; }
 .wind-popup .set-segment:checked:focus-visible { outline-color: var(--w-on-accent); outline-offset: -4px; }
 .wind-popup .set-theme { padding: 14px 16px; border-radius: 18px; background-color: var(--w-list); box-shadow: inset 0 0 0 2px transparent; }
-.wind-popup .set-theme:hover { background-color: var(--w-up); }
+.wind-popup .set-theme:hover { background-color: var(--w-touch); }
 .wind-popup .set-theme:checked { box-shadow: inset 0 0 0 2px var(--w-accent); }
 .wind-popup .set-theme:focus-visible { outline-offset: 2px; }
 .set-view { border-radius: 10px; background-color: var(--w-track); }
@@ -453,7 +465,7 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .wind-popup .set-wall:checked { outline: 3px solid var(--w-accent); outline-offset: -3px; }
 .wind-popup .set-wall:focus-visible { outline: 3px solid var(--w-accent); outline-offset: 2px; }
 .wind-popup .set-plus { border-radius: 14px; background-color: var(--w-list); color: var(--w-dim); font-size: 13.5px; }
-.wind-popup .set-plus:hover { background-color: var(--w-up); color: var(--w-fg); }
+.wind-popup .set-plus:hover { background-color: var(--w-touch); color: var(--w-fg); }
 .set-round { min-width: 44px; min-height: 44px; border-radius: 99px; background-color: var(--w-up); }
 .set-progress { margin-top: 9px; }
 .set-progress.full > trough > progress { background-color: var(--w-alert); }
@@ -499,7 +511,7 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
 .area-mini { border-radius: 4px; }
 .area-plain { background-color: #1c1c20; }
 .wind-popup button.area-window { border-radius: 16px; }
-.area-shot { border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.area-shot { border-radius: 14px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28); }
 .wind-popup button.area-window:focus-visible { outline: none; }
 .wind-popup button.area-window:focus-visible .area-shot { outline: 3px solid var(--w-accent-dark); outline-offset: 3px; }
 .wind-popup button.area-window:hover .area-shot { outline: 3px solid rgba(255, 255, 255, 0.4); outline-offset: 3px; }
@@ -523,14 +535,14 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
   background-color: var(--w-bg);
   color: var(--w-fg);
 }
-.wind-popup button.area-search:hover { background-color: var(--w-up); }
+.wind-popup button.area-search:hover { background-color: var(--w-touch); }
 
 /* Layouts de janela. */
 .layout-bar {
   padding: 5px;
   border-radius: 16px;
   background-color: var(--w-bg);
-  box-shadow: inset 0 0 0 1px var(--w-edge), 0 4px 18px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 1px var(--w-edge), 0 3px 14px rgba(0, 0, 0, 0.26);
 }
 .wind-popup button.layout-spot { all: unset; }
 .layout-part { border-radius: 5px; background-color: var(--w-track); }
@@ -550,7 +562,7 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
   padding: 8px;
   border-radius: 999px;
   background-color: var(--w-bg);
-  box-shadow: inset 0 0 0 1px var(--w-edge), 0 4px 18px rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 1px var(--w-edge), 0 3px 14px rgba(0, 0, 0, 0.26);
   transition: opacity 90ms ease-out;
 }
 .capture-kinds { padding: 3px; border-radius: 99px; background-color: var(--w-list); }
@@ -558,7 +570,7 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
 .wind-popup button.capture-pick { min-height: 44px; padding: 0 16px 0 14px; border-radius: 99px; color: var(--w-dim); }
 .wind-popup button.capture-extra { min-width: 44px; min-height: 44px; border-radius: 99px; color: var(--w-dim); }
 .wind-popup button.capture-kind:hover, .wind-popup button.capture-pick:hover, .wind-popup button.capture-extra:hover { color: var(--w-fg); }
-.wind-popup button.capture-pick:hover, .wind-popup button.capture-extra:hover { background-color: var(--w-up); }
+.wind-popup button.capture-pick:hover, .wind-popup button.capture-extra:hover { background-color: var(--w-touch); }
 .wind-popup button.capture-kind:checked { background-color: var(--w-press); color: var(--w-fg); }
 .wind-popup button.capture-pick:checked { background-color: var(--w-up); color: var(--w-fg); }
 .wind-popup button.capture-extra:checked { background-color: var(--w-accent); color: var(--w-on-accent); }

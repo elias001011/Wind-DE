@@ -16,10 +16,10 @@ window.button.spacing: 4
 window.button.hover.bg.corner-radius: 14
 window.active.button.unpressed.image.color: #ffffff
 window.inactive.button.unpressed.image.color: #8a8a8a
-window.active.shadow.size: 40
-window.inactive.shadow.size: 24
-window.active.shadow.color: #00000070
-window.inactive.shadow.color: #00000048
+window.active.shadow.size: 30
+window.inactive.shadow.size: 18
+window.active.shadow.color: #00000044
+window.inactive.shadow.color: #0000002c
 menu.width.min: 180
 menu.width.max: 320
 menu.border.width: 1
@@ -28,7 +28,7 @@ menu.items.padding.x: 14
 menu.items.padding.y: 8
 menu.items.bg.color: #0e0e0e
 menu.items.text.color: #ffffff
-menu.items.active.bg.color: #2a2a2a
+menu.items.active.bg.color: #1f1f22
 menu.items.active.text.color: #ffffff
 menu.separator.color: #333333
 osd.bg.color: #000000
@@ -37,7 +37,7 @@ osd.border.width: 1
 osd.label.text.color: #ffffff
 osd.window-switcher.style-thumbnail.padding: 14
 osd.window-switcher.style-thumbnail.item.padding: 10
-osd.window-switcher.style-thumbnail.item.active.bg.color: #ffffff26
+osd.window-switcher.style-thumbnail.item.active.bg.color: #ffffff1a
 osd.window-switcher.style-thumbnail.item.active.border.color: #ffffff
 osd.window-switcher.style-thumbnail.item.active.border.width: 2
 snapping.overlay.edge.bg.color: #ffffff30

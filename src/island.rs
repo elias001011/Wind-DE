@@ -20,7 +20,9 @@ use std::future::Future;
 use std::rc::Rc;
 use std::time::Duration;
 
-const WIDTH: i32 = 357;
+const WIDTH: i32 = 396;
+/// O vão entre os botões do painel.
+const GAP: i32 = 10;
 
 /// Botão rápido: a parte da esquerda liga e desliga, a seta abre as opções.
 struct Tile {
@@ -45,7 +47,8 @@ impl Tile {
         root.append(&main);
         let more = more.then(|| {
             let b = ui::icon_button("next", px(16), &tf!("Opções de {}", title), "tile-more");
-            b.set_valign(gtk::Align::Fill);
+            b.set_valign(gtk::Align::Center);
+            b.add_css_class("turns");
             root.append(&b);
             b
         });
@@ -87,6 +90,7 @@ impl Slider {
         scale.set_increments(0.05, 0.1);
         scale.update_property(&[gtk::accessible::Property::Label(tip)]);
         let more = ui::icon_button("next", px(16), tr("Opções de som"), "slider-more");
+        more.add_css_class("turns");
         root.append(&button);
         root.append(&scale);
         root.append(&more);
@@ -118,8 +122,12 @@ impl Slider {
     }
 }
 
-/// Tela interna com título, botão de voltar e uma lista de escolhas.
+/// As opções de um botão: uma gaveta que se abre embaixo dele, dentro do próprio painel.
 struct Page {
+    id: &'static str,
+    root: gtk::Revealer,
+    /// Rola quando não cabe na tela.
+    scroll: gtk::ScrolledWindow,
     list: gtk::Box,
     /// Perguntas do pareamento, acima da lista.
     ask: gtk::Box,
@@ -127,32 +135,19 @@ struct Page {
 }
 
 impl Page {
-    fn new(stack: &gtk::Stack, id: &str, title: &str) -> Self {
-        let root = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).build();
-        let head = gtk::Box::builder().spacing(px(7)).build();
-        let back = ui::icon_button("back", px(16), tr("Voltar"), "round");
-        let st = stack.downgrade();
-        back.connect_clicked(move |_| {
-            if let Some(s) = st.upgrade() {
-                s.set_visible_child_name("main");
-            }
-        });
-        head.append(&back);
-        let t = ui::label(title, "page-title");
-        t.set_hexpand(true);
-        head.append(&t);
-        root.append(&head);
+    fn new(id: &'static str, title: &str) -> Self {
+        let inside = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["drawer"]).build();
+        inside.append(&ui::label(title, "drawer-title"));
         let ask = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).visible(false).build();
-        root.append(&ask);
+        inside.append(&ask);
         let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
-        root.append(
-            &gtk::ScrolledWindow::builder()
-                .child(&list)
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .propagate_natural_height(true)
-                .max_content_height(px(440))
-                .build(),
-        );
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(&list)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(px(320))
+            .build();
+        inside.append(&scroll);
         let note = ui::label("", "dim");
         note.set_wrap(true);
         // Recado comprido quebra a linha em vez de alargar o painel.
@@ -160,9 +155,30 @@ impl Page {
         note.set_hexpand(true);
         note.set_ellipsize(gtk::pango::EllipsizeMode::None);
         note.set_visible(false);
-        root.append(&note);
-        stack.add_named(&root, Some(id));
-        Page { list, ask, note }
+        inside.append(&note);
+        // O vão de cima faz parte da gaveta: fechada, ela não ocupa nada.
+        inside.set_margin_top(px(GAP));
+        let root = gtk::Revealer::builder()
+            .child(&inside)
+            .transition_type(gtk::RevealerTransitionType::SlideDown)
+            .transition_duration(200)
+            .visible(false)
+            .build();
+        root.connect_child_revealed_notify(|r| r.set_visible(r.reveals_child()));
+        Page { id, root, scroll, list, ask, note }
+    }
+
+    fn open(&self, on: bool) {
+        if on {
+            self.root.set_visible(true);
+        }
+        self.root.set_reveal_child(on);
+    }
+
+    /// Fecha sem animação, com o painel já fora da tela.
+    fn shut(&self) {
+        self.root.set_reveal_child(false);
+        self.root.set_visible(false);
     }
 
     fn say(&self, text: &str) {
@@ -211,7 +227,10 @@ pub struct Island {
     alone: Cell<bool>,
     bus: RefCell<Option<gio::DBusConnection>>,
     audio: RefCell<Option<Rc<Audio>>>,
-    stack: gtk::Stack,
+    /// A gaveta aberta, ou nada.
+    page: Cell<&'static str>,
+    /// Os botões que estão no painel, na ordem.
+    shown: RefCell<Vec<usize>>,
     volume: Slider,
     light: Slider,
     light_how: RefCell<Option<power::Light>>,
@@ -223,7 +242,7 @@ pub struct Island {
     glow_seen: Cell<Option<u32>>,
     /// Último nível aceso, para onde a tecla de ligar volta.
     glow_lit: Cell<u32>,
-    grid: gtk::Grid,
+    grid: gtk::Box,
     media: Rc<Media>,
     /// Vive com a ilha: é quem avisa quando um pendrive chega.
     _drives: Rc<Drives>,
@@ -297,6 +316,19 @@ fn fill_drives(root: &gtk::Box, drives: &Rc<Drives>, list: &[Drive], popup: &Pop
                 row.append(&eject);
             }
             root.append(&row);
+        }
+    }
+}
+
+/// Tira da caixa em que está, para entrar em outra.
+trait Loose {
+    fn unparent_from_box(&self);
+}
+
+impl<T: IsA<gtk::Widget>> Loose for T {
+    fn unparent_from_box(&self) {
+        if let Some(b) = self.parent().and_downcast::<gtk::Box>() {
+            b.remove(self);
         }
     }
 }
@@ -414,14 +446,6 @@ impl Island {
 
         popup.panel.add_css_class("system-panel");
         popup.panel.set_size_request(px(WIDTH), -1);
-        let stack = gtk::Stack::builder()
-            .vhomogeneous(false)
-            .interpolate_size(true)
-            .transition_type(gtk::StackTransitionType::SlideLeftRight)
-            .transition_duration(140)
-            .build();
-        popup.panel.append(&stack);
-
         let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         let head = gtk::Box::builder().spacing(px(10)).margin_bottom(px(9)).build();
         let date = ui::label("", "panel-date");
@@ -461,12 +485,14 @@ impl Island {
                 show(playing.get());
             }
         });
-        media.root.set_size_request(px(WIDTH) - px(46), -1);
+        media.root.set_size_request(px(WIDTH) - px(48), -1);
         popup.set_float(&media.root, "music-card");
         main.append(&volume.root);
+        let p_sound = Page::new("sound", tr("Som"));
+        main.append(&p_sound.root);
         main.append(&light.root);
         main.append(&glow.root);
-        let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(9)).column_spacing(px(9)).margin_top(px(14)).build();
+        let grid = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_top(px(15 - GAP)).build();
         main.append(&grid);
         let sticks = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).margin_top(px(12)).build();
         main.append(&sticks);
@@ -486,7 +512,7 @@ impl Island {
         note.set_ellipsize(gtk::pango::EllipsizeMode::None);
         note.set_visible(false);
         main.append(&note);
-        stack.add_named(&main, Some("main"));
+        popup.panel.append(&main);
 
         let asked = Rc::new(std::cell::Cell::new(false));
         share.connect_clicked(move |b| {
@@ -537,13 +563,14 @@ impl Island {
             t_shot: Tile::new("capture", tr("Capturar"), false),
             t_plane: Tile::new("plane", tr("Modo avião"), false),
             t_vpn: Tile::new("shield", "VPN", true),
-            p_sound: Page::new(&stack, "sound", tr("Som")),
-            p_wifi: Page::new(&stack, "wifi", "Wi-Fi"),
-            p_bt: Page::new(&stack, "bluetooth", "Bluetooth"),
-            p_energy: Page::new(&stack, "energy", tr("Energia")),
-            p_vpn: Page::new(&stack, "vpn", "VPN"),
+            p_sound,
+            p_wifi: Page::new("wifi", "Wi-Fi"),
+            p_bt: Page::new("bluetooth", "Bluetooth"),
+            p_energy: Page::new("energy", tr("Energia")),
+            p_vpn: Page::new("vpn", "VPN"),
             vpns: RefCell::default(),
-            stack,
+            page: Cell::new(""),
+            shown: RefCell::default(),
             net: RefCell::default(),
             wifi_error: RefCell::default(),
             bt: RefCell::default(),
@@ -749,13 +776,10 @@ impl Island {
         let me = Rc::downgrade(self);
         self.t_net.more.as_ref().unwrap().connect_clicked(move |_| {
             let Some(me) = me.upgrade() else { return };
-            let wifi = me.net.borrow().wifi_device;
-            if wifi {
-                me.open_wifi()
-            } else {
-                me.fill_vpn()
+            let page = if me.net.borrow().wifi_device { "wifi" } else { "vpn" };
+            if me.toggle_page(page) {
+                if page == "wifi" { me.open_wifi() } else { me.fill_vpn() }
             }
-            me.stack.set_visible_child_name(if wifi { "wifi" } else { "vpn" });
         });
         let me = Rc::downgrade(self);
         self.t_vpn.main.connect_clicked(move |_| {
@@ -812,7 +836,7 @@ impl Island {
                 let next = if p.active == "performance" { "balanced" } else { "performance" };
                 if !p.all.iter().any(|x| x == next) {
                     // Nem todo processador oferece os três modos: mostra os que existem.
-                    return me.stack.set_visible_child_name("energy");
+                    return me.show_page("energy");
                 }
                 me.report(&me.t_energy, power::set_profile(&c, next).await);
                 me.refresh_energy(&c).await;
@@ -845,19 +869,81 @@ impl Island {
         });
     }
 
-    /// O aparelho saiu com a página dele aberta: volta ao começo.
+    fn pages(&self) -> [&Page; 5] {
+        [&self.p_sound, &self.p_wifi, &self.p_bt, &self.p_energy, &self.p_vpn]
+    }
+
+    /// Abre uma gaveta e fecha a que estava aberta. Vazio fecha todas.
+    fn show_page(&self, page: &'static str) {
+        if self.page.replace(page) == page {
+            return;
+        }
+        let room = self.room();
+        for p in self.pages() {
+            let on = p.id == page;
+            if on {
+                p.scroll.set_max_content_height(room);
+            }
+            p.open(on);
+        }
+        self.point();
+    }
+
+    /// Clicar na seta de novo fecha. Diz se abriu.
+    fn toggle_page(&self, page: &'static str) -> bool {
+        let open = self.page.get() != page;
+        self.show_page(if open { page } else { "" });
+        open
+    }
+
+    /// A seta de quem está aberto aponta para baixo.
+    fn point(&self) {
+        let page = self.page.get();
+        let net = if self.net.borrow().wifi_device { "wifi" } else { "vpn" };
+        let arrows = [
+            (Some(&self.volume.more), "sound"),
+            (self.t_net.more.as_ref(), net),
+            (self.t_bt.more.as_ref(), "bluetooth"),
+            (self.t_energy.more.as_ref(), "energy"),
+            (self.t_vpn.more.as_ref(), "vpn"),
+        ];
+        for (b, id) in arrows {
+            let Some(b) = b else { continue };
+            let on = id == page;
+            if on {
+                b.add_css_class("open")
+            } else {
+                b.remove_css_class("open")
+            }
+            b.update_state(&[gtk::accessible::State::Expanded(Some(on))]);
+        }
+    }
+
+    /// Quanto a lista de uma gaveta pode crescer sem o painel sair da tela.
+    fn room(&self) -> i32 {
+        let Some((_, high)) = ui::screen() else { return px(320) };
+        let tall = |w: &gtk::Widget| if w.is_visible() { w.measure(gtk::Orientation::Vertical, -1).1 } else { 0 };
+        let open: i32 = self.pages().iter().map(|p| tall(p.root.upcast_ref())).sum();
+        let player = tall(self.media.root.upcast_ref()) + px(50);
+        let used = tall(self.popup.panel.upcast_ref()) - open + if self.media.root.is_visible() { player } else { 0 };
+        // A barra, os vãos e o que a gaveta tem além da lista.
+        (high - used - px(68 + 36 + 60)).clamp(px(130), px(340))
+    }
+
+    /// O aparelho saiu com a gaveta dele aberta.
     fn leave(&self, page: &str) {
-        if self.stack.visible_child_name().is_some_and(|p| p == page) {
-            self.stack.set_visible_child_name("main");
+        if self.page.get() == page {
+            self.show_page("");
         }
     }
 
     fn goto(self: &Rc<Self>, b: &gtk::Button, page: &'static str, before: impl Fn(&Rc<Self>) + 'static) {
         let me = Rc::downgrade(self);
         b.connect_clicked(move |_| {
-            if let Some(me) = me.upgrade() {
+            if let Some(me) = me.upgrade()
+                && me.toggle_page(page)
+            {
                 before(&me);
-                me.stack.set_visible_child_name(page);
             }
         });
     }
@@ -899,9 +985,9 @@ impl Island {
 
     fn opened(self: &Rc<Self>) {
         self.note.set_visible(false);
-        self.stack.set_transition_duration(0);
-        self.stack.set_visible_child_name("main");
-        self.stack.set_transition_duration(140);
+        self.page.set("");
+        self.pages().iter().for_each(|p| p.shut());
+        self.point();
         self.t_net.main.grab_focus();
         self.layout();
 
@@ -958,34 +1044,43 @@ impl Island {
     fn layout(&self) {
         let (wifi, blue) = (self.net.borrow().wifi_device, self.bt.borrow().adapter.is_some());
         self.t_plane.set((wifi || blue) && !self.radios_on(), tr("Desliga o Wi-Fi e o Bluetooth"));
-        let show: Vec<&Tile> = [
-            (&self.t_net, true),
-            (&self.t_bt, blue),
-            (&self.t_energy, self.t_energy.works.get()),
-            (&self.t_mic, self.t_mic.works.get()),
-            (&self.t_plane, wifi || blue),
-            (&self.t_vpn, !self.vpns.borrow().is_empty()),
-            (&self.t_shot, true),
+        let vpn = !self.vpns.borrow().is_empty();
+        // Sem o botão da VPN, as opções dela saem do botão da rede.
+        let net = if vpn { vec![&self.p_wifi] } else { vec![&self.p_wifi, &self.p_vpn] };
+        let show: Vec<(usize, &Tile, Vec<&Page>)> = [
+            (&self.t_net, true, net),
+            (&self.t_bt, blue, vec![&self.p_bt]),
+            (&self.t_energy, self.t_energy.works.get(), vec![&self.p_energy]),
+            (&self.t_mic, self.t_mic.works.get(), vec![]),
+            (&self.t_plane, wifi || blue, vec![]),
+            (&self.t_vpn, vpn, vec![&self.p_vpn]),
+            (&self.t_shot, true, vec![]),
         ]
         .into_iter()
-        .filter_map(|(t, ok)| ok.then_some(t))
+        .enumerate()
+        .filter_map(|(i, (t, ok, pages))| ok.then_some((i, t, pages)))
         .collect();
-        let mut current = Vec::new();
-        let mut child = self.grid.first_child();
-        while let Some(c) = child {
-            child = c.next_sibling();
-            current.push(c);
-        }
-        if current.iter().eq(show.iter().map(|t| t.root.upcast_ref::<gtk::Widget>())) {
+        // Cada fila tem dois botões e, embaixo dela, as gavetas deles.
+        let now: Vec<usize> = show.iter().map(|s| s.0).collect();
+        if *self.shown.borrow() == now {
             return;
         }
-        for c in current {
-            self.grid.remove(&c);
+        for (_, t, pages) in &show {
+            for w in [t.root.upcast_ref::<gtk::Widget>()].into_iter().chain(pages.iter().map(|p| p.root.upcast_ref())) {
+                w.unparent_from_box();
+            }
         }
-        for (i, t) in show.iter().enumerate() {
-            let last_alone = i + 1 == show.len() && i % 2 == 0;
-            self.grid.attach(&t.root, i as i32 % 2, i as i32 / 2, if last_alone { 2 } else { 1 }, 1);
+        for t in [&self.t_net, &self.t_bt, &self.t_energy, &self.t_mic, &self.t_plane, &self.t_vpn, &self.t_shot] {
+            t.root.unparent_from_box();
         }
+        ui::clear(&self.grid);
+        for pair in show.chunks(2) {
+            let row = gtk::Box::builder().homogeneous(true).spacing(px(GAP)).margin_top(px(GAP)).build();
+            pair.iter().for_each(|(_, t, _)| row.append(&t.root));
+            self.grid.append(&row);
+            pair.iter().flat_map(|(_, _, pages)| pages.iter()).for_each(|p| self.grid.append(&p.root));
+        }
+        self.shown.replace(now);
     }
 
     // Som.
@@ -1435,7 +1530,7 @@ impl Island {
         let changed = *self.vpns.borrow() != all;
         *self.vpns.borrow_mut() = all;
         self.layout();
-        if changed && self.stack.visible_child_name().is_some_and(|p| p == "vpn") {
+        if changed && self.page.get() == "vpn" {
             self.fill_vpn();
         }
     }
@@ -1528,7 +1623,7 @@ impl Island {
             for _ in 0..3 {
                 glib::timeout_future(Duration::from_secs(2)).await;
                 let typing = me.p_wifi.list.has_css_class("typing");
-                if !me.popup.is_open() || typing || me.stack.visible_child_name().as_deref() != Some("wifi") {
+                if !me.popup.is_open() || typing || me.page.get() != "wifi" {
                     return;
                 }
                 me.fill_wifi(&c).await;
@@ -1586,7 +1681,7 @@ impl Island {
             self.p_wifi.row("shield", "VPN", tr("Adicionar de um arquivo"), false, move |_| {
                 if let Some(me) = me.upgrade() {
                     me.fill_vpn();
-                    me.stack.set_visible_child_name("vpn");
+                    me.show_page("vpn");
                 }
             });
         }
