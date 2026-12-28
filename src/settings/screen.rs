@@ -254,7 +254,7 @@ async fn keep() -> bool {
     // O foco começa em Voltar: um Enter apertado sem querer não mantém uma tela ruim.
     d.no.grab_focus();
     let r = rx.recv().await.unwrap_or(false);
-    d.window.destroy();
+    d.leave();
     r
 }
 

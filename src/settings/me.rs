@@ -151,7 +151,7 @@ async fn password() -> bool {
     all[0].grab_focus();
     let done = rx.recv().await.unwrap_or(false);
     all.iter().for_each(|f| drop(Secret::take(f)));
-    d.window.destroy();
+    d.leave();
     secret::unprotect();
     done
 }

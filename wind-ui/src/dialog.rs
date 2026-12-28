@@ -15,6 +15,9 @@ const MODS: gdk::ModifierType = gdk::ModifierType::SUPER_MASK
     .union(gdk::ModifierType::ALT_MASK)
     .union(gdk::ModifierType::SHIFT_MASK);
 
+/// Quanto dura a saída (style.css, `.leaving`).
+const LEAVE: u64 = 150;
+
 /// Onde começam os textos, contando da margem: a largura do círculo do ícone (`.ask-badge`) e o vão depois dele.
 pub const TEXT: i32 = 46 + 16;
 
@@ -111,6 +114,10 @@ impl Dialog {
         self.note.set_visible(true);
     }
 
+    pub fn leave(&self) {
+        leave(&self.window);
+    }
+
     /// Chama `f` no Esc, no Cancelar e se a janela for fechada por fora.
     pub fn on_cancel(&self, f: impl Fn() + 'static) {
         let f = Rc::new(f);
@@ -133,6 +140,21 @@ impl Dialog {
         });
         self.window.add_controller(keys);
     }
+}
+
+/// Fecha: o teclado e o mouse já voltam para as outras janelas, e o desenho some em seguida.
+pub fn leave(w: &gtk::Window) {
+    let moves = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
+    if !moves || !w.is_mapped() {
+        return w.destroy();
+    }
+    w.set_keyboard_mode(KeyboardMode::None);
+    if let Some(s) = w.surface() {
+        s.set_input_region(Some(&gtk::cairo::Region::create()));
+    }
+    w.add_css_class("leaving");
+    let w = w.clone();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(LEAVE), move || w.destroy());
 }
 
 /// Lista do que vai mudar, que rola quando é comprida.
@@ -191,7 +213,7 @@ impl Dialog {
             self.yes.grab_focus()
         };
         let r = rx.recv().await.unwrap_or(false);
-        self.window.destroy();
+        self.leave();
         r
     }
 }

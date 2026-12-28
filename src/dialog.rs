@@ -15,7 +15,7 @@ thread_local! {
 
 fn close() {
     if let Some(w) = OPEN.take() {
-        w.destroy();
+        wind_ui::dialog::leave(&w);
     }
 }
 

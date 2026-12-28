@@ -254,7 +254,7 @@ pub async fn command(icon: &str, title: &str, text: &str) -> Option<String> {
     });
     d.window.present();
     let out = rx.recv().await.ok().flatten();
-    d.window.destroy();
+    d.leave();
     out
 }
 
@@ -304,7 +304,7 @@ async fn edit(now: &Command, yes: &str) -> Option<Command> {
     });
     d.window.present();
     let out = rx.recv().await.ok().flatten();
-    d.window.destroy();
+    d.leave();
     out
 }
 
@@ -506,7 +506,7 @@ async fn capture(app: &Rc<App>, target: &Target) -> Option<Answer> {
     if glib::MainContext::default().find_source_by_id(&bored).is_some() {
         bored.remove();
     }
-    d.window.destroy();
+    d.leave();
     out
 }
 

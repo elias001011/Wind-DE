@@ -343,6 +343,10 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .wind-popup.dimmed { background-color: rgba(0, 0, 0, 0.5); }
 .wind-popup.dimmed { animation: dim 180ms ease-out; }
 .wind-popup.dimmed .ask { animation: rise 220ms ease-out; }
+.wind-popup.dimmed.leaving { background-color: transparent; animation: undim 150ms ease-out; }
+.wind-popup.dimmed.leaving .ask { opacity: 0; animation: sink 150ms ease-out; }
+@keyframes undim { from { background-color: rgba(0, 0, 0, 0.5); } }
+@keyframes sink { from { opacity: 1; } to { opacity: 0; transform: translateY(12px); } }
 @keyframes dim { from { background-color: transparent; } }
 .ask { border-radius: 28px; padding: 26px 24px 24px; }
 .ask-badge { min-width: 46px; min-height: 46px; border-radius: 99px; background-color: var(--w-up); }
