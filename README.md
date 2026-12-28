@@ -1,6 +1,38 @@
-# Wind
+<p align="center">
+  <img src="docs/banner.png" alt="Wind — o ambiente gráfico do Wind OS" width="100%">
+</p>
 
-Ambiente gráfico leve para Linux, feito para jogos e simplicidade: a interface completa, personalizável, e um aplicativo de configurações com tudo do dia a dia em um lugar só. Ainda não chegou à versão 1.0.
+<p align="center">
+  <a href="https://github.com/elias001011/Wind-DE/releases/latest"><img alt="Versão mais nova" src="https://img.shields.io/github/v/release/elias001011/Wind-DE?label=vers%C3%A3o&color=2ea44f"></a>
+  <img alt="Rust + GTK4" src="https://img.shields.io/badge/Rust%20%2B%20GTK4-000000">
+  <img alt="Wayland sobre labwc" src="https://img.shields.io/badge/Wayland-labwc-111111">
+  <img alt="Feita para o Debian Testing" src="https://img.shields.io/badge/para-Debian%20Testing-a80030">
+  <img alt="Licença GPL-3.0" src="https://img.shields.io/badge/licen%C3%A7a-GPL--3.0-blue">
+</p>
+
+<h3 align="center">O ambiente gráfico do <a href="https://github.com/elias001011/Wind-OS">Wind OS</a>.<br>Leve, bonito e sem nada rodando sem você pedir.</h3>
+
+<p align="center"><em>The Wind OS desktop: a light, beautiful Wayland environment in Rust + GTK4. One process, nothing running in the background, updates only when you ask.</em></p>
+
+> [!WARNING]
+> **Ainda não chegou à versão 1.0.** A Wind já é o ambiente do dia a dia de quem faz, mas tem dias de vida e falta testar em hardware variado. Estamos chamando uma **rebelião** de desenvolvedores e testers: instale, quebre, conte o que aconteceu e ajude a construir.
+
+## Por que ela se destaca
+
+| | |
+|---|---|
+| 🪶 **Um processo só** | A interface inteira — dock, menu, ilha, configurações — é um programa em Rust + GTK4 sobre o compositor **labwc** oficial. Dorme até chegar um evento e acorda uma vez por minuto para o relógio. |
+| 🎨 **Bonita sem custar a placa de vídeo** | O desenho é feito pelo processador: a interface não ocupa a GPU, que fica livre para o jogo. Tema claro, grafite ou preto absoluto, cor de destaque e movimento em tudo que abre e fecha. |
+| 🏝️ **Ilha do sistema** | Som, brilho, rede, VPN, Bluetooth, energia, bandeja, notificações e o tocador de música num lugar só, no canto da tela. |
+| 🗂️ **Áreas que nascem conforme o uso** | Começa com uma; ao usar a última, nasce outra vazia depois dela, até nove. Miniatura das janelas, busca e arrastar janela entre áreas. |
+| ⚙️ **Configurações de verdade** | Aparência, monitores, som, energia, contas, impressoras, celular, armazenamento, restauração e atualizações — tudo num aplicativo só, que fecha de verdade: não fica nada rodando. |
+| 🔄 **Atualizador único e educado** | apt e Flatpak na mesma lista, separados em Wind DE, Wind OS, sistema e aplicativos. Só procura quando você pede e **nunca instala sozinho**. |
+| 🤫 **Desligado não existe** | Clima, histórico de cópias, luz noturna, busca na nuvem, teclado na tela: o que vem desligado não roda, não procura e não aparece até você ligar. |
+| 🔒 **Senha fora do processo principal** | Tela de bloqueio e janela de senha rodam à parte, só enquanto estão na tela. Uma falha na interface não libera o computador. |
+| 🎮 **Feita pensando em jogo** | Nada aparece sobre jogo ou vídeo em tela cheia, a tela não apaga no meio, e a limpeza do sistema espera o jogo fechar. |
+| 🧩 **Não sequestra seu computador** | Entra como uma sessão a mais na tela de login. O GNOME (ou o que você usa) continua igual, e tirar a Wind é um comando. |
+
+## O que tem
 
 - **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
 - **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima, se você ligar, fica em um quadro ao lado do relógio ou em uma pílula junto dos botões, com previsão e alertas ao clicar.
