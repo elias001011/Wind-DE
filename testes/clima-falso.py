@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Responde como os serviços de clima, para testar sem internet e sem chave de verdade.
 
-Uso: clima-falso.py [porta]; na sessão, WIND_CLIMA_TESTE=http://127.0.0.1:porta
+Uso: clima-falso.py [porta] [quantos pedidos falham primeiro]; na sessão, WIND_CLIMA_TESTE=http://127.0.0.1:porta
 Cada pedido vira uma linha na saída, para contar quantos foram.
 A chave "gratis0000000000000" só abre os pedidos grátis; "completa00000000000" abre também a One Call;
 "limite000000000000" responde que a conta passou do limite; qualquer outra é recusada.
@@ -29,7 +29,14 @@ def tempo(i, t):
     return [{"id": codigos[i % 7], "main": "", "description": "", "icon": "10d" if dia_de(t) else "10n"}]
 
 
+tropecos = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+
+
 def responder(caminho, q):
+    global tropecos
+    if tropecos > 0:
+        tropecos -= 1
+        return 502, {"error": True}
     agora = int(time.time())
     hora, hoje = agora // HORA * HORA, (agora + FUSO) // DIA * DIA - FUSO
     chave = q.get("appid", [""])[0]

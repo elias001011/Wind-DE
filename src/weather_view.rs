@@ -55,6 +55,8 @@ pub struct Sky {
     busy: Cell<bool>,
     /// Os detalhes estão à vista.
     open: Cell<bool>,
+    /// A espera para tentar de novo. Só existe com o menu aberto.
+    again: RefCell<Option<glib::SourceId>>,
     report: RefCell<Option<Report>>,
 }
 
@@ -115,6 +117,7 @@ impl Sky {
             link: Cell::new(""),
             busy: Cell::default(),
             open: Cell::default(),
+            again: RefCell::default(),
             report: RefCell::default(),
         });
         let m = Rc::downgrade(&me);
@@ -137,7 +140,10 @@ impl Sky {
         let choice = self.choice();
         self.root.set_visible(choice.is_some());
         if let Some((source, place)) = choice {
-            self.set(&place, weather::known(source, &place));
+            let r = weather::known(source, &place);
+            // A pausa de um erro começou antes: retoma dela.
+            self.try_later(&r);
+            self.set(&place, r);
             self.refresh(false);
         }
     }
@@ -151,6 +157,29 @@ impl Sky {
 
     pub fn close_page(&self) {
         self.open.set(false);
+    }
+
+    /// O menu fechou: nada mais é tentado.
+    pub fn rest(&self) {
+        self.open.set(false);
+        if let Some(id) = self.again.take() {
+            id.remove();
+        }
+    }
+
+    /// Um erro que passa sozinho é tentado de novo enquanto o menu estiver aberto.
+    fn try_later(self: &Rc<Self>, r: &Report) {
+        let Some(wait) = r.retry(weather::now()) else { return };
+        let me = Rc::downgrade(self);
+        let id = glib::timeout_add_seconds_local_once(wait, move || {
+            if let Some(me) = me.upgrade() {
+                me.again.take();
+                me.refresh(me.open.get());
+            }
+        });
+        if let Some(old) = self.again.replace(Some(id)) {
+            old.remove();
+        }
     }
 
     fn refresh(self: &Rc<Self>, more: bool) {
@@ -168,6 +197,9 @@ impl Sky {
             let Some(me) = me.upgrade() else { return };
             me.busy.set(false);
             let Ok(r) = got else { return };
+            if me.root.is_mapped() || me.open.get() {
+                me.try_later(&r);
+            }
             me.set(&place, r);
             if me.open.get() {
                 me.fill();

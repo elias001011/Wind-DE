@@ -1742,17 +1742,11 @@ msgstr "Rain in 1 minute"
 msgid "Chove em uns {} minutos"
 msgstr "Rain in about {} minutes"
 
-msgid "Sem resposta do serviço de clima."
-msgstr "No answer from the weather service."
-
 msgid "Falta o programa curl."
 msgstr "The curl program is missing."
 
 msgid "O serviço de clima respondeu algo estranho."
 msgstr "The weather service gave a strange answer."
-
-msgid "Sua conta chegou ao limite de pedidos. Tento de novo em uma hora."
-msgstr "Your account reached its request limit. I'll try again in an hour."
 
 msgid "Falta a chave do OpenWeather. Ela vai em Configurações, Menu iniciar."
 msgstr "The OpenWeather key is missing. It goes in Settings, Start menu."
@@ -3493,3 +3487,21 @@ msgstr "Repeating this song"
 
 msgid "Posição na música"
 msgstr "Position in the song"
+
+msgid "Sem internet. O clima aparece quando a conexão voltar."
+msgstr "No internet. The weather shows up when the connection is back."
+
+msgid "O computador não confiou no serviço de clima. Confira a data e a hora."
+msgstr "The computer did not trust the weather service. Check the date and time."
+
+msgid "O serviço de clima não respondeu. Tento de novo daqui a pouco."
+msgstr "The weather service did not respond. Trying again shortly."
+
+msgid "O serviço de clima chegou ao limite de pedidos. Tento de novo em uma hora."
+msgstr "The weather service reached its request limit. Trying again in an hour."
+
+msgid "O serviço de clima está fora do ar agora (erro {}). Tento de novo daqui a pouco."
+msgstr "The weather service is down right now (error {}). Trying again shortly."
+
+msgid "O serviço de clima recusou o pedido (erro {})."
+msgstr "The weather service refused the request (error {})."

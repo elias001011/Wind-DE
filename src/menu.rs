@@ -390,7 +390,7 @@ impl Menu {
                 me.entry.grab_focus();
                 me.sky.show();
             } else {
-                me.sky.close_page();
+                me.sky.rest();
                 me.ticket.fetch_add(1, Ordering::Relaxed);
             }
         });

@@ -198,6 +198,11 @@ impl Report {
         Report { source, lat: p.lat, lon: p.lon, ..Default::default() }
     }
 
+    /// Quanto falta para poder tentar de novo depois de um erro que passa sozinho.
+    pub fn retry(&self, t: i64) -> Option<u32> {
+        (!self.problem.is_empty() && self.wait < t + 3600).then(|| (self.wait - t).clamp(1, 3600) as u32)
+    }
+
     /// Falta o tempo de agora, ou ele venceu?
     pub fn wants_now(&self, t: i64) -> bool {
         t >= self.wait && !self.now.as_ref().is_some_and(|n| (0..NOW_FRESH).contains(&(t - n.at)))
@@ -284,10 +289,15 @@ fn save(r: &Report) {
     }
 }
 
+/// O mesmo lugar: escrever e ler de volta pode mudar a última casa do número.
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
 /// O que está guardado deste lugar e desta fonte. Sem nada, vem vazio.
 pub fn known(source: Source, p: &Place) -> Report {
     let kept = std::fs::read(cache()).ok().and_then(|t| serde_json::from_slice::<Report>(&t).ok());
-    kept.filter(|r| r.source == source && r.lat == p.lat && r.lon == p.lon).unwrap_or_else(|| Report::new(source, p))
+    kept.filter(|r| r.source == source && near(r.lat, p.lat) && near(r.lon, p.lon)).unwrap_or_else(|| Report::new(source, p))
 }
 
 /// Esquece a pausa depois de uma chave recusada, porque ela mudou ou a pessoa pediu.
@@ -318,33 +328,72 @@ fn url(normal: &str) -> String {
     }
 }
 
-/// Os dados vão pela entrada do curl, e não como argumento, porque a chave ficaria à vista na lista de processos.
+/// O que o curl diz quando não chega a uma resposta, em palavras que dizem o que fazer. O segundo número é a pausa.
+fn silence(code: Option<i32>) -> Failure {
+    match code {
+        // O nome não foi achado: quase sempre é a internet que falta.
+        Some(5 | 6) => Failure::new(tr("Sem internet. O clima aparece quando a conexão voltar."), Some(5)),
+        Some(35 | 58 | 60 | 77 | 83) => {
+            Failure::new(tr("O computador não confiou no serviço de clima. Confira a data e a hora."), Some(30))
+        }
+        _ => Failure::new(tr("O serviço de clima não respondeu. Tento de novo daqui a pouco."), Some(20)),
+    }
+}
+
+/// O serviço grátis às vezes falha por um instante: um tropeço ganha mais uma tentativa na hora.
 fn get(address: &str, args: &[(&str, &str)]) -> Result<Value, Failure> {
+    ask(address, args).or_else(|(f, again)| {
+        if !again {
+            return Err(f);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        ask(address, args).map_err(|(f, _)| f)
+    })
+}
+
+/// Os dados vão pela entrada do curl, e não como argumento, porque a chave ficaria à vista na lista de processos.
+/// Junto do erro vem se vale tentar de novo na hora.
+fn ask(address: &str, args: &[(&str, &str)]) -> Result<Value, (Failure, bool)> {
     let quote = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"").replace(['\n', '\r'], " ");
     let mut config = format!("url = \"{}\"\n", quote(&url(address)));
     for (k, v) in args {
         config += &format!("data-urlencode = \"{}={}\"\n", k, quote(v));
     }
-    let gone = || Failure::new(tr("Sem resposta do serviço de clima."), Some(60));
     let mut child = Command::new("curl")
-        .args(["--disable", "--silent", "--compressed", "--max-time", "8", "--max-filesize", "500000", "--user-agent", "Wind"])
+        .args(["--disable", "--silent", "--compressed", "--connect-timeout", "5", "--max-time", "12"])
+        .args(["--max-filesize", "500000", "--user-agent", "Wind"])
         .args(["--get", "--write-out", "\n%{http_code}", "--config", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| Failure::new(tr("Falta o programa curl."), Some(60)))?;
+        .map_err(|_| (Failure::new(tr("Falta o programa curl."), Some(60)), false))?;
     if let Some(mut i) = child.stdin.take() {
         let _ = i.write_all(config.as_bytes());
     }
-    let out = child.wait_with_output().map_err(|_| gone())?;
+    let out = child.wait_with_output().map_err(|_| (silence(None), false))?;
+    if !out.status.success() {
+        let code = out.status.code();
+        eprintln!("wind-shell: clima: curl saiu com {code:?}");
+        // Sem achar o nome ou sem confiar no servidor, tentar de novo na hora não muda nada.
+        return Err((silence(code), matches!(code, Some(7 | 16 | 52 | 55 | 56 | 92))));
+    }
     let text = String::from_utf8_lossy(&out.stdout);
-    let (body, status) = text.rsplit_once('\n').ok_or_else(gone)?;
+    let (body, status) = text.rsplit_once('\n').ok_or_else(|| (silence(None), true))?;
+    if status != "200" {
+        eprintln!("wind-shell: clima: resposta {status}");
+    }
     match status {
-        "200" => serde_json::from_str(body).map_err(|_| Failure::new(tr("O serviço de clima respondeu algo estranho."), Some(600))),
-        "401" => Err(Failure::new("401", None)),
-        "429" => Err(Failure::new(tr("Sua conta chegou ao limite de pedidos. Tento de novo em uma hora."), Some(3600))),
-        _ => Err(gone()),
+        "200" => {
+            serde_json::from_str(body).map_err(|_| (Failure::new(tr("O serviço de clima respondeu algo estranho."), Some(600)), false))
+        }
+        "401" => Err((Failure::new("401", None), false)),
+        "429" => Err((Failure::new(tr("O serviço de clima chegou ao limite de pedidos. Tento de novo em uma hora."), Some(3600)), false)),
+        _ if status.starts_with('5') => Err((
+            Failure::new(&tf!("O serviço de clima está fora do ar agora (erro {}). Tento de novo daqui a pouco.", status), Some(30)),
+            true,
+        )),
+        _ => Err((Failure::new(&tf!("O serviço de clima recusou o pedido (erro {}).", status), Some(600)), false)),
     }
 }
 
@@ -684,6 +733,20 @@ mod tests {
 
     fn here() -> Place {
         Place { name: "A".into(), lat: -24.96, lon: -53.46 }
+    }
+
+    #[test]
+    fn a_passing_failure_is_tried_again_soon() {
+        let mut r = Report::new(Source::OpenMeteo, &here());
+        assert_eq!(r.retry(1000), None);
+        (r.problem, r.wait) = ("x".into(), 1020);
+        assert_eq!((r.retry(1000), r.retry(2000)), (Some(20), Some(1)));
+        // Sem chave, só a pessoa resolve.
+        r.wait = i64::MAX;
+        assert_eq!(r.retry(1000), None);
+        assert!(silence(Some(6)).text.contains("internet") && silence(Some(60)).text.contains("data"));
+        // Uma casa a menos na volta do disco ainda é o mesmo lugar.
+        assert!(near(-24.956, -24.956000000000003) && !near(-24.956, -24.957));
     }
 
     #[test]
