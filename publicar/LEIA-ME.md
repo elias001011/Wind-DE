@@ -5,9 +5,9 @@ Cada release do GitHub leva o pacote `.deb` e um repositório apt assinado, no m
 ## Uma vez só
 
 1. Deixe o repositório público. As atualizações são baixadas sem login.
-2. No seu computador, na pasta do projeto, rode `publicar/chave.sh` e siga o que ele disser. A chave secreta não deve passar por conversa, e-mail nem commit.
+2. No seu computador, na pasta do projeto, rode `publicar/chave.sh` e siga o que ele disser. A mesma chave assina a Wind e o Wind OS. A chave secreta não deve passar por conversa, e-mail nem commit.
 
-Enquanto `publicar/wind.asc` não existir, o pacote sai sem a fonte de atualizações.
+Enquanto `publicar/wind.asc` não existir, o pacote sai sem a fonte de atualizações. Por isso a chave vem antes da imagem que as pessoas vão instalar.
 
 ## Cada versão
 
@@ -23,5 +23,5 @@ Para só conferir se compila, sem publicar: no GitHub, Actions, Publicar, Run wo
 - `Suites: /`, e não `./`: com `./` o apt pede o arquivo por um caminho que não existe nas releases.
 - A release leva também o pacote da versão anterior, para quem leu a lista logo antes da troca. Se a troca cair no meio de uma verificação, o apt recusa a mistura, e a próxima verificação resolve.
 - O pacote é feito para o Debian Testing. Em outra distribuição, as versões das bibliotecas podem não bater.
-- O Wind OS pode usar o mesmo caminho: `repositorio.sh WindOS`, no repositório dele e com a chave dele.
+- O Wind OS usa o mesmo caminho: esta pasta e a ação são iguais lá, e só mudam `projeto.sh`, `montar.sh` e o endereço em `*.sources`. Cada projeto publica as releases dele, e o atualizador mostra os dois separados.
 - Para testar sem publicar, `testes/releases-falsas.py` imita os endereços do GitHub.

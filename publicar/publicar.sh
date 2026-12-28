@@ -1,5 +1,5 @@
 #!/bin/bash
-# Assina o pacote pronto em dist/ e cria a release com ele e o repositório apt. Chamado pela ação do GitHub.
+# Assina os pacotes prontos em dist/ e cria a release com eles e o repositório apt. Chamado pela ação do GitHub.
 #
 #   WIND_CHAVE=<chave secreta> publicar/publicar.sh <tag>
 #
@@ -7,11 +7,15 @@
 # Uma versão com "-" (v0.7.0-beta.1) vira pré-lançamento: não chega a quem atualiza, só a quem baixar à mão.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. publicar/projeto.sh
 tag="$1"
 [ -n "${WIND_CHAVE:-}" ] || { echo "Falta o segredo WIND_CHAVE. Veja publicar/LEIA-ME.md." >&2; exit 1; }
 [ -s publicar/wind.asc ] || { echo "Falta a chave pública publicar/wind.asc. Veja publicar/LEIA-ME.md." >&2; exit 1; }
-novos=(dist/wind_*_amd64.deb)
-[ ${#novos[@]} = 1 ] && [ -s "${novos[0]}" ] || { echo "Esperava um pacote em dist/." >&2; exit 1; }
+shopt -s nullglob
+novos=()
+read -ra lista <<<"$pacotes"
+for p in "${lista[@]}"; do novos+=(dist/$p); done
+[ ${#novos[@]} -gt 0 ] || { echo "Nenhum pacote em dist/." >&2; exit 1; }
 
 t=$(mktemp -d)
 export GNUPGHOME="$t/gpg"
@@ -20,13 +24,23 @@ mkdir -m700 "$GNUPGHOME"
 gpg --batch --quiet --import <<<"$WIND_CHAVE"
 unset WIND_CHAVE
 
-# O pacote da release anterior vai junto: quem leu a lista antes da troca ainda consegue baixar.
+# Os pacotes da release anterior vão junto: quem leu a lista antes da troca ainda consegue baixar.
+# Dos que ela já trazia da vez passada, fica só o mais novo de cada um.
 mkdir "$t/antes"
 anterior=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
+velhos=()
 if [ -n "$anterior" ]; then
-    gh release download "$anterior" --pattern "wind_${anterior#v}_amd64.deb" --dir "$t/antes"
+    gh release download "$anterior" --pattern '*.deb' --dir "$t/antes"
+    declare -A maior arquivo repetido
+    for d in "${novos[@]}"; do repetido[$(dpkg-deb -f "$d" Package)=$(dpkg-deb -f "$d" Version)]=sim; done
+    for d in "$t"/antes/*.deb; do
+        p=$(dpkg-deb -f "$d" Package) v=$(dpkg-deb -f "$d" Version)
+        [ -z "${repetido[$p=$v]:-}" ] || continue
+        if [ -z "${maior[$p]:-}" ] || dpkg --compare-versions "$v" gt "${maior[$p]}"; then maior[$p]=$v arquivo[$p]=$d; fi
+    done
+    velhos=("${arquivo[@]}")
 fi
-publicar/repositorio.sh Wind "$t/release" "${novos[0]}" $(find "$t/antes" -name '*.deb')
+publicar/repositorio.sh "$origem" "$t/release" "${novos[@]}" "${velhos[@]}"
 
 # Confere com a chave pública que vai no pacote, como o apt de cada pessoa vai fazer.
 gpg --dearmor < publicar/wind.asc > "$t/publica.gpg"
@@ -36,5 +50,5 @@ gpgv --keyring "$t/publica.gpg" --output /dev/null "$t/release/InRelease" ||
 git log --format='- %s' ${anterior:+"$anterior.."}"$tag" > "$t/notas"
 tipo=(--latest)
 case "$tag" in *-*) tipo=(--prerelease --latest=false) ;; esac
-gh release create "$tag" "$t/release"/* --verify-tag --draft --title "Wind ${tag#v}" --notes-file "$t/notas"
+gh release create "$tag" "$t/release"/* --verify-tag --draft --title "$nome ${tag#v}" --notes-file "$t/notas"
 gh release edit "$tag" --draft=false "${tipo[@]}"
