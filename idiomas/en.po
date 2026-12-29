@@ -3634,3 +3634,45 @@ msgstr "Bottom right"
 
 msgid "Sem limite"
 msgstr "No limit"
+
+msgid "Copiada, sem salvar"
+msgstr "Copied, not saved"
+
+msgid "Copiada e salva em {}"
+msgstr "Copied and saved in {}"
+
+msgid "A pasta {} não está disponível. Salva em Imagens."
+msgstr "The folder {} isn't available. Saved in Pictures."
+
+msgid "Abre a barra de captura"
+msgstr "Opens the capture bar"
+
+msgid "Tira a foto na hora"
+msgstr "Takes the screenshot right away"
+
+msgid "Escolhida em Atalhos"
+msgstr "Set in Shortcuts"
+
+msgid "Tecla Print"
+msgstr "Print key"
+
+msgid "A outra opção fica em Ctrl + Print."
+msgstr "The other option stays on Ctrl + Print."
+
+msgid "Escolher outra"
+msgstr "Choose another"
+
+msgid "Pasta das fotos"
+msgstr "Screenshot folder"
+
+msgid "Salvar e copiar"
+msgstr "Save and copy"
+
+msgid "Só copiar"
+msgstr "Copy only"
+
+msgid "Depois da foto"
+msgstr "After a screenshot"
+
+msgid "Escolher a pasta das fotos"
+msgstr "Choose the screenshot folder"

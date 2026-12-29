@@ -519,7 +519,7 @@ fn start(app: &gtk::Application) {
     };
 
     let clips = clips::Clips::new(app, config.clone());
-    let capture = capture::Capture::new(app, notices.clone(), clips.clone(), recorder);
+    let capture = capture::Capture::new(app, notices.clone(), clips.clone(), recorder, config.clone());
     let c = capture.clone();
     *island.shoot.borrow_mut() = Some(Box::new(move || c.toggle_soon()));
     let c = capture.clone();

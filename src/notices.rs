@@ -298,6 +298,11 @@ impl Notices {
         self.own(Picture::Own(icon), title, body, actions, Rc::new(f), false, 0)
     }
 
+    /// Aviso com uma imagem, sem nada para abrir.
+    pub fn picture(self: &Rc<Self>, picture: gdk::Texture, title: &str, body: &str) {
+        self.own(Picture::Texture(picture), title, body, &[], Rc::new(|_| {}), false, -1);
+    }
+
     /// Aviso de um arquivo novo: o clique abre o arquivo, e um botão mostra ele na pasta.
     pub fn file(self: &Rc<Self>, picture: Option<gdk::Texture>, icon: &'static str, title: &str, body: &str, path: &Path) {
         let (path, actions) = (path.to_path_buf(), [("default", ""), ("pasta", tr("Mostrar na pasta"))]);

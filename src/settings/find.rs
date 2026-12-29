@@ -25,8 +25,8 @@ const WORDS: [(&str, &str); 20] = [
     ("janelas", "áreas de trabalho, encaixar, sombra, ícones na área de trabalho, windows, workspaces, snap, tiling, desktop icons"),
     (
         "tela",
-        "monitor, resolução, taxa de atualização, hz, luz noturna, brilho, escala, rotação, \
-         display, screen, resolution, refresh rate, night light, scale",
+        "monitor, resolução, taxa de atualização, hz, luz noturna, brilho, escala, rotação, captura de tela, print, foto da tela, \
+         display, screen, resolution, refresh rate, night light, scale, screenshot, print screen",
     ),
     ("som", "áudio, volume, microfone, alto-falante, fone, sound, audio, microphone, speaker, headphones"),
     ("energia", "bateria, suspender, desempenho, apagar a tela, tampa, botão de ligar, power, battery, suspend, sleep, performance, lid"),

@@ -5,6 +5,7 @@
 
 use crate::areas::arrange;
 use crate::clips::Clips;
+use crate::config::{Config, Shots};
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::notices::Notices;
@@ -136,14 +137,32 @@ fn free_name(dir: &Path, name: &str, end: &str) -> PathBuf {
     (2..).map(|n| dir.join(format!("{name} ({n}).{end}"))).find(|p| !p.exists()).unwrap_or(first)
 }
 
-/// O arquivo novo de uma captura ou gravação, com a data no nome. Cria a pasta.
-pub fn new_file(kind: glib::UserDirectory, folder: &str, name: &str, end: &str) -> std::io::Result<PathBuf> {
+/// Onde ficam as fotos ou os vídeos da tela, se a pessoa não escolheu outro lugar.
+pub fn usual_folder(kind: glib::UserDirectory, folder: &str) -> PathBuf {
     // Sem as pastas do sistema definidas, usa os nomes de sempre.
     let usual = || glib::home_dir().join(if kind == glib::UserDirectory::Videos { tr("Vídeos") } else { tr("Imagens") });
-    let dir = glib::user_special_dir(kind).unwrap_or_else(usual).join(folder);
-    std::fs::create_dir_all(&dir)?;
-    let name = glib::DateTime::now_local().and_then(|d| d.format(name)).map_or_else(|_| folder.to_string(), |n| n.to_string());
-    Ok(free_name(&dir, &name, end))
+    glib::user_special_dir(kind).unwrap_or_else(usual).join(folder)
+}
+
+/// O arquivo novo de uma captura ou gravação, com a data no nome. Cria a pasta.
+pub fn new_file(dir: &Path, name: &str, end: &str) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let name = glib::DateTime::now_local().and_then(|d| d.format(name)).map_or_else(|_| "Wind".to_string(), |n| n.to_string());
+    Ok(free_name(dir, &name, end))
+}
+
+/// Grava na pasta escolhida. Se ela sumiu, como a de um pendrive que saiu, ou não aceita arquivos, grava na de sempre.
+fn store(picture: &gdk::Texture, chosen: Option<PathBuf>) -> Option<(PathBuf, bool)> {
+    let write = |dir: &Path| {
+        let file = new_file(dir, tr("Captura de %Y-%m-%d %H-%M-%S"), "png").ok()?;
+        picture.save_to_png(&file).ok().map(|_| file)
+    };
+    // A escolhida não é criada de novo: no lugar de um disco desligado apareceria uma pasta comum.
+    if let Some(file) = chosen.as_deref().filter(|d| d.is_dir()).and_then(write) {
+        return Some((file, true));
+    }
+    let file = write(&usual_folder(glib::UserDirectory::Pictures, tr("Capturas de tela")))?;
+    Some((file, chosen.is_none()))
 }
 
 // A área escolhida.
@@ -264,6 +283,7 @@ pub struct Capture {
     notices: Rc<Notices>,
     clips: Rc<Clips>,
     recorder: Rc<Recorder>,
+    config: Config,
     view: RefCell<Option<Rc<View>>>,
     opening: Cell<bool>,
     options: Cell<Options>,
@@ -290,12 +310,13 @@ struct View {
 }
 
 impl Capture {
-    pub fn new(app: &gtk::Application, notices: Rc<Notices>, clips: Rc<Clips>, recorder: Rc<Recorder>) -> Rc<Self> {
+    pub fn new(app: &gtk::Application, notices: Rc<Notices>, clips: Rc<Clips>, recorder: Rc<Recorder>, config: Config) -> Rc<Self> {
         Rc::new(Capture {
             app: app.clone(),
             notices,
             clips,
             recorder,
+            config,
             view: RefCell::default(),
             opening: Cell::default(),
             options: Cell::default(),
@@ -369,19 +390,25 @@ impl Capture {
     }
 
     async fn save(self: &Rc<Self>, picture: gdk::Texture) {
-        let (folder, name) = (tr("Capturas de tela"), tr("Captura de %Y-%m-%d %H-%M-%S"));
-        let most = px(46) * 2;
-        let done = gio::spawn_blocking(move || {
-            let file = new_file(glib::UserDirectory::Pictures, folder, name, "png").ok()?;
-            picture.save_to_png(&file).ok()?;
-            Some((crate::images::small(&picture, picture.width(), picture.height(), most)?, file))
-        })
-        .await
-        .ok()
-        .flatten();
-        let Some((small, file)) = done else { return self.failed() };
+        let Shots { save, folder } = self.config.get().shots.clone();
+        let (most, title) = (px(46) * 2, tr("Captura de tela"));
+        let small = move |p: &gdk::Texture| crate::images::small(p, p.width(), p.height(), most);
+        if !save {
+            let done = gio::spawn_blocking(move || Some((small(&picture)?, picture.save_to_png_bytes()))).await.ok().flatten();
+            let Some((small, png)) = done else { return self.failed() };
+            self.clips.image(png.to_vec());
+            return self.notices.picture(small, title, tr("Copiada, sem salvar"));
+        }
+        let place = folder.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
+        let done = gio::spawn_blocking(move || Some((small(&picture)?, store(&picture, folder)?))).await.ok().flatten();
+        let Some((small, (file, there))) = done else { return self.failed() };
         self.clips.picture(&file);
-        self.notices.file(Some(small), "capture", tr("Captura de tela"), tr("Copiada e salva em Imagens"), &file);
+        let body = match place {
+            Some(p) if there => tf!("Copiada e salva em {}", p),
+            Some(p) => tf!("A pasta {} não está disponível. Salva em Imagens.", p),
+            None => tr("Copiada e salva em Imagens").into(),
+        };
+        self.notices.file(Some(small), "capture", title, &body, &file);
     }
 }
 

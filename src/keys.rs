@@ -70,6 +70,8 @@ pub const GROUPS: [(&str, &[Key]); 4] = [
     ),
 ];
 
+const PRINT: &str = "Print";
+const CTRL_PRINT: &str = "C-Print";
 /// Sem atalho.
 pub const NONE: &str = "nenhum";
 /// Grupo do `wind.conf` com o que mudou nos da Wind.
@@ -223,6 +225,31 @@ impl Keys {
             }
         }
         (out, new)
+    }
+
+    /// A tecla Print tira a foto na hora, ou abre a barra de captura? `None` se ela ficou com outra coisa.
+    pub fn print_shoots(&self) -> Option<bool> {
+        let has = |id: &str| self.of(id).iter().any(|c| same(c, PRINT));
+        if has("agora") { Some(true) } else { has("tela").then_some(false) }
+    }
+
+    /// O que gravar para a tecla Print tirar a foto na hora, ou voltar a abrir a barra: grupo, chave e valor. Sem
+    /// valor, volta ao de fábrica. A outra opção fica em Ctrl + Print, se ninguém usa essa.
+    pub fn print_plan(&self, shoots: bool) -> Vec<(String, &'static str, Option<&'static str>)> {
+        const PAIR: [&str; 2] = ["tela", "agora"];
+        let mut out = Vec::new();
+        for k in all().filter(|k| !PAIR.contains(&k.id) && self.of(k.id).iter().any(|c| same(c, PRINT))) {
+            out.push((GROUP.to_string(), k.id, Some(NONE)));
+        }
+        for o in self.own.iter().filter(|o| same(&o.keys, PRINT)) {
+            out.push((o.group.clone(), "teclas", Some(NONE)));
+        }
+        let others = all().filter(|k| !PAIR.contains(&k.id)).flat_map(|k| self.of(k.id));
+        let taken = others.chain(self.own.iter().map(|o| &o.keys[..])).any(|c| same(c, CTRL_PRINT));
+        let second = if taken { NONE } else { CTRL_PRINT };
+        let (tela, agora) = if shoots { (Some(second), Some(PRINT)) } else { (None, taken.then_some(NONE)) };
+        out.extend([(GROUP.to_string(), PAIR[0], tela), (GROUP.to_string(), PAIR[1], agora)]);
+        out
     }
 
     /// As linhas dos atalhos criados pela pessoa.
@@ -487,5 +514,46 @@ mod tests {
     fn pausa_tira_os_atalhos_e_deixa_o_volume() {
         let p = paused(RC);
         assert!(!p.contains("\"W-a\"") && !p.contains("Super_L") && p.contains("XF86AudioMute") && p.contains("<mousebind"));
+    }
+
+    #[test]
+    fn print_can_shoot_right_away() {
+        // Aplica o plano como as Configurações fazem.
+        let apply = |k: &Keys, shoots: bool| {
+            let mut k = k.clone();
+            for (group, key, value) in k.print_plan(shoots) {
+                if group == GROUP {
+                    k.changed.retain(|(id, _)| id != key);
+                    k.changed.extend(value.map(|v| (key.to_string(), v.to_string())));
+                } else if let Some(o) = k.own.iter_mut().find(|o| o.group == group) {
+                    o.keys = value.unwrap_or(NONE).into();
+                }
+            }
+            k
+        };
+        let normal = Keys::default();
+        assert_eq!(normal.print_shoots(), Some(false));
+        let direct = apply(&normal, true);
+        assert_eq!((direct.print_shoots(), direct.of("agora"), direct.of("tela")), (Some(true), vec!["Print"], vec!["C-Print"]));
+        let (rc, new) = direct.apply(RC);
+        assert!(!rc.contains("key=\"Print\"") && !rc.contains("key=\"C-Print\""));
+        assert!(new.contains("key=\"Print\"><action name=\"Execute\" command=\"wind-shell captura-agora\""));
+        assert!(new.contains("key=\"C-Print\"><action name=\"Execute\" command=\"wind-shell captura\""));
+        assert_eq!(apply(&direct, false), normal);
+        // As duas teclas já eram de outros: Print passa para cá, e Ctrl + Print continua de quem está.
+        let own = |n: u8, keys: &str| Own {
+            group: format!("{OWN}{n}"),
+            keys: keys.into(),
+            run: Run::Command("true".into()),
+            name: None,
+            icon: None,
+            quick: false,
+        };
+        let busy = Keys { changed: vec![], own: vec![own(1, "Print"), own(2, "C-Print")] };
+        assert_eq!(busy.print_shoots(), None);
+        for shoots in [true, false] {
+            let k = apply(&busy, shoots);
+            assert_eq!((k.print_shoots(), &k.own[0].keys[..], &k.own[1].keys[..]), (Some(shoots), NONE, "C-Print"));
+        }
     }
 }

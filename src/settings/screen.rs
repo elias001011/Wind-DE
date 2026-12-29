@@ -1,7 +1,8 @@
 //! Página Tela: cada monitor (resolução, taxa, tamanho, giro e lugar) e a luz noturna.
 
-use super::{App, Card, choice, head, page};
-use crate::config::Night;
+use super::{App, Card, choice, choice_with, head, page};
+use crate::capture::usual_folder;
+use crate::config::{self, Night};
 use crate::dialog::Dialog;
 use crate::i18n::tr;
 use crate::outputs::{self, Mode, Monitor, Turn, Wish};
@@ -9,6 +10,7 @@ use crate::ui::{self, px};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::Cell;
+use std::path::Path;
 use std::rc::Rc;
 
 /// Segundos para a pessoa dizer que está enxergando.
@@ -54,6 +56,10 @@ fn fill(root: gtk::Box, app: Rc<App>) {
         }
         root.append(&head(tr("Luz noturna")));
         root.append(&night(&app));
+        root.append(&head(tr("Captura de tela")));
+        let place = gtk::Box::builder().build();
+        shots(&place, &app);
+        root.append(&place);
     });
 }
 
@@ -188,6 +194,95 @@ fn change(root: gtk::Box, app: Rc<App>, before: Rc<Vec<Monitor>>, wishes: Vec<Wi
 }
 
 /// Luz noturna: o programa que muda a cor é baixado na primeira vez.
+/// O que a tecla Print faz e para onde vai a foto. Monta de novo quando a pasta muda.
+fn shots(root: &gtk::Box, app: &Rc<App>) {
+    ui::clear(root);
+    let card = Card::new();
+    let d = app.config.get();
+    let now = Rc::new(Cell::new(d.keys.print_shoots()));
+    let second = ["tela", "agora"].iter().any(|id| d.keys.of(id).contains(&"C-Print"));
+    let does = [(false, tr("Abre a barra de captura")), (true, tr("Tira a foto na hora"))];
+    let value = does.iter().find(|(v, _)| Some(*v) == now.get()).map_or(tr("Escolhida em Atalhos"), |(_, t)| t);
+    let (n, a) = (now.clone(), app.clone());
+    card.add(&choice_with(
+        Some("keyboard"),
+        tr("Tecla Print"),
+        if second { tr("A outra opção fica em Ctrl + Print.") } else { "" },
+        value,
+        move || does.iter().map(|(v, t)| (t.to_string(), Some(*v) == n.get())).collect(),
+        move |i| {
+            let plan = a.config.get().keys.print_plan(does[i].0);
+            for (group, key, value) in plan {
+                match value {
+                    Some(v) => config::save(&group, key, v),
+                    None => config::forget(&group, Some(key)),
+                }
+            }
+            now.set(Some(does[i].0));
+            a.reload();
+        },
+    ));
+
+    let usual = usual_folder(glib::UserDirectory::Pictures, tr("Capturas de tela"));
+    let folder = d.shots.folder.clone().filter(|f| *f != usual);
+    let full = folder.as_ref().unwrap_or(&usual).display().to_string();
+    let title = |p: &Path| p.file_name().unwrap_or(p.as_os_str()).to_string_lossy().into_owned();
+    let mut names = vec![title(&usual)];
+    names.extend(folder.as_deref().map(title));
+    let shown = names.last().cloned().unwrap_or_default();
+    let (custom, other) = (folder.is_some(), names.len());
+    names.push(tr("Escolher outra").into());
+    let (r, a) = (root.downgrade(), app.clone());
+    let place = choice(
+        Some("folder"),
+        tr("Pasta das fotos"),
+        &shown,
+        move || names.iter().enumerate().map(|(i, t)| (t.clone(), i == usize::from(custom))).collect(),
+        move |i| {
+            if i == 0 {
+                a.save("captura", "pasta", "");
+            }
+            let (r, a, start) = (r.clone(), a.clone(), folder.clone().unwrap_or_else(|| usual.clone()));
+            glib::spawn_future_local(async move {
+                if i == other
+                    && let Some(new) = other_folder(&a, &start).await
+                {
+                    a.save("captura", "pasta", &new);
+                }
+                if let Some(r) = r.upgrade() {
+                    shots(&r, &a);
+                }
+            });
+        },
+    );
+    place.set_tooltip_text(Some(&full));
+    place.set_visible(d.shots.save);
+    let saves = Rc::new(Cell::new(d.shots.save));
+    let after = [(true, tr("Salvar e copiar")), (false, tr("Só copiar"))];
+    let (s, a, p) = (saves.clone(), app.clone(), place.clone());
+    card.add(&choice(
+        Some("camera"),
+        tr("Depois da foto"),
+        after[usize::from(!d.shots.save)].1,
+        move || after.iter().map(|(v, t)| (t.to_string(), *v == s.get())).collect(),
+        move |i| {
+            saves.set(after[i].0);
+            p.set_visible(after[i].0);
+            a.save("captura", "salvar", if after[i].0 { "true" } else { "false" });
+        },
+    ));
+    card.add(&place);
+    root.append(&card.0);
+}
+
+async fn other_folder(app: &Rc<App>, start: &Path) -> Option<String> {
+    let d = gtk::FileDialog::builder().title(tr("Escolher a pasta das fotos")).accept_label(tr("Escolher")).modal(true).build();
+    // A pasta de sempre só nasce com a primeira foto.
+    let start = start.ancestors().find(|p| p.is_dir()).unwrap_or(start);
+    d.set_initial_folder(Some(&gio::File::for_path(start)));
+    d.select_folder_future(Some(&app.window)).await.ok()?.path()?.to_str().map(str::to_string)
+}
+
 fn night(app: &Rc<App>) -> gtk::Box {
     let card = Card::new();
     let n = app.config.get().night;

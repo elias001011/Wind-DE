@@ -8,7 +8,6 @@ use crate::icon::Icon;
 use crate::ui::{self, Popup, px};
 use crate::wl::{self, Inbox};
 use gtk::prelude::*;
-use gtk::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::ffi::OsStr;
@@ -16,13 +15,12 @@ use std::io::Write;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_registry, wl_seat};
-use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, delegate_noop, event_created_child};
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop, event_created_child};
 use wayland_protocols::ext::data_control::v1::client::{
     ext_data_control_device_v1::{self as device, ExtDataControlDeviceV1},
     ext_data_control_manager_v1::ExtDataControlManagerV1,
@@ -101,17 +99,53 @@ struct State {
     manager: ExtDataControlManagerV1,
     device: Option<ExtDataControlDeviceV1>,
     offers: Vec<(ExtDataControlOfferV1, Vec<String>)>,
-    tx: async_channel::Sender<Clip>,
+    /// Para onde vão as cópias dos outros. `None` nem olha para elas.
+    tx: Option<async_channel::Sender<Clip>>,
+    /// Outra coisa foi copiada no lugar do que se oferecia aqui.
+    replaced: bool,
+}
+
+impl State {
+    fn new(conn: &Connection, tx: Option<async_channel::Sender<Clip>>) -> Result<(Self, EventQueue<Self>), Box<dyn std::error::Error>> {
+        let (globals, queue) = registry_queue_init::<State>(conn)?;
+        let qh = queue.handle();
+        let manager: ExtDataControlManagerV1 = globals.bind(&qh, 1..=1, ())?;
+        let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=1, ())?;
+        let device = manager.get_data_device(&seat, &qh, ());
+        Ok((State { conn: conn.clone(), manager, device: Some(device), offers: Vec::new(), tx, replaced: false }, queue))
+    }
+
+    /// Deixa a cópia pronta para colar.
+    fn offer(&self, clip: &Arc<Clip>, qh: &QueueHandle<Self>) {
+        let s = self.manager.create_data_source(qh, clip.clone());
+        s.offer(OWN.into());
+        for (kind, _) in &clip.0 {
+            s.offer(if kind == FILE { PNG } else { kind }.into());
+            if kind == TEXT[0] {
+                TEXT[1..].iter().for_each(|t| s.offer(t.to_string()));
+            }
+        }
+        if let Some(d) = &self.device {
+            d.set_selection(Some(&s));
+        }
+    }
+}
+
+/// Oferece uma cópia só, até alguém copiar outra coisa. Pelo caminho comum, o compositor recusa a cópia de quem não
+/// recebeu uma tecla nem um clique, e uma foto tirada na hora não passa por janela nenhuma.
+fn hold(clip: Clip) -> Result<(), Box<dyn std::error::Error>> {
+    let (mut st, mut queue) = State::new(&Connection::connect_to_env()?, None)?;
+    st.offer(&Arc::new(clip), &queue.handle());
+    while !st.replaced {
+        queue.blocking_dispatch(&mut st)?;
+    }
+    Ok(())
 }
 
 fn run(tx: async_channel::Sender<Clip>, inbox: Inbox<Ask>) -> Result<(), Box<dyn std::error::Error>> {
     let conn = Connection::connect_to_env()?;
-    let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
+    let (mut st, mut queue) = State::new(&conn, Some(tx))?;
     let qh = queue.handle();
-    let manager: ExtDataControlManagerV1 = globals.bind(&qh, 1..=1, ())?;
-    let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=1, ())?;
-    let device = manager.get_data_device(&seat, &qh, ());
-    let mut st = State { conn: conn.clone(), manager, device: Some(device), offers: Vec::new(), tx };
     loop {
         queue.dispatch_pending(&mut st)?;
         let sent = wl::ready(queue.flush())?;
@@ -132,19 +166,7 @@ fn run(tx: async_channel::Sender<Clip>, inbox: Inbox<Ask>) -> Result<(), Box<dyn
             for a in inbox.take() {
                 match a {
                     Ask::Stop => return Ok(()),
-                    Ask::Use(clip) => {
-                        let s = st.manager.create_data_source(&qh, clip.clone());
-                        s.offer(OWN.into());
-                        for (kind, _) in &clip.0 {
-                            s.offer(if kind == FILE { PNG } else { kind }.into());
-                            if kind == TEXT[0] {
-                                TEXT[1..].iter().for_each(|t| s.offer(t.to_string()));
-                            }
-                        }
-                        if let Some(d) = &st.device {
-                            d.set_selection(Some(&s));
-                        }
-                    }
+                    Ask::Use(clip) => st.offer(&clip, &qh),
                 }
             }
         }
@@ -205,8 +227,10 @@ impl Dispatch<ExtDataControlDeviceV1, ()> for State {
             device::Event::Selection { id: Some(id) } => {
                 if let Some(i) = st.offers.iter().position(|o| o.0 == id) {
                     let (o, kinds) = st.offers.remove(i);
-                    if let Some(clip) = st.read(&o, &kinds) {
-                        let _ = st.tx.try_send(clip);
+                    if let Some(tx) = &st.tx
+                        && let Some(clip) = st.read(&o, &kinds)
+                    {
+                        let _ = tx.try_send(clip);
                     }
                     o.destroy();
                 }
@@ -238,7 +262,7 @@ impl Dispatch<ExtDataControlOfferV1, ()> for State {
 }
 
 impl Dispatch<ExtDataControlSourceV1, Arc<Clip>> for State {
-    fn event(_: &mut Self, s: &ExtDataControlSourceV1, ev: source::Event, clip: &Arc<Clip>, _: &Connection, _: &QueueHandle<Self>) {
+    fn event(st: &mut Self, s: &ExtDataControlSourceV1, ev: source::Event, clip: &Arc<Clip>, _: &Connection, _: &QueueHandle<Self>) {
         match ev {
             source::Event::Send { mime_type, fd } => {
                 let kind = if TEXT.contains(&mime_type.as_str()) { TEXT[0].to_string() } else { mime_type };
@@ -248,7 +272,10 @@ impl Dispatch<ExtDataControlSourceV1, Arc<Clip>> for State {
                     let _ = clip.write(&kind, fd.into());
                 });
             }
-            source::Event::Cancelled => s.destroy(),
+            source::Event::Cancelled => {
+                s.destroy();
+                st.replaced = true;
+            }
             _ => {}
         }
     }
@@ -278,46 +305,6 @@ fn add(list: &mut Vec<Arc<Clip>>, clip: Clip) {
     while list.len() > 1 && list.iter().map(|c| c.size()).sum::<usize>() > ALL {
         list.pop();
     }
-}
-
-mod imp {
-    use super::*;
-
-    /// O arquivo de uma captura, oferecido como imagem.
-    #[derive(Default)]
-    pub struct Content(pub RefCell<PathBuf>);
-
-    #[glib::object_subclass]
-    impl ObjectSubclass for Content {
-        const NAME: &'static str = "WindPictureFile";
-        type Type = super::Content;
-        type ParentType = gdk::ContentProvider;
-    }
-
-    impl ObjectImpl for Content {}
-
-    impl ContentProviderImpl for Content {
-        fn formats(&self) -> gdk::ContentFormats {
-            gdk::ContentFormats::new(&[PNG])
-        }
-
-        fn write_mime_type_future(
-            &self,
-            _: &str,
-            to: &gio::OutputStream,
-            io: glib::Priority,
-        ) -> Pin<Box<dyn Future<Output = Result<(), glib::Error>> + 'static>> {
-            let (file, to) = (gio::File::for_path(&*self.0.borrow()), to.clone());
-            Box::pin(async move {
-                let from = file.read_future(io).await?;
-                to.splice_future(&from, gio::OutputStreamSpliceFlags::CLOSE_SOURCE, io).await.map(drop)
-            })
-        }
-    }
-}
-
-glib::wrapper! {
-    pub struct Content(ObjectSubclass<imp::Content>) @extends gdk::ContentProvider;
 }
 
 // Janela.
@@ -388,15 +375,25 @@ impl Clips {
 
     /// Copia uma captura de tela. Com o histórico ligado ela entra na lista; desligado, só fica pronta para colar.
     pub fn picture(self: &Rc<Self>, path: &Path) {
+        self.put(Clip(vec![(FILE.into(), path.as_os_str().as_bytes().to_vec())]));
+    }
+
+    /// Copia uma captura que não virou arquivo, já em PNG.
+    pub fn image(self: &Rc<Self>, png: Vec<u8>) {
+        self.put(Clip(vec![(PNG.into(), png)]));
+    }
+
+    fn put(self: &Rc<Self>, clip: Clip) {
         if let Some(i) = &*self.inbox.borrow() {
-            let clip = Clip(vec![(FILE.into(), path.as_os_str().as_bytes().to_vec())]);
             let list = &mut *self.list.borrow_mut();
             add(list, clip);
             i.send(Ask::Use(list[0].clone()));
-        } else if let Some(d) = gdk::Display::default() {
-            let content: Content = glib::Object::new();
-            content.imp().0.replace(path.to_path_buf());
-            let _ = d.clipboard().set_content(Some(&content));
+        } else {
+            std::thread::spawn(move || {
+                if let Err(e) = hold(clip) {
+                    eprintln!("wind-shell: não consegui copiar a captura: {e}");
+                }
+            });
         }
         self.fill();
     }

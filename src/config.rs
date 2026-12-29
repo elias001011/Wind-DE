@@ -37,6 +37,7 @@ pub struct Data {
     pub night: Night,
     /// Conector do monitor onde ficam a dock e a ilha. Vazio é o primeiro.
     pub main_monitor: String,
+    pub shots: Shots,
     /// Histórico do copiar e colar.
     pub clips: bool,
     /// Atalhos da lupa do compositor.
@@ -47,6 +48,15 @@ pub struct Data {
     pub reader: bool,
     /// Mover o mouse pelo teclado.
     pub mouse_keys: bool,
+}
+
+/// O que acontece com uma foto da tela.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Shots {
+    /// Vira arquivo. Desligado, ela só fica copiada.
+    pub save: bool,
+    /// Outra pasta, no lugar da de sempre.
+    pub folder: Option<PathBuf>,
 }
 
 /// Luz noturna.
@@ -535,6 +545,10 @@ fn parse() -> Data {
             to: number("luz_noturna", "fim", 7 * 60, 0..=1439),
         },
         main_monitor: text("monitores", "principal").unwrap_or_default(),
+        shots: Shots {
+            save: flag("captura", "salvar", true),
+            folder: text("captura", "pasta").map(PathBuf::from).filter(|p| p.is_absolute()),
+        },
         clips: flag("copiar", "historico", false),
         magnifier: flag("acessibilidade", "lupa", false),
         touch_keys: flag("acessibilidade", "teclado_na_tela", false),

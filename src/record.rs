@@ -2,7 +2,7 @@
 //! comprimido pela placa. Nada disto existe fora de uma gravação.
 
 use crate::audio;
-use crate::capture::new_file;
+use crate::capture::{new_file, usual_folder};
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::notices::Notices;
@@ -238,7 +238,7 @@ impl Recorder {
 
     async fn record(self: &Rc<Self>, r: Request) {
         let (folder, name) = (tr("Gravações"), tr("Gravação de %Y-%m-%d %H-%M-%S"));
-        let Ok(file) = new_file(glib::UserDirectory::Videos, folder, name, "mp4") else {
+        let Ok(file) = new_file(&usual_folder(glib::UserDirectory::Videos, folder), name, "mp4") else {
             return self.say(tr("Não consegui criar o arquivo do vídeo."));
         };
         // Computador e microfone juntos passam por uma mistura, que sai no fim.
