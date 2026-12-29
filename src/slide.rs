@@ -17,8 +17,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_output, wl_region, wl_registry, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface,
-    wl_surface,
+    wl_buffer, wl_callback, wl_compositor, wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor,
+    wl_subsurface, wl_surface,
 };
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::ext::image_capture_source::v1::client::{
@@ -26,6 +26,7 @@ use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_output_image_capture_source_manager_v1::ExtOutputImageCaptureSourceManagerV1 as Sources,
 };
 use wayland_protocols::ext::image_copy_capture::v1::client::{
+    ext_image_copy_capture_cursor_session_v1::{self as cursor, ExtImageCopyCaptureCursorSessionV1},
     ext_image_copy_capture_frame_v1::{self as frame, ExtImageCopyCaptureFrameV1},
     ext_image_copy_capture_manager_v1::{ExtImageCopyCaptureManagerV1, Options},
     ext_image_copy_capture_session_v1::{self as session, ExtImageCopyCaptureSessionV1},
@@ -61,6 +62,8 @@ pub struct Trip {
     /// O que está na tela e não é janela, com o monitor de cada um: a dock, a ilha, os avisos e os ícones.
     pub fixed: Vec<(Option<String>, Rect)>,
     pub wallpaper: PathBuf,
+    /// Tamanho do ponteiro do mouse, em pontos da interface.
+    pub pointer: i32,
 }
 
 /// Muda a cada troca, para uma nova interromper a que ainda está na tela. Quem ativa uma área segura esta chave.
@@ -210,8 +213,8 @@ fn cut(photo: &mut [u32], wall: &[u32], w: usize, holes: &[(usize, usize, usize,
 }
 
 /// Tira do recorte as nossas peças que estavam por cima, como o aviso de volume. Onde a janela passa por baixo delas
-/// não se sabe o que havia, e o buraco leva a cor da janela em volta.
-fn patch(photo: &mut [u32], w: usize, holes: &[(usize, usize, usize, usize)]) {
+/// não se sabe o que havia, e o buraco leva a cor da janela em volta. `edges`: na quina de uma janela, fica como está.
+fn patch(photo: &mut [u32], w: usize, holes: &[(usize, usize, usize, usize)], edges: bool) {
     let h = photo.len() / w.max(1);
     let solid = |p: u32| p >> 24 == 255;
     for &(x, y, wide, high) in holes {
@@ -240,11 +243,19 @@ fn patch(photo: &mut [u32], w: usize, holes: &[(usize, usize, usize, usize)]) {
                         }
                     }
                     _ if covers(i) && floor < h && solid(below[i]) => above[i],
+                    _ if edges && (!solid(*p) || ((left.or(right)).is_some() && (covers(i) || solid(below[i])))) => *p,
                     _ => 0,
                 };
             }
         }
     }
+}
+
+/// O quadrado em volta do ponteiro, que tem `size` pontos e pode apontar com a ponta ou com o meio.
+fn around((x, y): (f64, f64), size: f64) -> (usize, usize, usize, usize) {
+    let (left, top) = ((x - size * 0.7).max(0.0), (y - size * 0.7).max(0.0));
+    let (right, bottom) = ((x + size * 1.3).max(0.0), (y + size * 1.3).max(0.0));
+    (left as usize, top as usize, (right - left) as usize, (bottom - top) as usize)
 }
 
 /// Um trecho de linha que parece fundo. `out`: é mesmo, porque se chega nele pelas bordas.
@@ -465,6 +476,10 @@ struct Screen {
     /// Tamanho da tela, em pontos da interface.
     room: (i32, i32),
     base: Option<(wl_surface::WlSurface, ZwlrLayerSurfaceV1)>,
+    /// Uma folha transparente, por um instante, para o compositor dizer onde está o ponteiro.
+    sheet: Option<(wl_surface::WlSurface, ZwlrLayerSurfaceV1)>,
+    /// O ponteiro saiu na foto, neste ponto.
+    pointer: Option<(f64, f64)>,
     leaving: Option<Piece>,
     arriving: Option<Piece>,
 }
@@ -475,6 +490,9 @@ struct State {
     /// Quadros prontos para o próximo passo.
     beat: bool,
     configured: usize,
+    pointer: Option<wl_pointer::WlPointer>,
+    /// A placa de vídeo desenha o ponteiro por cima da tela, então ele não está na foto.
+    apart: bool,
 }
 
 /// A troca na tela, do começo ao fim. Sai da tela quando a conexão fecha.
@@ -496,18 +514,21 @@ impl Show {
         let joiner: wl_subcompositor::WlSubcompositor = globals.bind(&qh, 1..=1, ())?;
         let views: WpViewporter = globals.bind(&qh, 1..=1, ())?;
         let shell: ZwlrLayerShellV1 = globals.bind(&qh, 1..=4, ())?;
-        let mut st = State { shm: globals.bind(&qh, 1..=1, ())?, screens: Vec::new(), beat: false, configured: 0 };
+        let mut st =
+            State { shm: globals.bind(&qh, 1..=1, ())?, screens: Vec::new(), beat: false, configured: 0, pointer: None, apart: false };
+        let _seat: Option<wl_seat::WlSeat> = globals.bind(&qh, 1..=1, ()).ok();
 
         let list = globals.contents().with_list(|l| {
             let outputs = l.iter().filter(|g| g.interface == "wl_output");
             outputs.map(|g| (g.name, g.version.min(4))).collect::<Vec<_>>()
         });
         let none = maker.create_region(&qh, ());
+        let mut looked = Vec::new();
         for (i, (name, version)) in list.into_iter().enumerate() {
             let output: wl_output::WlOutput = globals.registry().bind(name, version, &qh, i);
             let source = sources.create_source(&output, &qh, ());
             let session = captures.create_session(&source, Options::empty(), &qh, i);
-            source.destroy();
+            looked.push((output.clone(), source));
             // Entre o papel de parede e as janelas, na tela inteira.
             let base = maker.create_surface(&qh, ());
             let l = shell.get_layer_surface(&base, Some(&output), Layer::Bottom, "wind-troca".into(), &qh, i);
@@ -519,6 +540,40 @@ impl Show {
             st.screens.push(Screen { session: Some(session), base: Some((base, l)), ..Default::default() });
         }
         let end = Instant::now() + PATIENCE;
+        queue.roundtrip(&mut st)?;
+        let clear = Shared::new(1, 1)?.buffer((1, 1), wl_shm::Format::Argb8888, &st.shm, &qh);
+        // O compositor tira o ponteiro da foto, menos quando ele mesmo o desenha, como em uma máquina virtual ou
+        // durante uma gravação da tela.
+        if let Some(pointer) = st.pointer.clone() {
+            let ask: Vec<_> = looked.iter().map(|(_, s)| captures.create_pointer_cursor_session(s, &pointer, &qh, ())).collect();
+            queue.roundtrip(&mut st)?;
+            ask.iter().for_each(|a| a.destroy());
+            if !st.apart {
+                for (i, (output, _)) in looked.iter().enumerate() {
+                    let surface = maker.create_surface(&qh, ());
+                    let l = shell.get_layer_surface(&surface, Some(output), Layer::Overlay, "wind-troca-ponteiro".into(), &qh, Sheet(i));
+                    l.set_anchor(Anchor::all());
+                    l.set_exclusive_zone(-1);
+                    surface.commit();
+                    st.screens[i].sheet = Some((surface, l));
+                }
+                queue.roundtrip(&mut st)?;
+                for s in &st.screens {
+                    let Some((surface, _)) = &s.sheet else { continue };
+                    let view = views.get_viewport(surface, &qh, ());
+                    view.set_destination(s.room.0.max(1), s.room.1.max(1));
+                    surface.attach(Some(&clear), 0, 0);
+                    surface.damage_buffer(0, 0, 1, 1);
+                    surface.commit();
+                }
+                queue.roundtrip(&mut st)?;
+                for (surface, l) in st.screens.iter_mut().filter_map(|s| s.sheet.take()) {
+                    l.destroy();
+                    surface.destroy();
+                }
+            }
+        }
+        looked.iter().for_each(|(_, s)| s.destroy());
         while st.configured < st.screens.len() || st.screens.iter().any(|s| !s.done) {
             if !wait(&mut queue, &mut st, end)? {
                 return Err("a foto da tela demorou".into());
@@ -541,7 +596,6 @@ impl Show {
         // Tudo ou nada: metade das telas de um jeito e metade de outro seria pior.
         let both = trip.there.is_none() || (trip.empty.is_some() && there.iter().all(Option::is_some));
 
-        let clear = Shared::new(1, 1)?.buffer((1, 1), wl_shm::Format::Argb8888, &st.shm, &qh);
         let State { screens, shm, .. } = &mut st;
         for (s, there) in screens.iter_mut().zip(there) {
             let Some((base, _)) = &s.base else { continue };
@@ -708,7 +762,10 @@ impl Screen {
             }
         }
         cut(photo.pixels(), &wall, pixels.0 as usize, &holes);
-        patch(photo.pixels(), pixels.0 as usize, &holes);
+        patch(photo.pixels(), pixels.0 as usize, &holes, false);
+        if let Some((x, y)) = self.pointer {
+            patch(photo.pixels(), pixels.0 as usize, &[around((x * k, y * k), trip.pointer as f64 * k)], true);
+        }
         Ok(())
     }
 
@@ -783,6 +840,46 @@ impl Dispatch<ZwlrLayerSurfaceV1, usize> for State {
             layer::Event::Closed => s.base = None,
             _ => {}
         }
+    }
+}
+
+/// A folha de uma tela.
+struct Sheet(usize);
+
+impl Dispatch<ZwlrLayerSurfaceV1, Sheet> for State {
+    fn event(st: &mut Self, l: &ZwlrLayerSurfaceV1, ev: layer::Event, i: &Sheet, _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            layer::Event::Configure { serial, .. } => l.ack_configure(serial),
+            layer::Event::Closed => st.screens[i.0].sheet = None,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<wl_seat::WlSeat, ()> for State {
+    fn event(st: &mut Self, seat: &wl_seat::WlSeat, ev: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+        if let wl_seat::Event::Capabilities { capabilities: WEnum::Value(all) } = ev
+            && all.contains(wl_seat::Capability::Pointer)
+            && st.pointer.is_none()
+        {
+            st.pointer = Some(seat.get_pointer(qh, ()));
+        }
+    }
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for State {
+    fn event(st: &mut Self, _: &wl_pointer::WlPointer, ev: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wl_pointer::Event::Enter { surface, surface_x, surface_y, .. } = ev
+            && let Some(s) = st.screens.iter_mut().find(|s| s.sheet.as_ref().is_some_and(|(sheet, _)| *sheet == surface))
+        {
+            s.pointer = Some((surface_x, surface_y));
+        }
+    }
+}
+
+impl Dispatch<ExtImageCopyCaptureCursorSessionV1, ()> for State {
+    fn event(st: &mut Self, _: &ExtImageCopyCaptureCursorSessionV1, ev: cursor::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        st.apart |= matches!(ev, cursor::Event::Enter);
     }
 }
 
@@ -880,9 +977,26 @@ mod tests {
             (y..y + high).for_each(|y| photo[y * w + x..][..wide].fill(0xff_ffff));
         }
         cut(&mut photo, &wall, w, &holes);
-        patch(&mut photo, w, &holes);
+        patch(&mut photo, w, &holes, false);
         assert!(!photo.contains(&0xffff_ffff));
         assert_eq!((photo[11 * w + 10], photo[16 * w + 19], photo[5 * w + 5]), (0xff11_2233, 0xff11_2233, 0));
+    }
+
+    #[test]
+    fn the_pointer_stays_behind() {
+        let (w, h) = (60, 60);
+        let window = 0xff11_2233u32;
+        // Uma janela da coluna 20 em diante e da linha 20 em diante, com o ponteiro branco em cinco lugares.
+        for (x, y) in [(40, 40), (5, 5), (18, 40), (40, 18), (18, 18)] {
+            let clean: Vec<u32> = (0..w * h).map(|i| if i % w >= 20 && i / w >= 20 { window } else { 0 }).collect();
+            let mut photo = clean.clone();
+            (y..y + 6).for_each(|y| photo[y * w + x..][..5].fill(0xffff_ffff));
+            patch(&mut photo, w, &[around((x as f64, y as f64), 6.0)], true);
+            let left = photo.iter().filter(|p| **p == 0xffff_ffff).count();
+            // Só na quina pode sobrar um pouco dele, e a janela nunca perde nada.
+            assert!(left == 0 || (x, y) == (18, 18), "{x},{y}: {left}");
+            assert!(photo.iter().zip(&clean).all(|(a, b)| *b == 0 || *a != 0), "{x},{y}");
+        }
     }
 
     #[test]

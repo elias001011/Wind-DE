@@ -403,6 +403,7 @@ impl Steps {
             fixed: ui::pieces_on_screen().into_iter().chain((self.icons)()).collect(),
             wallpaper: self.config.get().look.wallpaper.clone(),
             to: area.clone(),
+            pointer: self.config.get().input.pointer,
         };
         let n = places.leave_for(area.id);
         let (tx, rx) = async_channel::bounded(1);
