@@ -110,7 +110,9 @@ impl Dock {
                         let key = known.unwrap_or_else(|| {
                             apps::for_window(&w.app_id).and_then(|a| a.id()).map(|s| s.to_string()).unwrap_or_else(|| w.app_id.clone())
                         });
-                        me.windows.borrow_mut().insert(id, (key, w));
+                        if me.windows.borrow_mut().insert(id, (key, w)).is_none() {
+                            crate::games::window_opened();
+                        }
                     }
                     wl::Event::Covered(on) => {
                         if let Some(f) = me.on_cover.borrow().as_ref() {

@@ -127,11 +127,11 @@ fn theme(name: &str, class: &str) -> (gtk::ToggleButton, gtk::Picture) {
 }
 
 /// Miniatura do plano de fundo em uso, para os cartões das outras páginas.
-pub fn wallpaper(app: &App, height: i32) -> gtk::Picture {
+pub fn wallpaper(app: &App, width: i32, height: i32) -> gtk::Picture {
     let p = picture(height);
     let (path, weak) = (app.config.get().look.wallpaper.clone(), p.downgrade());
     let k = p.scale_factor().max(1);
-    let (w, h) = (px(290) * k, px(height) * k);
+    let (w, h) = (px(width) * k, px(height) * k);
     glib::spawn_future_local(async move {
         let image = gio::spawn_blocking(move || images::thumbnail(&path, w, h)).await;
         if let (Ok(Some(t)), Some(p)) = (image, weak.upgrade()) {

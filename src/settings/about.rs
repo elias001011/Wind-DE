@@ -8,7 +8,7 @@ use crate::{apps, config, dialog, report};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::rc::Rc;
 
@@ -176,7 +176,7 @@ fn facts() -> Facts {
                 (tr("Processador"), cpu.map(|c| c.split_whitespace().collect::<Vec<_>>().join(" "))),
                 // O núcleo reserva uma parte: 15,5 GB visíveis são 16 instalados.
                 (tr("Memória"), memory.map(|kb| format!("{:.0} GB", (kb / 1024.0 / 1024.0).ceil()))),
-                (tr("Vídeo"), Some(cards().join("\n"))),
+                (tr("Vídeo"), Some(crate::gpu::all().into_iter().map(|c| c.name).collect::<Vec<_>>().join("\n"))),
             ]),
         ),
     ]
@@ -210,47 +210,9 @@ fn package(name: &str) -> Option<String> {
     Some(v.split(['-', '+', '~']).next().unwrap_or(v).to_string())
 }
 
-fn cards() -> Vec<String> {
-    let mut dirs: Vec<_> = std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten().map(|d| d.path()).collect();
-    dirs.sort();
-    let ids = ["/usr/share/misc/pci.ids", "/usr/share/hwdata/pci.ids"].iter().find_map(|p| std::fs::read(p).ok());
-    let ids = ids.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    let is_card =
-        |p: &Path| p.file_name().is_some_and(|n| n.to_string_lossy().strip_prefix("card").is_some_and(|r| r.parse::<u8>().is_ok()));
-    dirs.iter()
-        .filter(|p| is_card(p))
-        .filter_map(|p| {
-            let id =
-                |f: &str| std::fs::read_to_string(p.join("device").join(f)).ok().map(|s| s.trim().trim_start_matches("0x").to_string());
-            let (vendor, device) = (id("vendor")?, id("device")?);
-            Some(card(&ids, &vendor, &device).unwrap_or_else(|| format!("{vendor}:{device}")))
-        })
-        .collect()
-}
-
-/// Nome da placa na lista pública de aparelhos PCI.
-fn card(ids: &str, vendor: &str, device: &str) -> Option<String> {
-    let mut lines = ids.lines().skip_while(|l| !l.starts_with(vendor));
-    let maker = lines.next()?.split_once("  ")?.1;
-    let name =
-        lines.take_while(|l| l.starts_with('\t') || l.starts_with('#')).find_map(|l| l.strip_prefix('\t')?.strip_prefix(device))?.trim();
-    // O nome de venda fica entre colchetes: "Navi 33 [Radeon RX 7600/7600 XT]".
-    let short = |s: &str| s.rsplit_once('[').and_then(|(_, r)| r.split(']').next()).unwrap_or(s).to_string();
-    let maker = short(maker);
-    Some(format!("{} {}", maker.split('/').next().unwrap_or(&maker), short(name)))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn nome_da_placa() {
-        let ids = "# x\n1001  Outra\n\t7480  Errada\n1002  Advanced Micro Devices, Inc. [AMD/ATI]\n\t15d8  Picasso [Radeon Vega Mobile Series]\n\t\t1002 1  Sub\n\t7480  Navi 33 [Radeon RX 7600/7600 XT]\n10de  NVIDIA\n";
-        assert_eq!(card(ids, "1002", "7480").unwrap(), "AMD Radeon RX 7600/7600 XT");
-        assert_eq!(card(ids, "1002", "ffff"), None);
-        assert_eq!(card("", "1002", "7480"), None);
-    }
 
     #[test]
     fn campos_e_modelo() {

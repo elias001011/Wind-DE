@@ -13,8 +13,8 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 
     root.append(&head(tr("Estilo")));
     let styles = gtk::Box::builder().spacing(px(14)).homogeneous(true).build();
-    let loose = card_choice(tr("Flutuante"), &look::wallpaper(app, 76), &mock(false));
-    let full = card_choice(tr("Largura toda"), &look::wallpaper(app, 76), &mock(true));
+    let loose = card_choice(tr("Flutuante"), &look::wallpaper(app, 290, 76), &mock(false));
+    let full = card_choice(tr("Largura toda"), &look::wallpaper(app, 290, 76), &mock(true));
     full.set_group(Some(&loose));
     if bar.full {
         full.set_active(true)

@@ -29,6 +29,8 @@ mod drives;
 mod energy;
 mod files;
 mod front;
+mod games;
+mod gpu;
 mod greeter;
 mod ground;
 mod helper;

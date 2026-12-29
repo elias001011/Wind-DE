@@ -213,7 +213,7 @@ esac
 
 case "$1" in
 instalar)
-    dormir= novos=
+    dormir= novos= jogo_novo=
     case "$2" in
     luz) pacotes="wlsunset" ;;
     gravador) pacotes="wf-recorder" ;;
@@ -226,6 +226,16 @@ instalar)
         ;;
     vpn) pacotes="network-manager-openvpn" ;;
     leitor) pacotes="orca speech-dispatcher speech-dispatcher-espeak-ng" ;;
+    mangohud)
+        pacotes="mangohud"
+        # Os jogos de 32 bits precisam do deles, onde o sistema aceita programas de 32 bits.
+        ! dpkg --print-foreign-architectures | grep -qx i386 || pacotes="$pacotes mangohud:i386"
+        ;;
+    gamemode)
+        pacotes="gamemode"
+        case "$PKEXEC_UID" in "" | *[!0-9]*) recusar "não sei quem pediu" ;; esac
+        [ "$(dpkg-query -W -f '${db:Status-Status}' gamemode 2>/dev/null)" = installed ] || jogo_novo=1
+        ;;
     *) recusar "função desconhecida" ;;
     esac
     # O que já estava instalado fica ligado do jeito que a pessoa deixou.
@@ -241,6 +251,13 @@ instalar)
         # Ele não dorme com a página de configuração ligada, nem guardando por um dia o que já imprimiu.
         [ "$s" != cups ] || { systemctl enable --now cups.path; cupsctl WebInterface=No PreserveJobFiles=No; }
     done
+    if [ "$2" = gamemode ]; then
+        # O do Debian abriria com a sessão. Assim ele só abre quando um jogo chama.
+        [ -z "$jogo_novo" ] || systemctl --global disable gamemoded.service
+        # O pacote já deixa quem está neste grupo, e só ele, mudar o desempenho do processador sem senha.
+        getent group gamemode >/dev/null || groupadd --system gamemode || exit 1
+        usermod -aG gamemode -- "$(id -nu "$PKEXEC_UID")" || exit 1
+    fi
     if [ "$2" = restauracao ]; then
         mkdir -p /etc/wind
         : >/etc/wind/ponto-antes-de-atualizar

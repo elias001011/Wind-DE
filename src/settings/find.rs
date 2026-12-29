@@ -14,7 +14,7 @@ pub struct Found {
 }
 
 /// Página, e o que as pessoas escrevem quando querem chegar nela. Cada item é procurado do começo de uma palavra dele.
-const WORDS: [(&str, &str); 19] = [
+const WORDS: [(&str, &str); 20] = [
     (
         "aparencia",
         "tema claro escuro preto, cor de destaque, fonte, letra, papel de parede, plano de fundo, animações, personalizar, \
@@ -42,6 +42,11 @@ const WORDS: [(&str, &str); 19] = [
         "aplicativos",
         "programas, desinstalar, remover, padrão, navegador, abrir com, iniciar com o sistema, inicialização, \
          apps, applications, uninstall, remove, default, browser, startup, autostart",
+    ),
+    (
+        "jogos",
+        "mangohud, gamemode, fps, quadros por segundo, placa de vídeo, desempenho, steam, \
+         games, gaming, graphics card, gpu, overlay, frame rate, performance",
     ),
     ("contas", "usuário, senha, foto, nome, nextcloud, nuvem, user, accounts, password, picture, cloud"),
     ("impressoras", "imprimir, scanner, printers, printing"),

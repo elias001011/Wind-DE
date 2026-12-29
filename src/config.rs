@@ -566,6 +566,8 @@ fn kept(group: &str, key: &str) -> bool {
         || (group == "teclado e mouse" && ["teclado", "segundo_teclado"].contains(&key))
         // Os atalhos que a pessoa criou são dela, como os favoritos.
         || group.starts_with(crate::keys::OWN)
+        // A lista de jogos também.
+        || group.starts_with(crate::games::GROUP)
         || ["fixados", "favoritos"].contains(&key)
 }
 

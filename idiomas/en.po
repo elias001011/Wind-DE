@@ -3526,3 +3526,111 @@ msgstr "Microphone on"
 
 msgid "Microfone desligado"
 msgstr "Microphone off"
+
+msgid "Esse jogo abre pela Steam, e não achei a Steam."
+msgstr "That game opens through Steam, and Steam isn't here."
+
+msgid "Não achei de que versão do MangoHud esse aplicativo precisa."
+msgstr "Couldn't find which MangoHud version this app needs."
+
+msgid "Adicione um jogo para escolher a placa de vídeo, o MangoHud e o GameMode dele."
+msgstr "Add a game to choose its graphics card, MangoHud and GameMode."
+
+msgid "Vale quando o jogo abre pela dock, pelo menu ou pela área de trabalho."
+msgstr "Applies when the game opens from the dock, the menu or the desktop."
+
+msgid "Jogos instalados"
+msgstr "Installed games"
+
+msgid "Abre como sempre"
+msgstr "Opens as usual"
+
+msgid "A do sistema"
+msgstr "System default"
+
+msgid "Placa de vídeo"
+msgstr "Graphics card"
+
+msgid "Nos jogos da Steam que usam Vulkan, como os de Windows. Feche a Steam e abra de novo para valer."
+msgstr "In Steam games that use Vulkan, such as Windows ones. Close Steam and open it again to apply."
+
+msgid "Quadros por segundo, temperatura e uso, por cima do jogo"
+msgstr "Frame rate, temperatures and usage, on top of the game"
+
+msgid "Quem liga é o Aplicativos de Windows, para todos os programas dele"
+msgstr "Windows apps turns it on, for all of its programs"
+
+msgid "Mais desempenho só enquanto um jogo dela estiver aberto"
+msgstr "More performance only while one of its games is open"
+
+msgid "Mais desempenho enquanto ele estiver aberto"
+msgstr "More performance while it's open"
+
+msgid "Um arquivo do computador"
+msgstr "A file on this computer"
+
+msgid "Adicionar jogo"
+msgstr "Add game"
+
+msgid "Escolher jogo"
+msgstr "Choose game"
+
+msgid "Esse arquivo ainda não pode ser executado. Só permita se você confia em quem fez o jogo."
+msgstr "This file can't run yet. Only allow it if you trust whoever made the game."
+
+msgid "Deixar {} abrir?"
+msgstr "Let {} open?"
+
+msgid "Permitir"
+msgstr "Allow"
+
+msgid "Jogos de Windows abrem pela Steam ou pelo Aplicativos de Windows, do Wind OS."
+msgstr "Windows games open through Steam or through Windows apps, from Wind OS."
+
+msgid "Esse é um jogo de Windows. Instale pela janela que abriu e depois adicione aqui pelo nome."
+msgstr "That's a Windows game. Install it in the window that opened, then add it here by name."
+
+msgid "MangoHud na tela"
+msgstr "MangoHud on screen"
+
+msgid "O que mostra"
+msgstr "What it shows"
+
+msgid "Lugar"
+msgstr "Position"
+
+msgid "Limite de quadros por segundo"
+msgstr "Frame rate limit"
+
+msgid "No jogo, Shift direito + F12 mostra ou esconde. Uma mudança vale na próxima vez que ele abrir."
+msgstr "In the game, Right Shift + F12 shows or hides it. Changes apply the next time it opens."
+
+msgid "Exemplo do MangoHud na tela"
+msgstr "MangoHud on screen, example"
+
+msgid "O essencial"
+msgstr "The essentials"
+
+msgid "Só os quadros por segundo"
+msgstr "Frame rate only"
+
+msgid "Completo"
+msgstr "Full"
+
+msgid "O meu arquivo do MangoHud"
+msgstr "My MangoHud file"
+
+msgid "Em cima, à esquerda"
+msgstr "Top left"
+
+msgid "Em cima, à direita"
+msgstr "Top right"
+
+msgid "Embaixo, à esquerda"
+msgstr "Bottom left"
+
+msgid "Embaixo, à direita"
+msgstr "Bottom right"
+
+msgid "Sem limite"
+msgstr "No limit"

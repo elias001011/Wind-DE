@@ -126,14 +126,14 @@ pub fn add_app(info: &gio::AppInfo) -> Result<(), String> {
 
 /// Um comando, escrito como no terminal.
 pub fn add_command(text: &str) -> Result<(), String> {
-    add_line(text, &format!("sh -c {}", quote(text)), None)
+    add_line(text, &format!("sh -c {}", apps::quote(text)), None)
 }
 
 pub fn add_script(path: &Path) -> Result<(), String> {
     let with = check(path)?;
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let mut line: String = with.iter().map(|w| quote(w) + " ").collect();
-    line += &quote(&path.to_string_lossy());
+    let mut line: String = with.iter().map(|w| apps::quote(w) + " ").collect();
+    line += &apps::quote(&path.to_string_lossy());
     add_line(&name, &line, Some(path))
 }
 
@@ -164,19 +164,6 @@ pub fn remove(config: &Config, p: &Program) -> Result<(), String> {
     std::fs::remove_file(folder().join(&p.id)).map_err(|e| e.to_string())?;
     set(config, p, true); // esquece que ele estava desligado
     Ok(())
-}
-
-/// Entre aspas, como a especificação do campo Exec pede.
-fn quote(text: &str) -> String {
-    let mut out = String::from('"');
-    for c in text.chars() {
-        match c {
-            '"' | '`' | '$' | '\\' => out.extend(['\\', c]),
-            '%' => out.push_str("%%"),
-            c => out.push(c),
-        }
-    }
-    out + "\""
 }
 
 /// Só entra um script que nenhuma outra conta possa mudar, nem ele nem as pastas onde está. Responde com que
@@ -255,7 +242,7 @@ mod tests {
         // O que a pessoa escreveu chega inteiro ao sh.
         let text = r#"echo "$HOME" `id` 50% \ 'fim'"#;
         let kf = entry("");
-        kf.set_string(G, "Exec", &format!("sh -c {}", quote(text)));
+        kf.set_string(G, "Exec", &format!("sh -c {}", apps::quote(text)));
         let args = glib::shell_parse_argv(kf.string(G, "Exec").unwrap().as_str()).unwrap();
         assert_eq!(args[2].to_str().unwrap().replace("%%", "%"), text);
     }

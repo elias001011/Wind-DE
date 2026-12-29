@@ -1,5 +1,6 @@
 //! Aplicativos instalados: lista, categorias, busca e abertura.
 
+use crate::games;
 use crate::i18n::tr;
 use crate::ui::Entry;
 use gtk::prelude::*;
@@ -189,10 +190,39 @@ fn context() -> Option<gdk::AppLaunchContext> {
     Some(ctx)
 }
 
+/// Um jogo da página Jogos abre com o que foi escolhido para ele. O resto abre como sempre.
+fn ready(info: &gio::AppInfo) -> (gio::AppInfo, Option<gdk::AppLaunchContext>) {
+    let ctx = context();
+    let (Some(d), Some(c)) = (games::dress(info), &ctx) else { return (info.clone(), ctx) };
+    d.env.iter().for_each(|(k, v)| c.setenv(k, v));
+    if d.boost {
+        c.connect_launched(|_, _, data| {
+            if let Ok(Some(pid)) = glib::VariantDict::new(Some(data)).lookup::<i32>("pid") {
+                games::boost(pid as u32);
+            }
+        });
+    }
+    (d.info.upcast(), ctx)
+}
+
 pub fn launch(info: &gio::AppInfo) {
-    if let Err(e) = info.launch(&[], context().as_ref()) {
+    let (info, ctx) = ready(info);
+    if let Err(e) = info.launch(&[], ctx.as_ref()) {
         eprintln!("wind-shell: não consegui abrir {}: {e}", info.display_name());
     }
+}
+
+/// Entre aspas, como a especificação do campo Exec pede.
+pub fn quote(text: &str) -> String {
+    let mut out = String::from('"');
+    for c in text.chars() {
+        match c {
+            '"' | '`' | '$' | '\\' => out.extend(['\\', c]),
+            '%' => out.push_str("%%"),
+            c => out.push(c),
+        }
+    }
+    out + "\""
 }
 
 /// O que o próprio aplicativo oferece no menu dele, como "Nova janela anônima".
@@ -201,8 +231,12 @@ pub fn actions(info: &gio::AppInfo) -> Vec<Entry> {
     let all = d.list_actions();
     all.iter()
         .map(|a| {
-            let (d, a) = (d.clone(), a.to_string());
-            (d.action_name(&a).to_string(), Box::new(move || d.launch_action(&a, context().as_ref())) as Box<dyn Fn()>)
+            let (d, a, name) = (d.clone(), a.to_string(), d.action_name(a).to_string());
+            let open = move || {
+                let (info, ctx) = ready(d.upcast_ref());
+                desktop(&info).unwrap_or(&d).launch_action(&a, ctx.as_ref());
+            };
+            (name, Box::new(open) as Box<dyn Fn()>)
         })
         .filter(|(name, _)| !name.is_empty())
         .take(8)

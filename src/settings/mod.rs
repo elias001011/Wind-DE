@@ -10,6 +10,7 @@ mod datetime;
 mod dock;
 mod energy;
 pub mod find;
+mod games;
 mod input;
 mod keys;
 mod look;
@@ -52,7 +53,7 @@ struct Entry {
 }
 
 /// Páginas, na ordem da barra lateral. São montadas só quando aparecem.
-const PAGES: [Entry; 18] = [
+const PAGES: [Entry; 19] = [
     Entry { id: "aparencia", icon: "palette", title: "Aparência", build: look::build },
     Entry { id: "dock", icon: "dock", title: "Dock", build: dock::build },
     Entry { id: "menu", icon: "grid", title: "Menu iniciar", build: menu::build },
@@ -64,6 +65,7 @@ const PAGES: [Entry; 18] = [
     Entry { id: "teclado", icon: "keyboard", title: "Teclado e mouse", build: input::build },
     Entry { id: "acessibilidade", icon: "access", title: "Acessibilidade", build: access::build },
     Entry { id: "aplicativos", icon: "app", title: "Aplicativos", build: apps::build },
+    Entry { id: "jogos", icon: "gamepad", title: "Jogos", build: games::build },
     Entry { id: "contas", icon: "user", title: "Contas", build: online::build },
     Entry { id: "impressoras", icon: "printer", title: "Impressoras", build: printers::build },
     Entry { id: "celular", icon: "phone", title: "Celular", build: phone::build },
@@ -223,7 +225,7 @@ impl App {
 
     fn show(self: &Rc<Self>, p: &Entry) {
         // Estas mostram só o que o computador tem, e um aparelho pode ter chegado ou saído.
-        if ["energia", "teclado"].contains(&p.id)
+        if ["energia", "teclado", "jogos"].contains(&p.id)
             && self.stack.visible_child_name().is_none_or(|v| v != p.id)
             && let Some(old) = self.stack.child_by_name(p.id)
         {
