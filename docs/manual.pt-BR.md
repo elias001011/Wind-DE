@@ -107,6 +107,17 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Swap no disco.** Em Armazenamento, desligado de fábrica: um arquivo de 2 a 32 GB que entra em uso só depois da memória comprimida (zram). No Btrfs ele fica no subvolume `@swap`, montado em `/swap`, fora das cópias do sistema; no ext4 e no XFS é o `/swapfile`. As linhas dele no `/etc/fstab` vêm depois de um comentário da Wind. Com ele ligado o computador não hiberna. Um instalador pode criar o arquivo de dentro do sistema novo, depois de escrever o `fstab`: `/usr/lib/wind/wind-sistema swap 8 sem-ligar`.
 
+## Jogos
+
+*Chega com a versão depois da 0.10.0.*
+
+Em Configurações, **Jogos**, adicione um jogo instalado ou um arquivo do computador (AppImage, `.sh` ou binário). As escolhas valem quando o jogo abre pela dock, pelo menu ou pela área de trabalho.
+
+- **Placa de vídeo:** só aparece quando o computador tem mais de uma. Ainda não vale para os jogos de Windows abertos pelo Aplicativos de Windows, no Wind OS.
+- **MangoHud:** o pacote do Debian ou a peça do Flatpak, o que o jogo precisar. Se faltar, a Wind baixa e pede a senha uma vez. Você escolhe o que ele mostra, o lugar, o tamanho e o limite de quadros; no jogo, Shift direito + F12 mostra ou esconde. Quem já tem um `MangoHud.conf` continua com ele até escolher outra coisa aqui.
+- **GameMode:** liga com o jogo e desliga quando ele fecha. Nos jogos de Windows, quem liga é o Aplicativos de Windows.
+- **Steam:** uma entrada só, para os jogos que ela abre. O MangoHud vale nos que usam Vulkan. Feche a Steam e abra de novo para uma mudança valer.
+
 ## Atualizações
 
 "Verificar" lê as listas do apt em uma cópia só sua, sem senha, e pergunta ao Flatpak. A lista vem separada em Wind DE, Wind OS (só em quem o usa), a distribuição e os aplicativos. "Atualizar tudo" faz o mesmo que `apt upgrade` e cuida dos Flatpaks. "Atualizar só este" fica em um grupo: traz junto apenas o que ele precisa, e a tela diz quantos pacotes são. Nenhum dos dois remove pacote: se uma atualização precisar remover algo, a tela diz quantos estão esperando. A senha de administrador só é pedida se houver algo do apt. Arquivos de configuração que você mudou ficam como estão. Fechar a janela não interrompe a instalação. O firmware das peças do computador, com o `fwupd` instalado, é um grupo à parte: nunca entra no "Atualizar tudo", só grava na tomada e depois de uma pergunta e da senha.

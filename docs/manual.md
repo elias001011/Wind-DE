@@ -107,6 +107,17 @@ It asks for the password once. None of these are Wind's: it uses the ready-made 
 
 **Swap on disk.** In Storage, off by default: a 2 to 32 GB file that only comes into use after the compressed memory (zram). On Btrfs it lives in the `@swap` subvolume, mounted at `/swap`, outside the system copies; on ext4 and XFS it's `/swapfile`. Its lines in `/etc/fstab` come after a Wind comment. With it on, the computer doesn't hibernate. An installer can create the file from inside the new system, after writing `fstab`: `/usr/lib/wind/wind-sistema swap 8 sem-ligar`.
 
+## Games
+
+*Arrives with the version after 0.10.0.*
+
+In Settings, **Games**, add an installed game or a file from the computer (AppImage, `.sh` or binary). The choices apply when the game opens from the dock, the menu or the desktop.
+
+- **Graphics card:** only appears when the computer has more than one. It doesn't apply yet to Windows games opened by Windows Apps, on Wind OS.
+- **MangoHud:** the Debian package or the Flatpak piece, whichever the game needs. If it's missing, Wind downloads it, asking for the password once. You choose what it shows, the place, the size and the frame rate limit; in the game, Right Shift + F12 shows or hides it. If you already have a `MangoHud.conf`, it stays in use until you choose something else here.
+- **GameMode:** turns on with the game and off when it closes. In Windows games, Windows Apps is the one that turns it on.
+- **Steam:** a single entry, for the games it opens. MangoHud works in the ones that use Vulkan. Close Steam and open it again for a change to apply.
+
 ## Updates
 
 "Check" reads the apt lists in a copy that's only yours, with no password, and asks Flatpak. The list comes split into Wind DE, Wind OS (only for those who use it), the distribution and the apps. "Update everything" does the same as `apt upgrade` and takes care of Flatpaks. "Update only this" stays within one group: it brings along only what that group needs, and the screen says how many packages that is. Neither one removes packages: if an update needs to remove something, the screen says how many are waiting. The administrator password is only asked if there's something from apt. Config files you changed stay as they are. Closing the window doesn't interrupt the install. Firmware for the computer's parts, with `fwupd` installed, is a separate group: it never joins "Update everything", only writes while plugged in, and only after a question and the password.
