@@ -320,7 +320,7 @@ impl Layouts {
         if let Some(d) = gdk::Display::default() {
             d.sync();
         }
-        self.screen.send(wl::Command::Press(Box::new(window.clone()), n));
+        self.screen.send(wl::Command::Press(Box::new(window.clone()), n, None));
         let me = self.clone();
         glib::spawn_future_local(async move { me.next().await });
     }

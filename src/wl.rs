@@ -125,8 +125,8 @@ pub enum Command {
     Pointer(Point),
     /// Vigia se alguma janela chega a estes pontos. `None` para de vigiar.
     Watch(Option<Spots>),
-    /// Leva o teclado para a janela e aperta uma das teclas de `KEYS`.
-    Press(Box<Window>, usize),
+    /// Leva o teclado para a janela e aperta uma das teclas de `KEYS`. Depois mostra a área, se houver uma.
+    Press(Box<Window>, usize, Option<Area>),
 }
 
 /// Pontos de um monitor, contados do canto de cima à esquerda dele.
@@ -422,7 +422,11 @@ impl State {
             }
             Command::Pointer(point) => self.point(point, qh),
             Command::Watch(spots) => self.watch(spots, qh),
-            Command::Press(window, key) => self.press(&window, key, qh),
+            Command::Press(window, key, then) => {
+                self.press(&window, key, qh);
+                // Só agora: dar o teclado à janela traz a área em que ela estava.
+                then.iter().for_each(Area::activate);
+            }
         }
     }
 
@@ -745,6 +749,17 @@ fn open(path: &Path) -> Result<cairo::ImageSurface, Box<dyn std::error::Error>> 
     img.download(&mut data, iw as usize * 4);
     drop(img);
     Ok(cairo::ImageSurface::create_for_data(data, cairo::Format::Rgb24, iw, ih, iw * 4)?)
+}
+
+/// O papel de parede exatamente como está na tela, ponto por ponto.
+pub fn wallpaper(path: &Path, w: i32, h: i32, out: &mut [u32]) -> Result<(), Box<dyn std::error::Error>> {
+    let src = open(path).or_else(|_| open(&crate::config::default_wallpaper()))?;
+    if out.len() != w.max(0) as usize * h.max(0) as usize {
+        return Err("tamanho errado".into());
+    }
+    // Seguro: `out` tem exatamente w * h pontos.
+    unsafe { paint(&src, out.as_mut_ptr().cast(), w, h, 0.0)? };
+    Ok(())
 }
 
 /// Abre a imagem, corta para preencher a tela e grava em memória compartilhada.

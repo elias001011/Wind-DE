@@ -453,7 +453,17 @@ fn start(app: &gtk::Application) {
         Rc::new(move || menu().popup.toggle())
     };
     // A tela de áreas também nasce no primeiro uso.
-    let steps = areas::Steps::new(config.clone(), dock.clone(), screen.clone());
+    // A área de trabalho nasce depois.
+    let ground_icons: Rc<std::cell::OnceCell<Rc<desk::Desk>>> = Rc::default();
+    let g = ground_icons.clone();
+    let steps = areas::Steps::new(config.clone(), dock.clone(), screen.clone(), move || g.get().map(|d| d.places()).unwrap_or_default());
+    let i = island.clone();
+    dock.places.on_change(move |now, all| {
+        // A tela de áreas já mostra.
+        if !ui::screen_busy() {
+            i.show_area(now, all);
+        }
+    });
     let toggle_areas = {
         let (app, dock, config, bars, steps) = (app.clone(), dock.clone(), config.clone(), bars.clone(), steps.clone());
         let made = std::cell::OnceCell::<Rc<areas::Areas>>::new();
@@ -517,6 +527,7 @@ fn start(app: &gtk::Application) {
     let g = ground.clone();
     let desk = desk::Desk::new(app, config.clone(), notices.clone(), move || g.open());
     desk.apply();
+    let _ = ground_icons.set(desk.clone());
     let copies = clips.clone();
     let support = Rc::new(support::Support::new(config.clone()));
     let pointer = pointer::Pointer::new(app, screen.clone());

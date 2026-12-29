@@ -226,6 +226,44 @@ pub fn place_bar(w: &gtk::ApplicationWindow, seat: Seat) {
     w.set_exclusive_zone(if corner || b.hide { -1 } else { zone });
 }
 
+/// O canto de cima à esquerda de uma peça nossa, contado do canto do monitor de tamanho `screen`.
+pub fn corner_of(w: &gtk::Window, screen: (i32, i32)) -> (i32, i32) {
+    let b = look();
+    // Quem respeita o lugar guardado pela dock fica fora dele.
+    let deep = match (b.hide, b.full) {
+        (true, _) => 0,
+        (_, true) => px(b.size),
+        _ => px(b.size) + BOTTOM + AIR,
+    };
+    let room = |side: Side| if w.exclusive_zone() == 0 && b.side == side { deep } else { 0 };
+    let along = |start: Edge, end: Edge, long: i32, own: i32, (before, after): (i32, i32)| match (w.is_anchor(start), w.is_anchor(end)) {
+        (true, false) => before + w.margin(start),
+        (false, true) => long - after - w.margin(end) - own,
+        _ => before + (long - before - after - own) / 2,
+    };
+    (
+        along(Edge::Left, Edge::Right, screen.0, w.width(), (room(Side::Left), room(Side::Right))),
+        along(Edge::Top, Edge::Bottom, screen.1, w.height(), (room(Side::Top), room(Side::Bottom))),
+    )
+}
+
+/// O monitor em que uma peça nossa está.
+pub fn monitor_of(w: &gtk::Window) -> Option<gdk::Monitor> {
+    WidgetExt::display(w).monitor_at_surface(&w.surface()?)
+}
+
+/// Onde estão as nossas peças que ficam por cima das janelas, como a dock, a ilha e os avisos: monitor, canto e tamanho.
+pub fn pieces_on_screen() -> Vec<(Option<String>, (i32, i32, i32, i32))> {
+    let all = gtk::Window::list_toplevels().into_iter().filter_map(|w| w.downcast::<gtk::Window>().ok());
+    all.filter(|w| w.is_layer_window() && w.is_mapped() && matches!(w.layer(), Layer::Top | Layer::Overlay))
+        .filter_map(|w| {
+            let m = monitor_of(&w)?;
+            let (x, y) = corner_of(&w, (m.geometry().width(), m.geometry().height()));
+            Some((m.connector().map(|c| c.to_string()), (x, y, w.width(), w.height())))
+        })
+        .collect()
+}
+
 /// Onde uma janela encosta nas barras: pontos 3 px para dentro da tela, ao longo delas, em um monitor
 /// de `screen`. `dock`, `island` e `quick` são os comprimentos delas, sem a sombra; sem o botão de atalhos, `quick` é 0.
 pub fn reach(screen: (i32, i32), dock: i32, island: i32, quick: i32) -> Vec<(i32, i32)> {

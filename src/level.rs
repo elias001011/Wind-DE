@@ -1,4 +1,5 @@
-//! O indicador que aparece por um instante ao mudar o volume, o brilho ou a luz do teclado pelas teclas.
+//! O indicador que aparece por um instante ao mudar o volume, o brilho ou a luz do teclado pelas teclas, e ao trocar de
+//! área de trabalho.
 //!
 //! Fica embaixo, no meio, por cima até de um jogo em tela cheia, e não recebe cliques. Fora da tela não existe janela
 //! nem nada rodando.
@@ -24,6 +25,8 @@ struct Parts {
     rise: Rise,
     icon: Icon,
     bar: gtk::ProgressBar,
+    /// Um ponto para cada área de trabalho.
+    dots: gtk::Box,
     text: gtk::Label,
 }
 
@@ -44,18 +47,35 @@ impl Level {
     /// Mostra um nível de 0 a 1.
     pub fn show(self: &Rc<Self>, icon: &str, value: f64) {
         let value = value.clamp(0.0, 1.0);
-        self.present(icon, Some(value), &format!("{}%", (value * 100.0).round()));
+        self.present(icon, Some(value), 0, &format!("{}%", (value * 100.0).round()));
     }
 
     /// Mostra só um recado, como o do microfone.
     pub fn say(self: &Rc<Self>, icon: &str, text: &str) {
-        self.present(icon, None, text);
+        self.present(icon, None, 0, text);
     }
 
-    fn present(self: &Rc<Self>, icon: &str, value: Option<f64>, text: &str) {
+    /// Mostra em qual das áreas de trabalho se está. A primeira é a 1.
+    pub fn area(self: &Rc<Self>, now: usize, all: usize) {
+        if let Some(p) = self.parts.get() {
+            ui::clear(&p.dots);
+        }
+        self.present("layers", None, all.max(now), &tf!("Área {}", now));
+        let Some(p) = self.parts.get() else { return };
+        for i in 1..=all.max(now) {
+            let dot = gtk::Box::builder().css_classes(["level-dot"]).valign(gtk::Align::Center).build();
+            if i == now {
+                dot.add_css_class("on");
+            }
+            p.dots.append(&dot);
+        }
+    }
+
+    fn present(self: &Rc<Self>, icon: &str, value: Option<f64>, dots: usize, text: &str) {
         let p = self.parts.get_or_init(|| self.build());
         p.icon.set(icon);
         p.bar.set_visible(value.is_some());
+        p.dots.set_visible(dots > 0);
         p.bar.set_fraction(value.unwrap_or_default());
         p.text.set_label(text);
         // Com a barra o número guarda o lugar de "100%", para nada andar a cada tecla.
@@ -105,17 +125,19 @@ impl Level {
         let icon = Icon::new("volume", px(22));
         let bar = gtk::ProgressBar::builder().css_classes(["set-progress", "level-bar"]).valign(gtk::Align::Center).build();
         bar.set_size_request(px(168), -1);
+        let dots = gtk::Box::builder().spacing(px(7)).build();
         let text = ui::label("", "level-text");
         let row = gtk::Box::builder().spacing(px(14)).css_classes(["level"]).build();
         row.append(&icon);
         row.append(&bar);
+        row.append(&dots);
         row.append(&text);
         let frame = gtk::Box::builder().css_classes(["halo"]).build();
         frame.append(&row);
         let rise = Rise::new(&frame);
         rise.come_from(0, px(20));
         window.set_child(Some(&rise));
-        Parts { window, rise, icon, bar, text }
+        Parts { window, rise, icon, bar, dots, text }
     }
 }
 

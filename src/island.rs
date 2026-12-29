@@ -1188,6 +1188,11 @@ impl Island {
         self.level.show(sound_icon(v), v);
     }
 
+    /// Diz em qual área de trabalho se está.
+    pub fn show_area(&self, now: usize, all: usize) {
+        self.level.area(now, all);
+    }
+
     /// A tecla do microfone.
     pub fn turn_mic(&self) {
         let audio = self.audio.borrow();

@@ -154,7 +154,7 @@ impl Dock {
     }
 
     /// Depois que as mudanças acabam de chegar, avisa quem acompanha as janelas.
-    fn settle(self: &Rc<Self>) {
+    pub fn settle(self: &Rc<Self>) {
         let me = self.clone();
         self.places.settle(move || {
             me.places.learn(me.active());

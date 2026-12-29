@@ -42,6 +42,10 @@ pub struct Places {
     /// A janela que acabou de ser levada para outra área. O compositor ainda pode dizer por um tempo que ela está em
     /// uso, e isso não quer dizer que ela esteja aqui.
     sent: Cell<Option<u32>>,
+    /// A área para onde se está indo, com o número da troca. Durante o caminho o compositor mostra outra, vazia.
+    going: Cell<Option<(u32, u32)>>,
+    /// Chamada quando a pessoa passa a ver outra área, com a posição dela e quantas existem.
+    on_change: RefCell<Option<Box<dyn Fn(usize, usize)>>>,
     /// O que valia antes de a interface ser reiniciada, até as janelas aparecerem de novo.
     past: RefCell<Option<Past>>,
 }
@@ -100,9 +104,61 @@ impl Places {
         }
         let before = self.now();
         *self.areas.borrow_mut() = areas;
-        if self.now() != before {
-            self.sent.set(None);
+        self.changed(before);
+    }
+
+    fn changed(&self, before: Option<u32>) {
+        if self.now() == before {
+            return;
         }
+        self.sent.set(None);
+        // A primeira notícia não é uma troca.
+        if before.is_some()
+            && let Some(f) = self.on_change.borrow().as_ref()
+        {
+            let shown = self.shown();
+            let at = shown.iter().position(|a| a.active);
+            f(at.map_or(shown.len() + 1, |i| i + 1), shown.len().max(1));
+        }
+    }
+
+    pub fn on_change(&self, f: impl Fn(usize, usize) + 'static) {
+        *self.on_change.borrow_mut() = Some(Box::new(f));
+    }
+
+    /// Começa a ir para uma área: a interface já conta como se estivesse nela. Responde o número da troca.
+    fn leave_for(&self, area: u32) -> u32 {
+        thread_local!(static COUNT: Cell<u32> = const { Cell::new(0) });
+        let before = self.now();
+        let n = COUNT.get() + 1;
+        COUNT.set(n);
+        self.going.set(Some((area, n)));
+        self.changed(before);
+        n
+    }
+
+    /// Chegou, se outra troca não começou no meio.
+    fn arrived(&self, n: u32) {
+        if self.going.get().is_some_and(|g| g.1 == n) {
+            self.going.set(None);
+        }
+    }
+
+    /// Um número que muda quando mudam as janelas de uma área, ou `None` se ela está vazia.
+    fn mark(&self, area: u32, windows: &[(u32, String, wl::Window)]) -> Option<u64> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let homes = self.homes.borrow();
+        let mut all: Vec<_> = windows.iter().filter(|w| homes.get(&w.0) == Some(&area) && !w.2.minimized).collect();
+        all.sort_by_key(|w| w.0);
+        let mut h = DefaultHasher::new();
+        all.iter().for_each(|(id, _, w)| (id, w.maximized, w.fullscreen, &w.output).hash(&mut h));
+        (!all.is_empty()).then(|| h.finish())
+    }
+
+    /// Uma área sem janelas que não é nenhuma destas.
+    fn empty(&self, not: [u32; 2]) -> Option<wl::Area> {
+        let homes = self.homes.borrow();
+        self.areas.borrow().iter().rev().find(|a| !not.contains(&a.id) && !homes.values().any(|h| *h == a.id)).cloned()
     }
 
     /// Janela que acabou de abrir: nasce na área em uso. As que já estavam abertas antes da interface esperam o `tidy`.
@@ -128,11 +184,18 @@ impl Places {
     }
 
     fn now(&self) -> Option<u32> {
+        if let Some((area, _)) = self.going.get() {
+            return Some(area);
+        }
         self.areas.borrow().iter().find(|a| a.active).map(|a| a.id)
     }
 
     /// `active` é a janela em uso.
     pub fn learn(&self, active: Option<u32>) {
+        // No meio de uma troca, a janela em uso ainda pode ser a de antes.
+        if self.going.get().is_some() {
+            return;
+        }
         let (Some(w), Some(a)) = (active, self.now()) else { return };
         if self.sent.get() == Some(w) {
             return;
@@ -180,8 +243,13 @@ impl Places {
 
     /// As áreas que existem para a pessoa, em ordem.
     pub fn shown(&self) -> Vec<wl::Area> {
-        let all = self.areas.borrow();
-        self.order.borrow().iter().filter_map(|id| all.iter().find(|a| a.id == *id)).cloned().collect()
+        let (all, now) = (self.areas.borrow(), self.now());
+        let one = |id: &u32| {
+            let mut a = all.iter().find(|a| a.id == *id)?.clone();
+            a.active = Some(a.id) == now;
+            Some(a)
+        };
+        self.order.borrow().iter().filter_map(one).collect()
     }
 
     /// A área ao lado da atual, para frente ou para trás.
@@ -295,11 +363,18 @@ pub struct Steps {
     config: Config,
     dock: Rc<Dock>,
     screen: wl::Commands,
+    /// Onde estão os ícones da área de trabalho.
+    icons: Box<dyn Fn() -> Vec<(Option<String>, crate::slide::Rect)>>,
 }
 
 impl Steps {
-    pub fn new(config: Config, dock: Rc<Dock>, screen: wl::Commands) -> Rc<Self> {
-        Rc::new(Steps { config, dock, screen })
+    pub fn new(
+        config: Config,
+        dock: Rc<Dock>,
+        screen: wl::Commands,
+        icons: impl Fn() -> Vec<(Option<String>, crate::slide::Rect)> + 'static,
+    ) -> Rc<Self> {
+        Rc::new(Steps { config, dock, screen, icons: Box::new(icons) })
     }
 
     /// Vai para a área ao lado.
@@ -310,14 +385,38 @@ impl Steps {
         }
     }
 
+    /// Troca de área com as janelas andando, quando dá.
     fn enter(&self, area: wl::Area, forward: bool) {
         let moves = !self.config.get().look.still && gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
-        // Em tela cheia a foto ficaria por baixo do jogo, e a tela de áreas já mostra para onde se foi.
-        if moves && !self.dock.fullscreen() && !ui::screen_busy() {
-            crate::slide::go(area, forward, ui::look().side);
-        } else {
-            area.activate();
-        }
+        let places = &self.dock.places;
+        // Em tela cheia não há papel de parede à vista, e a tela de áreas já mostra para onde se foi.
+        let (Some(from), true) = (places.now(), moves && !self.dock.fullscreen() && !ui::screen_busy()) else {
+            return area.activate();
+        };
+        let all = self.dock.all_windows();
+        crate::slide::keep_only(&places.shown().iter().map(|a| a.id).collect::<Vec<_>>());
+        let trip = crate::slide::Trip {
+            from: (from, places.mark(from, &all).unwrap_or(0)),
+            there: places.mark(area.id, &all),
+            empty: places.empty([from, area.id]),
+            forward,
+            fixed: ui::pieces_on_screen().into_iter().chain((self.icons)()).collect(),
+            wallpaper: self.config.get().look.wallpaper.clone(),
+            to: area.clone(),
+        };
+        let n = places.leave_for(area.id);
+        let (tx, rx) = async_channel::bounded(1);
+        crate::slide::go(trip, move || {
+            let _ = tx.try_send(());
+        });
+        let dock = self.dock.clone();
+        glib::spawn_future_local(async move {
+            let _ = rx.recv().await;
+            // A notícia da área nova chega por outro caminho, um instante depois.
+            glib::timeout_future(SETTLE).await;
+            dock.places.arrived(n);
+            dock.settle();
+        });
     }
 
     /// Leva a janela em uso para a área ao lado e vai junto.
@@ -325,16 +424,16 @@ impl Steps {
         let places = &self.dock.places;
         places.tidy(&self.dock.all_windows());
         let (Some(id), Some(area)) = (self.dock.active(), places.beside(forward)) else { return };
-        self.send(id, area.id);
-        self.enter(area, forward);
+        // Como no Mint, a janela levada não anda: quem muda é o que está em volta dela.
+        self.send(id, area.id, Some(area));
     }
 
-    /// Leva uma janela para uma área, sem ir junto.
-    fn send(&self, window: u32, area: u32) {
+    /// Leva uma janela para uma área. `then`: a área para mostrar depois disso.
+    fn send(&self, window: u32, area: u32, then: Option<wl::Area>) {
         let all = self.dock.all_windows();
         let (Some((_, _, w)), Some(n)) = (all.iter().find(|w| w.0 == window), self.dock.places.number(area)) else { return };
         self.dock.places.moved(window, area);
-        self.screen.send(wl::Command::Press(Box::new(w.clone()), FIRST_KEY + n));
+        self.screen.send(wl::Command::Press(Box::new(w.clone()), FIRST_KEY + n, then));
     }
 }
 
@@ -634,7 +733,7 @@ impl Areas {
             if me.popup.window.is_active() && tries.get() < 40 {
                 return glib::ControlFlow::Continue;
             }
-            me.steps.send(window, area);
+            me.steps.send(window, area, None);
             let me = me.clone();
             glib::timeout_add_local_once(Duration::from_millis(120), move || {
                 if me.popup.is_open() {
