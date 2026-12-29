@@ -226,9 +226,9 @@ fn patch(photo: &mut [u32], w: usize, holes: &[(usize, usize, usize, usize)], ed
         let below: Vec<u32> = photo[floor.min(h - 1) * w..][x..end].to_vec();
         let covers = |i: usize| y > 0 && solid(above[i]);
         for row in photo[y * w..floor * w].chunks_mut(w) {
-            let (left, right) = (x.checked_sub(1).map(|i| row[i]), row.get(end).copied());
+            let sides = [x.checked_sub(1).map(|i| row[i]), row.get(end).copied()];
             // Encostada na borda da tela, a peça só tem um lado: vale se a janela também passa por cima dela.
-            let (left, right) = match (left.filter(|p| solid(*p)), right.filter(|p| solid(*p))) {
+            let (left, right) = match (sides[0].filter(|p| solid(*p)), sides[1].filter(|p| solid(*p))) {
                 (None, Some(r)) if x == 0 && covers(0) => (Some(r), Some(r)),
                 (Some(l), None) if end == w && covers(above.len() - 1) => (Some(l), Some(l)),
                 sides => sides,
@@ -243,7 +243,12 @@ fn patch(photo: &mut [u32], w: usize, holes: &[(usize, usize, usize, usize)], ed
                         }
                     }
                     _ if covers(i) && floor < h && solid(below[i]) => above[i],
-                    _ if edges && (!solid(*p) || ((left.or(right)).is_some() && (covers(i) || solid(below[i])))) => *p,
+                    _ if edges && solid(*p) && left.or(right).is_some() && (covers(i) || solid(below[i])) => *p,
+                    // Fora da janela só pode haver a sombra dela: vale a que está mais perto.
+                    _ if edges => {
+                        let near = if i < (end - x) / 2 { [sides[0], sides[1]] } else { [sides[1], sides[0]] };
+                        near.into_iter().flatten().chain([above[i], below[i]]).find(|p| !solid(*p)).unwrap_or(0)
+                    }
                     _ => 0,
                 };
             }
@@ -991,8 +996,10 @@ mod tests {
             let clean: Vec<u32> = (0..w * h).map(|i| if i % w >= 20 && i / w >= 20 { window } else { 0 }).collect();
             let mut photo = clean.clone();
             (y..y + 6).for_each(|y| photo[y * w + x..][..5].fill(0xffff_ffff));
+            // O contorno macio dele passa por sombra.
+            (y..y + 6).filter(|y| *y < 20).for_each(|y| photo[y * w + x + 5] = 0x4000_0000);
             patch(&mut photo, w, &[around((x as f64, y as f64), 6.0)], true);
-            let left = photo.iter().filter(|p| **p == 0xffff_ffff).count();
+            let left = photo.iter().filter(|p| [0xffff_ffff, 0x4000_0000].contains(*p)).count();
             // Só na quina pode sobrar um pouco dele, e a janela nunca perde nada.
             assert!(left == 0 || (x, y) == (18, 18), "{x},{y}: {left}");
             assert!(photo.iter().zip(&clean).all(|(a, b)| *b == 0 || *a != 0), "{x},{y}");
