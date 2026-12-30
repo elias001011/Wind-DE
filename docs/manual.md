@@ -109,8 +109,6 @@ It asks for the password once. None of these are Wind's: it uses the ready-made 
 
 ## Games
 
-*Arrives with the version after 0.10.0.*
-
 In Settings, **Games**, add an installed game or a file from the computer (AppImage, `.sh` or binary). The choices apply when the game opens from the dock, the menu or the desktop.
 
 - **Graphics card:** only appears when the computer has more than one. It doesn't apply yet to Windows games opened by Windows Apps, on Wind OS.

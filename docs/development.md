@@ -60,4 +60,4 @@ The libraries that go inside the program have permissive licenses (MIT, Apache 2
 
 ## Screenshots
 
-The pictures in the README are real: Wind 0.10.0 from the published package, running in a session with no monitor on Debian Testing (`testes/iniciar.sh`), with no retouching. In that session, the battery, the Wi-Fi and the Bluetooth are simulated, and the account is an example one. The photos on screen are the ones that ship with Wind OS. The Games page comes from the code of the next version: the two graphics cards in it are simulated, and the numbers in the MangoHud preview are an example drawn by the page itself.
+The pictures in the README are real: Wind 0.10.0 from the published package, running in a session with no monitor on Debian Testing (`testes/iniciar.sh`), with no retouching. In that session, the battery, the Wi-Fi and the Bluetooth are simulated, and the account is an example one. The photos on screen are the ones that ship with Wind OS. The Games page comes from the 0.11.0 code: the two graphics cards in it are simulated, and the numbers in the MangoHud preview are an example drawn by the page itself.

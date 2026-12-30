@@ -109,8 +109,6 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 ## Jogos
 
-*Chega com a versão depois da 0.10.0.*
-
 Em Configurações, **Jogos**, adicione um jogo instalado ou um arquivo do computador (AppImage, `.sh` ou binário). As escolhas valem quando o jogo abre pela dock, pelo menu ou pela área de trabalho.
 
 - **Placa de vídeo:** só aparece quando o computador tem mais de uma. Ainda não vale para os jogos de Windows abertos pelo Aplicativos de Windows, no Wind OS.

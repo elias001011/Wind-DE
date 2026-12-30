@@ -41,8 +41,6 @@ Ela é bonita, responde na hora e não faz nada pelas suas costas.
 
 ## Cada jogo do seu jeito
 
-> **Chega na próxima versão.** A página Jogos já está pronta no código e vem com o próximo lançamento.
-
 Adicione o jogo uma vez e escolha o que ele recebe: em qual **placa de vídeo** ele roda, o **MangoHud** com quadros por segundo e temperaturas, e o **GameMode**, para mais desempenho enquanto ele está aberto. Vale para jogos instalados, do Flatpak e arquivos soltos, como um AppImage. A Steam tem a entrada dela, para os jogos que ela abre.
 
 <p align="center">

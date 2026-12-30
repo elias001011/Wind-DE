@@ -41,8 +41,6 @@ It looks good, it answers right away, and it does nothing behind your back.
 
 ## Every game, set up its way
 
-> **Coming in the next version.** The Games page is ready in the code and arrives with the next release.
-
 Add a game once and choose what it gets: which **graphics card** runs it, the **MangoHud** meter with frame rate and temperatures, and **GameMode** for more performance while it's open. It works with installed games, Flatpak games and loose files like an AppImage. Steam has its own entry, for the games it opens.
 
 <p align="center">

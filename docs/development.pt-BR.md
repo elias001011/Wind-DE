@@ -60,4 +60,4 @@ As bibliotecas que entram dentro do programa têm licenças permissivas (MIT, Ap
 
 ## Capturas de tela
 
-As imagens do README são reais: a Wind 0.10.0 do pacote publicado, rodando em uma sessão sem monitor no Debian Testing (`testes/iniciar.sh`), sem retoque. Nessa sessão, a bateria, o Wi-Fi e o Bluetooth são simulados, e a conta é de exemplo. As fotos que aparecem na tela são as que vêm no Wind OS. A página Jogos é do código da próxima versão: as duas placas de vídeo dela são simuladas, e os números do exemplo do MangoHud são desenhados pela própria página.
+As imagens do README são reais: a Wind 0.10.0 do pacote publicado, rodando em uma sessão sem monitor no Debian Testing (`testes/iniciar.sh`), sem retoque. Nessa sessão, a bateria, o Wi-Fi e o Bluetooth são simulados, e a conta é de exemplo. As fotos que aparecem na tela são as que vêm no Wind OS. A página Jogos é do código da 0.11.0: as duas placas de vídeo dela são simuladas, e os números do exemplo do MangoHud são desenhados pela própria página.
