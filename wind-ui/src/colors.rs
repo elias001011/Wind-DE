@@ -121,9 +121,17 @@ fn contrast(a: Rgb, b: Rgb) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// Cor do texto que se lê sobre `c`: branco enquanto der, senão quase preto.
+/// Cor legível mesmo no texto pequeno dos botões: 4,5 para 1.
+/// Conserva o branco ou quase preto quando já passam; o preto absoluto é
+/// necessário para alguns tons intermediários, sem mudar a cor de destaque.
 fn text_on(c: Rgb) -> Rgb {
-    if contrast(WHITE, c) >= 3.5 { WHITE } else { INK }
+    if contrast(WHITE, c) >= 4.5 {
+        WHITE
+    } else if contrast(INK, c) >= 4.5 {
+        INK
+    } else {
+        [0; 3]
+    }
 }
 
 /// Um passo na direção do branco, para mostrar o mouse em cima.
@@ -170,7 +178,9 @@ mod tests {
         for a in ACCENTS {
             for dark in [true, false] {
                 let c = a.rgb(dark);
-                assert!(contrast(c, text_on(c)) >= 3.5, "{} {}", a.id, contrast(c, text_on(c)));
+                let ink = text_on(c);
+                assert!(contrast(c, ink) >= 4.5, "{} {}", a.id, contrast(c, ink));
+                assert!(contrast(lighter(c), ink) >= 4.5, "{} hover", a.id);
             }
         }
     }

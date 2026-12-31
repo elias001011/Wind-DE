@@ -232,6 +232,7 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .tile-edit { min-height: 30px; padding: 0 9px; }
 .tile-edit-row { min-height: 34px; padding: 0 5px 0 10px; border-radius: 12px; background: var(--w-up); }
 .tile-subtitle { font-size: 12px; font-weight: 400; opacity: 0.85; }
+.tile.on .tile-subtitle { opacity: 1; }
 
 .media { border-radius: 18px; padding: 9px; background-color: var(--w-up); }
 .media.drive { padding: 3px 9px 3px 3px; }
