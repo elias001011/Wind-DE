@@ -4303,3 +4303,36 @@ msgstr "Uses the official Debian 13 image. The Flutter SDK may need several giga
 
 msgid "O sistema de arquivos do contêiner será removido, inclusive os pacotes e arquivos que não estão no projeto ou na pasta pessoal. Os processos em andamento serão encerrados."
 msgstr "The container filesystem, including packages and files outside the project or separate home, will be removed. Running processes will be terminated."
+
+msgid "O projeto deve ficar fora das pastas gerenciadas pela Wind."
+msgstr "The project must be outside folders managed by Wind."
+
+msgid "Não consegui confirmar que esta pasta pertence ao ambiente."
+msgstr "Could not verify that this folder belongs to the environment."
+
+msgid "O contêiner ainda existe."
+msgstr "The container still exists."
+
+msgid "Cópia guardada"
+msgstr "Saved copy"
+
+msgid "Abrir pasta"
+msgstr "Open folder"
+
+msgid "Apagar cópia"
+msgstr "Delete copy"
+
+msgid "A pasta pessoal separada, incluindo o SDK e qualquer arquivo que você guardou ali, será apagada. O projeto escolhido fica onde está."
+msgstr "The separate home, including the SDK and anything you stored there, will be deleted. The selected project stays where it is."
+
+msgid "O projeto escolhido fica onde está. Você também pode apagar a pasta pessoal separada e tudo que guardou ali, ou mantê-la como cópia visível nesta lista."
+msgstr "The selected project stays where it is. You can also delete the separate home and everything stored there, or keep it as a visible copy in this list."
+
+msgid "Apagar também a pasta pessoal separada"
+msgstr "Also delete the separate home directory"
+
+msgid "Guardar pasta"
+msgstr "Keep home"
+
+msgid "Apagar ambiente e pasta"
+msgstr "Delete environment and home"

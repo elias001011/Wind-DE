@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -55,6 +55,8 @@ struct Env {
     project: PathBuf,
     #[serde(default)]
     container_id: Option<String>,
+    #[serde(default)]
+    archived: bool,
     ready: bool,
 }
 impl Env {
@@ -109,8 +111,14 @@ impl Store {
         let project = project.canonicalize().map_err(|e| e.to_string())?;
         if !project.is_dir() || project.to_str().is_none() { return Err(tr("Escolha uma pasta de projeto válida.").into()); }
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.0).map_err(|e| e.to_string())?;
-        if self.0.is_symlink() || !safe_home(&self.0) { return Err(tr("A pasta de ambientes não é segura para o Distrobox.").into()); }
-        let e = Env { id: random_id().map_err(|e| e.to_string())?, name, kind, project, container_id: None, ready: false };
+        if self.0.is_symlink() || !safe_home(&self.0) || self.0.canonicalize().ok().as_ref() != Some(&self.0)
+            || !owned_directory(&self.0, false) {
+            return Err(tr("A pasta de ambientes não é segura para o Distrobox.").into());
+        }
+        if paths_overlap(&self.0, &project) {
+            return Err(tr("O projeto deve ficar fora das pastas gerenciadas pela Wind.").into());
+        }
+        let e = Env { id: random_id().map_err(|e| e.to_string())?, name, kind, project, container_id: None, archived: false, ready: false };
         // Diretório exclusivo; jamais reutiliza uma pasta que a pessoa já possuía.
         fs::DirBuilder::new().mode(0o700).create(self.dir(&e)).map_err(|e| e.to_string())?;
         fs::DirBuilder::new().mode(0o700).create(self.home(&e)).map_err(|e| e.to_string())?;
@@ -129,11 +137,84 @@ impl Store {
         result.map_err(|e| e.to_string())
     }
 
-    fn forget(&self, e: &Env) -> Result<(), String> {
-        // Nunca remove a pasta pessoal ou a pasta do projeto: elas podem conter código.
-        self.load(&e.id).ok_or_else(|| tr("Ambiente não reconhecido.").to_string())?;
-        fs::remove_file(self.dir(e).join("environment.json")).map_err(|e| e.to_string())
+    /// Confere os caminhos, o dono e o registro antes de uma remoção. Se o projeto foi
+    /// apagado por fora, ainda pode limpar o ambiente, mas nunca segue um link novo.
+    fn cleanup_path(&self, e: &Env) -> Result<PathBuf, String> {
+        let unsafe_path = || tr("Não consegui confirmar que esta pasta pertence ao ambiente.").to_string();
+        let saved = self.load(&e.id).ok_or_else(unsafe_path)?;
+        if saved.project != e.project || saved.container_id != e.container_id || saved.archived != e.archived {
+            return Err(unsafe_path());
+        }
+        let dir = self.dir(e);
+        let root = self.0.canonicalize().map_err(|_| unsafe_path())?;
+        if root != self.0 || !owned_directory(&root, false) || dir.canonicalize().ok().as_ref() != Some(&dir) || !owned_directory(&dir, true) {
+            return Err(unsafe_path());
+        }
+        let record = fs::symlink_metadata(dir.join("environment.json")).map_err(|_| unsafe_path())?;
+        if !record.is_file() || record.file_type().is_symlink() || record.uid() != unsafe { libc::geteuid() } || record.mode() & 0o077 != 0 {
+            return Err(unsafe_path());
+        }
+        if e.project.is_symlink() || paths_overlap(&dir, &e.project) || e.project.canonicalize().is_ok_and(|resolved| resolved != e.project || paths_overlap(&dir, &resolved)) {
+            return Err(tr("O projeto deve ficar fora das pastas gerenciadas pela Wind.").into());
+        }
+        let home = self.home(e);
+        match fs::symlink_metadata(&home) {
+            Ok(_) if home.canonicalize().ok().as_ref() == Some(&home) && owned_directory(&home, true) => {}
+            Ok(_) => return Err(unsafe_path()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(unsafe_path()),
+        }
+        // Fora da pasta pessoal só existe o registro, e talvez um registro temporário
+        // deixado por uma queda. Qualquer coisa diferente fica intocada.
+        for file in fs::read_dir(&dir).map_err(|_| unsafe_path())? {
+            let file = file.map_err(|_| unsafe_path())?;
+            let name = file.file_name();
+            if name == "home" || name == "environment.json" { continue; }
+            let metadata = file.metadata().map_err(|_| unsafe_path())?;
+            if !name.to_str().and_then(|n| n.strip_prefix(".record-")).is_some_and(id_ok)
+                || !file.file_type().is_ok_and(|t| t.is_file()) || metadata.uid() != unsafe { libc::geteuid() } {
+                return Err(unsafe_path());
+            }
+        }
+        Ok(dir)
     }
+
+    fn archive(&self, e: &mut Env) -> Result<(), String> {
+        // O registro continua visível, inclusive o caminho da cópia, se a pessoa decidir
+        // guardar a pasta ou se a limpeza falhar.
+        e.archived = true;
+        e.ready = false;
+        e.container_id = None;
+        self.save(e)
+    }
+
+    fn cleanup(&self, e: &Env) -> Result<(), String> {
+        let dir = self.cleanup_path(e)?;
+        let home = dir.join("home");
+        // remove_dir_all em Unix não segue links simbólicos dentro da pasta.
+        match fs::remove_dir_all(&home) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err.to_string()),
+        }
+        for f in fs::read_dir(&dir).map_err(|e| e.to_string())? {
+            let f = f.map_err(|e| e.to_string())?;
+            if f.file_name().to_str().and_then(|n| n.strip_prefix(".record-")).is_some_and(id_ok) {
+                fs::remove_file(f.path()).map_err(|e| e.to_string())?;
+            }
+        }
+        // Confere mais uma vez para não apagar um registro se algo entrou na pasta.
+        self.cleanup_path(e)?;
+        fs::remove_file(dir.join("environment.json")).map_err(|e| e.to_string())?;
+        fs::remove_dir(&dir).map_err(|e| e.to_string())
+    }
+}
+
+fn paths_overlap(a: &Path, b: &Path) -> bool { a.starts_with(b) || b.starts_with(a) }
+
+fn owned_directory(path: &Path, private: bool) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink()
+        && m.uid() == unsafe { libc::geteuid() } && m.mode() & (if private { 0o077 } else { 0o022 }) == 0)
 }
 
 fn installed() -> bool {
@@ -222,7 +303,7 @@ fn enter_args(id: &str, tty: bool, custom: &[&str]) -> Vec<String> {
     a
 }
 
-enum Operation { Prepare, Update, Stop, Remove }
+enum Operation { Prepare, Update, Stop, Remove(bool), DeleteBackup }
 enum Event { Log(String), Done(Result<(), String>) }
 type Sender = async_channel::Sender<Event>;
 
@@ -281,6 +362,16 @@ fn stop(id: &str, tx: &Sender) -> Result<(), String> {
 }
 
 fn work(store: &Store, mut e: Env, op: Operation, tx: &Sender, cancel: &AtomicBool) -> Result<(), String> {
+    if matches!(op, Operation::DeleteBackup) {
+        if !e.archived { return Err(tr("Ambiente não reconhecido.").into()); }
+        if installed() {
+            rootless()?;
+            if inspect(&e)?.is_some() { return Err(tr("O contêiner ainda existe.").into()); }
+        }
+        return store.cleanup(&e);
+    }
+    if e.archived { return Err(tr("Ambiente não reconhecido.").into()); }
+    if matches!(op, Operation::Remove(true)) { store.cleanup_path(&e)?; }
     rootless()?;
     let prior = inspect(&e)?;
     match op {
@@ -288,16 +379,18 @@ fn work(store: &Store, mut e: Env, op: Operation, tx: &Sender, cancel: &AtomicBo
             if let Some(c) = prior.filter(|c| c.running) { stop(&c.id, tx)?; }
             return Ok(());
         }
-        Operation::Remove => {
+        Operation::Remove(delete_home) => {
             if let Some(c) = prior {
                 // O ID imutável, não o nome, protege contra a substituição do contêiner.
                 let mut remove = podman();
                 remove.args(["rm", "--force", &c.id]);
                 run_command(remove, tx, &AtomicBool::new(false))?;
             }
-            return store.forget(&e);
+            store.archive(&mut e)?;
+            return if delete_home { store.cleanup(&e) } else { Ok(()) };
         }
         Operation::Prepare | Operation::Update => {}
+        Operation::DeleteBackup => unreachable!(),
     }
     if prior.as_ref().is_some_and(|c| c.running) { return Err(tr("Pare o ambiente antes de preparar ou atualizar.").into()); }
     if matches!(op, Operation::Update) && prior.is_none() { return Err(tr("O contêiner não existe. Prepare o ambiente de novo.").into()); }
@@ -350,7 +443,7 @@ fn launch_terminal(e: &Env) -> Result<(), String> {
 pub fn terminal(id: &str) -> glib::ExitCode {
     let result = (|| -> Result<(), String> {
         let store = Store::new();
-        let e = store.load(id).filter(|e| e.ready).ok_or_else(|| tr("Ambiente não reconhecido.").to_string())?;
+        let e = store.load(id).filter(|e| e.ready && !e.archived).ok_or_else(|| tr("Ambiente não reconhecido.").to_string())?;
         rootless()?;
         let c = inspect(&e)?.ok_or_else(|| tr("O contêiner não existe. Prepare o ambiente de novo.").to_string())?;
         let project = e.project.canonicalize().map_err(|e| e.to_string())?;
@@ -512,6 +605,27 @@ impl Page {
         if all.is_empty() { self.list.append(&crate::ui::note(tr("Nenhum ambiente criado."))); }
         for e in all {
             let card = pieces::Card::new();
+            if e.archived {
+                card.add(&pieces::row(Some("folder"), &e.name,
+                    &format!("{} · {}", tr("Cópia guardada"), self.store.home(&e).display()), None));
+                let open = button(tr("Abrir pasta"));
+                let remove = button(tr("Apagar cópia"));
+                let buttons = gtk::Box::builder().spacing(px(6)).build();
+                buttons.append(&open);
+                buttons.append(&remove);
+                card.add(&pieces::row(None, "", "", Some(buttons.upcast_ref())));
+                let uri = gio::File::for_path(self.store.home(&e)).uri();
+                let p = self.clone();
+                open.connect_clicked(move |_| {
+                    if let Err(err) = gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE) {
+                        p.status.set_label(&err.to_string());
+                    }
+                });
+                let p = self.clone();
+                remove.connect_clicked(move |_| p.confirm(e.clone(), true));
+                self.list.append(&card.0);
+                continue;
+            }
             card.add(&pieces::row(Some("terminal"), &e.name, &format!("{} · {} · {}", e.kind.name(),
                 if e.ready { tr("Pronto") } else { tr("Preparação pendente") }, e.project.display()), None));
             let buttons = gtk::Box::builder().spacing(px(6)).build();
@@ -541,16 +655,36 @@ impl Page {
     fn confirm(self: &Rc<Self>, e: Env, remove: bool) {
         let p = self.clone();
         glib::spawn_future_local(async move {
-            let (title, yes, lines) = if remove {
+            let (title, yes, lines) = if e.archived {
+                (tr("Apagar esta cópia?"), tr("Apagar cópia"), vec![e.name.clone(),
+                    tr("A pasta pessoal separada, incluindo o SDK e qualquer arquivo que você guardou ali, será apagada. O projeto escolhido fica onde está.").into(),
+                    p.store.home(&e).display().to_string(), e.project.display().to_string()])
+            } else if remove {
                 (tr("Remover este ambiente?"), tr("Remover"), vec![e.name.clone(),
                     tr("O sistema de arquivos do contêiner será removido, inclusive os pacotes e arquivos que não estão no projeto ou na pasta pessoal. Os processos em andamento serão encerrados.").into(),
-                    tr("Os arquivos do projeto e da pasta pessoal separada ficam no disco.").into(),
+                    tr("O projeto escolhido fica onde está. Você também pode apagar a pasta pessoal separada e tudo que guardou ali, ou mantê-la como cópia visível nesta lista.").into(),
                     e.project.display().to_string(), p.store.home(&e).display().to_string()])
             } else {
                 (tr("Parar este ambiente?"), tr("Parar"), vec![e.name.clone(), tr("Encerra os processos em andamento; os arquivos ficam no disco.").into()])
             };
-            if dialog::ask("wind-ambientes", "terminal", title, &lines, &[], yes).await {
-                p.start(e, if remove { Operation::Remove } else { Operation::Stop });
+            let delete_home = gtk::CheckButton::builder().label(tr("Apagar também a pasta pessoal separada")).css_classes(["ask-check"]).active(true).build();
+            let extra = remove && !e.archived;
+            let answer = if gtk4_layer_shell::is_supported() {
+                let d = dialog::Dialog::new("wind-ambientes", "terminal", title, &lines,
+                    extra.then(|| delete_home.upcast_ref::<gtk::Widget>()), yes);
+                d.answer().await.then(|| delete_home.is_active())
+            } else {
+                let buttons = if extra { vec![tr("Cancelar"), tr("Guardar pasta"), tr("Apagar ambiente e pasta")] } else { vec![tr("Cancelar"), yes] };
+                let d = gtk::AlertDialog::builder().message(title).detail(lines.join("\n")).buttons(buttons.as_slice())
+                    .cancel_button(0).default_button(0).modal(true).build();
+                match d.choose_future(Some(&p.window)).await {
+                    Ok(2) if extra => Some(true),
+                    Ok(1) => Some(!extra),
+                    _ => None,
+                }
+            };
+            if let Some(delete) = answer {
+                p.start(e.clone(), if e.archived { Operation::DeleteBackup } else if remove { Operation::Remove(delete) } else { Operation::Stop });
             }
         });
     }
@@ -604,7 +738,7 @@ impl Page {
 mod tests {
     use super::*;
     fn env() -> Env { Env { id: "1234567890abcdef1234567890abcdef".into(), name: "my project".into(),
-        kind: Kind::Python, project: "/home/me/my project".into(), container_id: None, ready: false } }
+        kind: Kind::Python, project: "/home/me/my project".into(), container_id: None, archived: false, ready: false } }
     #[test]
     fn arguments_are_fixed_and_rootless() {
         let e = env();
@@ -631,18 +765,62 @@ mod tests {
         assert!(!id_ok("../source"));
     }
     #[test]
-    fn forgetting_never_removes_files() {
+    fn cleanup_only_removes_the_managed_home() {
         let dir = std::env::temp_dir().join(format!("wind-dev-test-{}", random_id().unwrap()));
         let project = dir.join("project");
         fs::create_dir_all(&project).unwrap();
         fs::write(project.join("code"), "source").unwrap();
         let store = Store(dir.join("envs"));
-        let e = store.create(Kind::Node, "Test".into(), project.clone()).unwrap();
-        fs::write(store.home(&e).join("also-code"), "source").unwrap();
-        store.forget(&e).unwrap();
+        let mut e = store.create(Kind::Node, "Test".into(), project.clone()).unwrap();
+        let home = store.home(&e);
+        fs::write(home.join("also-code"), "managed").unwrap();
+        std::os::unix::fs::symlink(&project, home.join("link-to-project")).unwrap();
+        store.archive(&mut e).unwrap();
+        assert!(store.all()[0].archived && home.exists());
+        let mut invalid = e.clone();
+        invalid.project = home.clone();
+        assert!(store.cleanup(&invalid).is_err());
+        store.cleanup(&e).unwrap();
         assert!(project.join("code").exists());
-        assert!(store.home(&e).join("also-code").exists());
+        assert!(!home.exists() && store.all().is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn cleanup_still_works_after_external_project_was_deleted() {
+        let dir = std::env::temp_dir().join(format!("wind-dev-test-{}", random_id().unwrap()));
+        let project = dir.join("project");
+        fs::create_dir_all(&project).unwrap();
+        let store = Store(dir.join("envs"));
+        let mut e = store.create(Kind::Flutter, "Test".into(), project.clone()).unwrap();
+        fs::remove_dir(&project).unwrap();
+        store.archive(&mut e).unwrap();
+        store.cleanup(&e).unwrap();
         assert!(store.all().is_empty());
         fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn cleanup_refuses_a_replaced_home_or_unknown_file() {
+        let dir = std::env::temp_dir().join(format!("wind-dev-test-{}", random_id().unwrap()));
+        let project = dir.join("project");
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join("code"), "source").unwrap();
+        let store = Store(dir.join("envs"));
+        let mut e = store.create(Kind::Node, "Test".into(), project.clone()).unwrap();
+        let home = store.home(&e);
+        store.archive(&mut e).unwrap();
+        fs::remove_dir(&home).unwrap();
+        std::os::unix::fs::symlink(&project, &home).unwrap();
+        assert!(store.cleanup(&e).is_err());
+        assert!(project.join("code").exists());
+        fs::remove_file(&home).unwrap();
+        fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        fs::write(store.dir(&e).join("unknown"), "keep").unwrap();
+        assert!(store.cleanup(&e).is_err());
+        assert!(home.exists());
+        assert!(store.create(Kind::Node, "Overlap".into(), home).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
 }

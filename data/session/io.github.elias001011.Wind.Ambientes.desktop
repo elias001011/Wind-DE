@@ -9,5 +9,4 @@ Type=Application
 Categories=Development;
 Keywords=distrobox;podman;node;python;flutter;development;container;
 Keywords[pt]=distrobox;podman;node;python;flutter;programação;contêiner;
-OnlyShowIn=Wind;
 SingleMainWindow=true

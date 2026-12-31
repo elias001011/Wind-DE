@@ -5,6 +5,7 @@ import json
 import os
 import platform
 import re
+import signal
 import sys
 import tarfile
 import tempfile
@@ -75,6 +76,7 @@ def install():
             print("Flutter", selected["version"], "— downloading official archive", flush=True)
             with urlopen(BASE + "/" + archive, timeout=90) as source, target.open("xb") as out:
                 total = 0
+                next_update = 64 * 1024**2
                 while chunk := source.read(1024 * 1024):
                     # SDKs are large. A hard cap avoids writing the whole disk on malformed responses.
                     total += len(chunk)
@@ -82,8 +84,9 @@ def install():
                         raise RuntimeError("Flutter archive exceeds 5 GiB")
                     digest.update(chunk)
                     out.write(chunk)
-                    if total % (64 * 1024**2) == 0:
+                    if total >= next_update:
                         print(total // (1024**2), "MiB", flush=True)
+                        next_update += 64 * 1024**2
             if digest.hexdigest() != checksum:
                 raise RuntimeError("Flutter archive SHA-256 mismatch")
             print("SHA-256 OK — extracting", flush=True)
@@ -102,7 +105,14 @@ def install():
     print("Flutter", selected["version"], "— ready", flush=True)
 
 
+def interrupted(_signal, _frame):
+    # Durante uma parada normal, o TemporaryDirectory tem chance de remover a parte baixada.
+    raise InterruptedError("Flutter preparation cancelled")
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
     try:
         install()
     except Exception as exc:

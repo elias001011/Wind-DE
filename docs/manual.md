@@ -315,7 +315,7 @@ Open **Development environments** from Start. Install Podman and Distrobox on re
 
 Nothing runs at login. Creating and updating explicitly downloads tools. Updating requires a stopped environment; once preparation or update finishes, Wind stops the container again. **Open terminal** starts it in the chosen project folder. For Python, create a virtual environment there with `python3 -m venv .venv` and then `source .venv/bin/activate`. Flutter commands are available through the SDK in the separate home.
 
-The **Stop** and **Remove** buttons ask first: stopping ends running container processes, and removing deletes the container filesystem, including its packages and any files stored there. Your selected project folder and separate home are **never deleted by Wind**; their paths are shown before removal so you can back them up or remove them yourself later. Wind never prunes other Podman containers or images.
+The **Stop** and **Remove** buttons ask first: stopping ends running container processes, and removing deletes the container filesystem, including its packages and any files stored there. Your selected project folder is **never deleted by Wind**. The default removal also deletes the verified, app-created separate home (including its SDK and any files you placed in it), with both paths shown before confirmation. Uncheck that option to keep the home as a visible saved copy in the app; you can open or delete the copy later. If you delete the project yourself, you can still remove the environment and its managed home. Wind refuses to clean an unrecognized or overlapping path or a replacement link, and never prunes other Podman containers or images.
 
 ## If the lock screen or the password window fails
 
