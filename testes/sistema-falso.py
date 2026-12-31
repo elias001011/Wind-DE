@@ -8,10 +8,14 @@ import pwd
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import dbus
 import dbusmock
 
+if os.environ.get("WIND_TESTE_DESCARTAVEL") != "1" or not os.environ.get("WIND_TEST_DIR") or not os.environ.get("DBUS_SYSTEM_BUS_ADDRESS"):
+    sys.exit("Use o barramento de sistema simulado da sessão descartável")
+test_dir = Path(os.environ["WIND_TEST_DIR"])
 kind = sys.argv[1] if len(sys.argv) > 1 else "notebook"
 S = dbusmock.DBusTestCase
 MOCK = "org.freedesktop.DBus.Mock"
@@ -65,7 +69,7 @@ put("/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "Primar
 m.SetGlobalConnectionState(dbus.UInt32(70))
 
 if kind == "notebook":
-    log = open("/tmp/wind-bluez.log", "w")
+    log = open(test_dir / "wind-bluez.log", "w")
     bz = subprocess.Popen([os.path.join(os.path.dirname(os.path.abspath(__file__)), "bluez-falso.py")], stdout=log, stderr=log)
     procs.append(bz)
     S.wait_for_bus_object("org.bluez", "/org/bluez/hci0", system_bus=True)
@@ -90,13 +94,13 @@ dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Inhibit
 for name in ("PowerOff", "Reboot"):
     dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", name, "b", "", f"print('energia {name}', flush=True)")
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "Suspend", "b", "", "print('energia Suspend', flush=True)")
-session = dbus.Interface(login, "org.freedesktop.DBus.Mock").AddSession("1", "seat0", 1000, pwd.getpwuid(1000).pw_name, True)
+session = dbus.Interface(login, "org.freedesktop.DBus.Mock").AddSession("1", "seat0", os.getuid(), pwd.getpwuid(os.getuid()).pw_name, True)
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSession", "s", "o", f"ret = dbus.ObjectPath('{session}')")
 dbus.Interface(login, MOCK).AddMethod("org.freedesktop.login1.Manager", "GetSessionByPID", "u", "o", f"ret = dbus.ObjectPath('{session}')")
 dbus.SystemBus().get_object("org.freedesktop.login1", session).AddMethod("org.freedesktop.login1.Session", "SetLockedHint", "b", "", "print('bloqueio', args[0])", dbus_interface=MOCK)
 login.AddObject("/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", dbus.Dictionary({}, signature="sv"), [
     # O brilho vai para as pastas de mentira que iniciar.sh monta.
-    ("SetBrightness", "ssu", "", "open(f'/tmp/wind-{args[0]}/{args[1]}/brightness', 'w').write(str(args[2]))")])
+    ("SetBrightness", "ssu", "", f"import pathlib\nbase=pathlib.Path({str(test_dir)!r})\np=(base / ('wind-' + args[0]) / args[1] / 'brightness').resolve()\nif p.is_relative_to(base) and p.is_file(): p.write_text(str(args[2]))")])
 
 # UDisks2: "pendrive.py poe" e "pendrive.py tira" mexem nele de fora.
 UD = "org.freedesktop.UDisks2"

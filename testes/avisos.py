@@ -3,6 +3,11 @@
 import os
 import subprocess
 import time
+from pathlib import Path
+
+if os.environ.get("WIND_TESTE_DESCARTAVEL") != "1" or not os.environ.get("WIND_TEST_DIR"):
+    raise SystemExit("Use a sessão descartável de testes")
+test_dir = Path(os.environ["WIND_TEST_DIR"])
 
 from gi.repository import Gio, GLib
 
@@ -63,7 +68,7 @@ def toggle_quiet():
 
 def conf():
     try:
-        return open(os.path.expanduser("~/.config/wind/wind.conf")).read()
+        return open(os.path.join(os.environ["XDG_CONFIG_HOME"], "wind/wind.conf")).read()
     except OSError:
         return ""
 
@@ -155,13 +160,14 @@ check("guarda 50 e solta os mais antigos", len(gone) == 70)
 clear()
 
 # Tela cheia e não perturbe.
-subprocess.Popen(["foot", "-F", "sleep", "9"], stderr=subprocess.DEVNULL)
+terminal = subprocess.Popen(["foot", "-F", "sleep", "9"], stderr=subprocess.DEVNULL)
 wait(1.5)
 notify("No jogo", hints={"urgency": GLib.Variant("y", 2)})
 wait(0.8)
-subprocess.run(["grim", "/tmp/avisos-cheia.png"])
+subprocess.run(["grim", str(test_dir / "avisos-cheia.png")])
 # O terminal também é escuro: confere pela falta de aviso logo que a tela cheia acaba.
-subprocess.run(["pkill", "-x", "foot"])
+terminal.terminate()
+terminal.wait(timeout=5)
 wait(0.8)
 check("nada aparece sobre a tela cheia", not shown())
 clear()

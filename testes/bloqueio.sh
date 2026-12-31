@@ -24,7 +24,7 @@ type_in "senha errada"; sleep 3
 ok "senha errada continua bloqueado" "$([ -n "$(screen)" ] && hidden)"
 wtype -k Shift_L; wtype -k Return; sleep .5; wtype -k Return; sleep 3
 ok "senha vazia continua bloqueado" "$([ -n "$(screen)" ] && hidden)"
-wind-shell bloquear; ok "segundo bloqueio não atrapalha o primeiro" "$([ "$(pgrep -fc -- '--tela-de-bloqueio')" = 1 ] && echo 1)"
+wind-shell bloquear; ok "segundo bloqueio não atrapalha o primeiro" "$([ "$(pgrep -u "$(id -u)" -fc -- '--tela-de-bloqueio')" = 1 ] && echo 1)"
 type_in "$WIND_SENHA_TESTE"; sleep 1.5
 ok "senha certa libera" "$(open_screen)"
 
@@ -40,7 +40,7 @@ ok "caiu: a senha certa libera depois" "$(open_screen)"
 
 lock
 for _ in 1 2 3 4 5; do kill -9 "$(screen)"; sleep .2; wait_for screen; sleep .5; done; sleep 1
-ok "cinco quedas: continua bloqueado, na tela simples" "$(pgrep -f -- '--tela-de-bloqueio simples' >/dev/null && hidden)"
+ok "cinco quedas: continua bloqueado, na tela simples" "$(pgrep -u "$(id -u)" -f -- '--tela-de-bloqueio simples' >/dev/null && hidden)"
 type_in "$WIND_SENHA_TESTE"; sleep 1.5
 ok "cinco quedas: a senha certa ainda libera" "$(open_screen)"
 
@@ -60,9 +60,9 @@ ok "desligar e ligar o monitor mantém bloqueado" "$([ -n "$(screen)" ] && hidde
 type_in "$WIND_SENHA_TESTE"; sleep 2.5
 ok "e a senha certa libera" "$(open_screen)"
 
-lock; pkill -9 -x wind-shell -f 'wind-shell$' 2>/dev/null; kill -9 $(pgrep -x wind-shell | grep -v -e "^$(watcher)$" -e "^$(screen)$") 2>/dev/null; sleep .5
+lock; pkill -u "$(id -u)" -9 -x wind-shell -f 'wind-shell$' 2>/dev/null; kill -9 $(pgrep -u "$(id -u)" -x wind-shell | grep -v -e "^$(watcher)$" -e "^$(screen)$") 2>/dev/null; sleep .5
 ok "a interface cair não libera a tela" "$([ -n "$(screen)" ] && hidden)"
-pkill -USR1 wind-shell; sleep 1.5
+pkill -u "$(id -u)" -USR1 wind-shell; sleep 1.5
 ok "SIGUSR1 não libera a tela sem senha" "$([ -n "$(watcher)" ] && hidden)"
 type_in "$WIND_SENHA_TESTE"; sleep 1.5
 ok "a senha certa ainda libera depois do sinal" "$(open_screen)"
