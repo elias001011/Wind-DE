@@ -116,7 +116,7 @@ pub fn offset_away(pop: &gtk::Popover, n: i32) {
 /// Distância entre a borda da tela e o que abre a partir das barras.
 fn clearance() -> i32 {
     let b = look();
-    match (b.full, b.hide) {
+    match (b.full && !b.floating_full, b.hide) {
         // Escondida, a barra não reserva espaço; os painéis contam com ela, que aparece junto.
         (false, true) => px(b.size) + BOTTOM,
         (true, true) => px(b.size),
@@ -213,7 +213,8 @@ pub fn place_bar(w: &gtk::ApplicationWindow, seat: Seat) {
         w.set_margin(
             e,
             match e {
-                _ if b.full => 0,
+                _ if b.full && !b.floating_full => 0,
+                _ if b.floating_full && across.contains(&e) => SIDE - SHADE,
                 _ if e == edge => BOTTOM - SHADE,
                 _ if corner && e == corner_edge => SIDE - SHADE,
                 _ => 0,
@@ -222,7 +223,7 @@ pub fn place_bar(w: &gtk::ApplicationWindow, seat: Seat) {
     }
     // De ponta a ponta, quem dá o comprimento é o compositor.
     w.set_resizable(b.full);
-    let zone = if b.full { px(b.size) } else { px(b.size) + BOTTOM + AIR };
+    let zone = if b.full && !b.floating_full { px(b.size) } else { px(b.size) + BOTTOM + AIR };
     w.set_exclusive_zone(if corner || b.hide { -1 } else { zone });
 }
 
@@ -234,13 +235,14 @@ pub fn reach(screen: (i32, i32), dock: i32, island: i32, quick: i32) -> Vec<(i32
     let b = look();
     let (long, deep) = if b.side.vertical() { (screen.1, screen.0) } else { screen };
     let mut ranges = match b.full {
+        true if b.floating_full => vec![(SIDE, long - 1 - SIDE)],
         true => vec![(0, long - 1)],
         false => vec![((long - dock) / 2, (long + dock) / 2), (long - SIDE - island, long - SIDE)],
     };
     if !b.full && quick > 0 {
         ranges.push((SIDE, SIDE + quick));
     }
-    let far = px(b.size) + if b.full { 0 } else { BOTTOM } + 3;
+    let far = px(b.size) + if b.full && !b.floating_full { 0 } else { BOTTOM } + 3;
     let across = if matches!(b.side, Side::Top | Side::Left) { far } else { deep - 1 - far };
     let along = ranges.into_iter().flat_map(|(a, b)| {
         let n = ((b - a) / STEP).max(1);

@@ -185,6 +185,8 @@ impl Side {
 pub struct Bar {
     /// Uma barra só, de ponta a ponta, em vez de duas peças flutuantes.
     pub full: bool,
+    /// Barra inteira com margem e cantos arredondados.
+    pub floating_full: bool,
     pub side: Side,
     /// Altura no desenho de 1080 linhas.
     pub size: i32,
@@ -204,7 +206,7 @@ impl Bar {
 
 impl Default for Bar {
     fn default() -> Self {
-        Bar { full: false, side: Side::Bottom, size: 68, clear: 0, hide: false, start: true, areas: false }
+        Bar { full: false, floating_full: false, side: Side::Bottom, size: 68, clear: 0, hide: false, start: true, areas: false }
     }
 }
 
@@ -517,7 +519,8 @@ fn parse() -> Data {
         quiet: flag("notificacoes", "nao_perturbe", false),
         open_always: flag("dock", "abrir_sempre", true),
         bar: Bar {
-            full: text("dock", "estilo").as_deref() == Some("largura"),
+            full: matches!(text("dock", "estilo").as_deref(), Some("largura" | "largura_flutuante")),
+            floating_full: text("dock", "estilo").as_deref() == Some("largura_flutuante"),
             side: pick(&Side::ALL, text("dock", "posicao")),
             size: number("dock", "tamanho", 68, Bar::SIZES),
             clear: number("dock", "transparencia", 0, Bar::CLEAR),

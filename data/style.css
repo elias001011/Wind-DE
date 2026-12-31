@@ -31,6 +31,11 @@
 .wind-border { background-color: rgba(0, 0, 0, 0.004); }
 .bar-full { background-color: var(--w-bar); }
 .bar-full .pill { background: none; }
+.bar-full.bar-floating-full {
+  margin: 10Px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--w-edge), 0 2px 8px var(--w-shadow);
+}
 .bar-loose, .bar-full { transition: transform 100ms ease-out; }
 .away.to-bottom { transform: translateY(90Bx); }
 .away.to-top { transform: translateY(-90Bx); }
@@ -456,6 +461,7 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .mock-dock-bar.dock { min-width: 78px; }
 .mock-dock-bar.island { min-width: 42px; }
 .mock-dock-bar.full { min-height: 14px; border-radius: 0; }
+.mock-dock-bar.floating-full { min-height: 14px; }
 .mock-loose { padding: 0 8px 6px; }
 .wind-popup .set-accent { padding: 4px; border-radius: 99px; box-shadow: inset 0 0 0 2px transparent; }
 .wind-popup .set-accent:checked { box-shadow: inset 0 0 0 2px var(--w-accent); }

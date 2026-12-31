@@ -13,19 +13,28 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 
     root.append(&head(tr("Estilo")));
     let styles = gtk::Box::builder().spacing(px(14)).homogeneous(true).build();
-    let loose = card_choice(tr("Flutuante"), &look::wallpaper(app, 290, 76), &mock(false));
-    let full = card_choice(tr("Largura toda"), &look::wallpaper(app, 290, 76), &mock(true));
+    let loose = card_choice(tr("Flutuante"), &look::wallpaper(app, 200, 76), &mock(false, false));
+    let full = card_choice(tr("Largura toda"), &look::wallpaper(app, 200, 76), &mock(true, false));
+    let floating = card_choice(tr("Largura toda flutuante"), &look::wallpaper(app, 200, 76), &mock(true, true));
     full.set_group(Some(&loose));
-    if bar.full {
-        full.set_active(true)
+    floating.set_group(Some(&loose));
+    if bar.floating_full {
+        floating.set_active(true);
+    } else if bar.full {
+        full.set_active(true);
     } else {
-        loose.set_active(true)
+        loose.set_active(true);
     }
-    styles.append(&loose);
-    styles.append(&full);
+    for (button, id) in [(&loose, "flutuante"), (&full, "largura"), (&floating, "largura_flutuante")] {
+        styles.append(button);
+        let a = app.clone();
+        button.connect_toggled(move |b| {
+            if b.is_active() {
+                a.save("dock", "estilo", id);
+            }
+        });
+    }
     root.append(&styles);
-    let a = app.clone();
-    full.connect_toggled(move |f| a.save("dock", "estilo", if f.is_active() { "largura" } else { "flutuante" }));
 
     root.append(&head(tr("Tamanho e lugar")));
     let card = Card::new();
@@ -65,19 +74,19 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 }
 
 /// Desenho das barras no lugar delas.
-fn mock(full: bool) -> gtk::Box {
+fn mock(full: bool, floating: bool) -> gtk::Box {
     let line = gtk::CenterBox::new();
     line.set_hexpand(true);
     let bar = |class: &str| gtk::Box::builder().css_classes(["mock-dock-bar", class]).valign(gtk::Align::End).build();
     if full {
-        let b = bar("full");
+        let b = bar(if floating { "floating-full" } else { "full" });
         b.set_hexpand(true);
         line.set_center_widget(Some(&b));
     } else {
         line.set_center_widget(Some(&bar("dock")));
         line.set_end_widget(Some(&bar("island")));
     }
-    let out = gtk::Box::builder().valign(gtk::Align::End).css_classes([if full { "mock-full" } else { "mock-loose" }]).build();
+    let out = gtk::Box::builder().valign(gtk::Align::End).css_classes([if full && !floating { "mock-full" } else { "mock-loose" }]).build();
     out.append(&line);
     out
 }

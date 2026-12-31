@@ -184,6 +184,7 @@ impl Bars {
         let away = away_class(look);
         for shell in self.shells() {
             shell.set_css_classes(&[if look.full { "bar-full" } else { "bar-loose" }, away]);
+            if look.floating_full { shell.add_css_class("bar-floating-full"); }
             shell.remove_css_class("away");
         }
 
@@ -220,7 +221,7 @@ impl Bars {
         let quick = if self.quick.on() { self.quick.pill.measure(axis, -1).1 } else { 0 };
         let start = ui::bar_px(20 + 54 * (i32::from(look.start) + i32::from(look.areas)));
         let taken = if look.full { island + quick + px(24) } else { 2 * (island.max(quick) + px(24)) };
-        self.dock.lay(length - taken - start);
+        self.dock.lay(length - taken - start - if look.floating_full { 24 } else { 0 });
     }
 
     /// Os atalhos marcados mudaram: refaz só o que depende deles.
