@@ -22,6 +22,8 @@ fi
 
 # Documentos, Imagens e as outras pastas de uma conta nova, no idioma dela. Leva milésimos e não muda as que existem.
 [ -z "$WIND_NESTED" ] && command -v xdg-user-dirs-update >/dev/null && xdg-user-dirs-update
+# No Wind OS, prepara os atalhos de uma conta nova sem mexer nas escolhas da pessoa.
+[ -z "$WIND_NESTED" ] && [ -x /usr/lib/windos/arquivos-atalhos ] && /usr/lib/windos/arquivos-atalhos
 
 # Configuração do compositor, montada a partir das preferências da pessoa.
 if session=$(wind-shell preparar); then
