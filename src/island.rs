@@ -403,7 +403,7 @@ impl Island {
         let net_icon = ui::bar_icon("offline", 22);
         let sound_icon = ui::bar_icon("volume", 22);
         sound_icon.set_visible(false);
-        let battery = ui::bar_icon("", 23);
+        let battery = ui::bar_icon("", 22);
         battery.set_visible(false);
         let time = ui::label("", "island-time");
         time.set_justify(gtk::Justification::Center);
@@ -479,6 +479,14 @@ impl Island {
         light.button.set_focusable(false);
         let glow = Slider::new("glow", tr("Luz do teclado")).plain();
         glow.scale.set_round_digits(0);
+        // O GTK mede cada botão pelo desenho que está dentro dele. Reserva os mesmos
+        // espaços de ponta a ponta, mesmo nos controles que não têm uma gaveta.
+        let leading = gtk::SizeGroup::new(gtk::SizeGroupMode::Both);
+        let trailing = gtk::SizeGroup::new(gtk::SizeGroupMode::Both);
+        for slider in [&volume, &light, &glow] {
+            leading.add_widget(&slider.button);
+            trailing.add_widget(&slider.more);
+        }
         let (t, w, p) = (tune.clone(), window.clone(), popup.clone());
         // Pausar não tira o botão de baixo do mouse: com o tocador aberto, ele só sai quando fechar.
         let playing = Rc::new(Cell::new(false));

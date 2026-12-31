@@ -186,9 +186,8 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .panel-date { font-size: 16px; font-weight: 600; }
 .panel-battery { font-size: 14.5px; font-weight: 400; color: var(--w-dim); }
 .wind-popup .slider-icon, .wind-popup .slider-more, .wind-popup .round { min-width: 35px; min-height: 35px; border-radius: 99px; }
-.wind-popup .slider-icon { margin-left: -7px; }
 .wind-popup .slider-more.open { background-color: var(--w-touch); }
-.wind-popup .slider-more { margin-right: -7px; color: var(--w-dim); }
+.wind-popup .slider-more { color: var(--w-dim); }
 .wind-popup .round { margin-left: -7px; }
 .wind-popup .slider-icon:hover, .wind-popup .slider-more:hover, .wind-popup .round:hover { background-color: var(--w-touch); }
 .slider-row:disabled { opacity: 0.4; }

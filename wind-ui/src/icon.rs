@@ -35,7 +35,9 @@ fn solid(path: &str) -> Shape {
     shape(path, path)
 }
 
-const SPEAKER: &str = "M4 9.5 H7.2 L11.5 6 V18 L7.2 14.5 H4 Z";
+const SPEAKER: &str = "M3 8.5 H7 L12 4.5 V19.5 L7 15.5 H3 Z";
+const VOLUME_INNER: &str = "M15.2 8.5 A4.9 4.9 0 0 1 15.2 15.5";
+const VOLUME_OUTER: &str = "M18 5.5 A9 9 0 0 1 18 18.5";
 const MIC: &str = "M12 3.5 A2.75 2.75 0 0 1 14.75 6.25 V11 A2.75 2.75 0 0 1 9.25 11 V6.25 A2.75 2.75 0 0 1 12 3.5 Z M6 11 A6 6 0 0 0 18 11 M12 17 V20.5 M9 20.5 H15";
 const WIFI: &str = "M3 9.5 A12.7 12.7 0 0 1 21 9.5 M6.1 12.9 A8.3 8.3 0 0 1 17.9 12.9 M9.2 16.1 A4 4 0 0 1 14.8 16.1";
 const WIFI_DOT: &str = "M13.4 19.2 A1.4 1.4 0 1 1 10.6 19.2 A1.4 1.4 0 1 1 13.4 19.2 Z";
@@ -63,9 +65,9 @@ pub fn named(name: &str) -> Shape {
         "wifi" => shape(WIFI, WIFI_DOT),
         "wired" => shape("M9 4 H15 V9 H9 Z M4 15.5 H10 V20.5 H4 Z M14 15.5 H20 V20.5 H14 Z M12 9 V12.25 M7 15.5 V12.25 H17 V15.5", ""),
         "offline" => shape("M20.5 12 A8.5 8.5 0 1 1 3.5 12 A8.5 8.5 0 1 1 20.5 12 Z M6 6 L18 18", ""),
-        "volume" => shape(&format!("{SPEAKER} M14.8 9.2 A4 4 0 0 1 14.8 14.8 M17.4 6.6 A7.6 7.6 0 0 1 17.4 17.4"), SPEAKER),
-        "volume-low" => shape(&format!("{SPEAKER} M14.8 9.2 A4 4 0 0 1 14.8 14.8"), SPEAKER),
-        "volume-mute" => shape(&format!("{SPEAKER} M15.5 9.5 L20.5 14.5 M20.5 9.5 L15.5 14.5"), SPEAKER),
+        "volume" => shape(&format!("{SPEAKER} {VOLUME_INNER} {VOLUME_OUTER}"), SPEAKER),
+        "volume-low" => Shape { faint: VOLUME_OUTER.into(), ..shape(&format!("{SPEAKER} {VOLUME_INNER}"), SPEAKER) },
+        "volume-mute" => shape(&format!("{SPEAKER} M15.5 9 L21 15 M21 9 L15.5 15"), SPEAKER),
         "sun" => shape(
             "M15.75 12 A3.75 3.75 0 1 1 8.25 12 A3.75 3.75 0 1 1 15.75 12 Z M12 3 V5 M12 19 V21 M3 12 H5 M19 12 H21 M5.64 5.64 L7.05 7.05 M16.95 16.95 L18.36 18.36 M5.64 18.36 L7.05 16.95 M16.95 7.05 L18.36 5.64",
             "",
