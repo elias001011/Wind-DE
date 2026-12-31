@@ -1,5 +1,6 @@
 #!/bin/bash
 # Memória e processador da interface parada. Uso: medir.sh [segundos] [espera]
+. "$(dirname "$0")/contexto.sh"
 s=${1:-40}
 sleep "${2:-16}" # espera as threads temporárias acabarem
 hz=$(getconf CLK_TCK)

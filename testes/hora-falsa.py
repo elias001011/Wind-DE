@@ -2,6 +2,10 @@
 """Serviço de data e hora de mentira, para testar a página sem mexer no relógio do computador.
 Pede a senha de verdade ao polkit, muda só o fuso (/etc/localtime) e anota o resto em /tmp/hora.log."""
 import os, subprocess, sys
+from pathlib import Path
+
+if os.environ.get("WIND_TESTE_DESCARTAVEL") != "1":
+    sys.exit("Use somente em uma máquina de teste descartável.")
 import dbus, dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
@@ -30,7 +34,11 @@ class Time(dbus.service.Object):
     @dbus.service.method(I, in_signature="sb", sender_keyword="who")
     def SetTimezone(self, zone, _, who=None):
         self.allowed("set-timezone", who)
-        os.symlink(f"/usr/share/zoneinfo/{zone}", "/etc/localtime.novo")
+        base = Path("/usr/share/zoneinfo").resolve()
+        path = (base / zone).resolve()
+        if not path.is_relative_to(base) or not path.is_file():
+            raise Refused("Invalid timezone")
+        os.symlink(str(path), "/etc/localtime.novo")
         os.rename("/etc/localtime.novo", "/etc/localtime")
         self.log(f"fuso {zone}")
 

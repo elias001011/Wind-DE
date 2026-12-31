@@ -1,6 +1,7 @@
 #!/bin/bash
 # Testa a tela de bloqueio numa sessão aberta por iniciar.sh (1920x1080), inclusive quando ela cai.
 # A senha da conta de teste vem em WIND_SENHA_TESTE. Não use com uma conta de verdade.
+. "$(dirname "$0")/contexto.sh"
 [ -n "$WIND_SENHA_TESTE" ] || { echo "falta WIND_SENHA_TESTE"; exit 2; }
 fails=0
 ok() { if [ "$2" = 1 ]; then echo "certo  $1"; else echo "ERRADO $1"; fails=$((fails + 1)); fi; }
@@ -11,7 +12,7 @@ point() { grim -g "${1:-300,1000} 1x1" -t ppm - | tail -c 3 | od -An -tu1 | awk 
 hidden() { [ "$(point)" -lt 200 ] && echo 1 || echo 0; }
 type_in() { wtype -k Shift_L; wtype "$1"; wtype -k Return; }
 wait_for() { for _ in $(seq 60); do [ -n "$($1)" ] && return; sleep .1; done; }
-lock() { setsid wind-shell bloquear >>/tmp/bloqueio.log 2>&1 & wait_for screen; sleep 1.2; }
+lock() { setsid wind-shell bloquear >>"$WIND_TEST_DIR/bloqueio.log" 2>&1 & wait_for screen; sleep 1.2; }
 open_screen() { [ -z "$(watcher)" ] && [ "$(hidden)" = 0 ] && echo 1 || echo 0; }
 pt 900 200 none
 
@@ -65,6 +66,10 @@ pkill -USR1 wind-shell; sleep 1.5
 ok "SIGUSR1 não libera a tela sem senha" "$([ -n "$(watcher)" ] && hidden)"
 type_in "$WIND_SENHA_TESTE"; sleep 1.5
 ok "a senha certa ainda libera depois do sinal" "$(open_screen)"
-! grep -qF "$WIND_SENHA_TESTE" /tmp/bloqueio.log && ok "a senha não aparece no registro" 1
+if [ -f "$WIND_TEST_DIR/bloqueio.log" ] && ! grep -qF -- "$WIND_SENHA_TESTE" "$WIND_TEST_DIR/bloqueio.log"; then
+    ok "a senha não aparece no registro" 1
+else
+    ok "a senha não aparece no registro" 0
+fi
 [ $fails = 0 ] && echo "tudo certo" || echo "$fails erro(s)"
 exit $fails

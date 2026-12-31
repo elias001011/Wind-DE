@@ -4,6 +4,7 @@
 Uso: nuvem-falsa.py [porta]          serve
      nuvem-falsa.py conta [porta]    cria a conta no GNOME Online Accounts da sessão (precisa do chaveiro aberto)
 """
+import os
 import base64
 import http.server
 import re
@@ -38,6 +39,8 @@ class H(http.server.BaseHTTPRequestHandler):
 
 
 if len(sys.argv) > 1 and sys.argv[1] == "conta":
+    if os.environ.get("WIND_TESTE_DESCARTAVEL") != "1":
+        sys.exit("Crie contas de exemplo somente na sessão de teste descartável.")
     import dbus
     porta = sys.argv[2] if len(sys.argv) > 2 else "8098"
     m = dbus.SessionBus().get_object("org.gnome.OnlineAccounts", "/org/gnome/OnlineAccounts/Manager")
