@@ -743,7 +743,7 @@ pub fn backdrop(
 
 fn open(path: &Path) -> Result<cairo::ImageSurface, Box<dyn std::error::Error>> {
     // O GTK lê PNG, JPEG e TIFF por conta própria, sem abrir outro processo.
-    let img = crate::images::wallpaper_texture(path).ok_or(std::io::ErrorKind::InvalidData)?;
+    let img = crate::images::wallpaper_texture(path).ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
     let (iw, ih) = (img.width(), img.height());
     let mut data = vec![0u8; iw as usize * ih as usize * 4];
     img.download(&mut data, iw as usize * 4);
