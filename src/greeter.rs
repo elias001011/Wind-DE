@@ -178,7 +178,11 @@ struct Greetd(UnixStream);
 impl Greetd {
     fn connect() -> io::Result<Self> {
         let path = std::env::var_os("GREETD_SOCK").ok_or_else(|| io::Error::other("falta GREETD_SOCK"))?;
-        UnixStream::connect(path).map(Greetd)
+        let socket = UnixStream::connect(path)?;
+        let limit = Some(std::time::Duration::from_secs(120));
+        socket.set_read_timeout(limit)?;
+        socket.set_write_timeout(limit)?;
+        Ok(Greetd(socket))
     }
 
     fn ask(&mut self, message: &Secret) -> io::Result<Reply> {
@@ -458,10 +462,10 @@ impl Screen {
             f.form.prepend(&b);
             let m = Rc::downgrade(self);
             b.connect_clicked(move |b| {
-                let Some(m) = m.upgrade().filter(|m| !m.busy.get()) else { return };
+                let Some(m) = m.upgrade().filter(|m| !m.busy.get() && m.more.borrow().is_none()) else { return };
                 let pick = |i: usize| -> Box<dyn Fn()> {
                     let m = m.clone();
-                    Box::new(move || m.choose_account(i))
+                    Box::new(move || { if !m.busy.get() && m.more.borrow().is_none() { m.choose_account(i); } })
                 };
                 ui::menu(b, gtk::PositionType::Bottom, m.accounts.iter().enumerate().map(|(i, a)| (a.name.clone(), pick(i))).collect());
             });
@@ -477,13 +481,15 @@ impl Screen {
             f.root.add_overlay(&b);
             let m = Rc::downgrade(self);
             b.connect_clicked(move |b| {
-                let Some(m) = m.upgrade().filter(|m| !m.busy.get()) else { return };
+                let Some(m) = m.upgrade().filter(|m| !m.busy.get() && m.more.borrow().is_none()) else { return };
                 let pick = |i: usize| -> Box<dyn Fn()> {
                     let m = m.clone();
                     Box::new(move || {
-                        m.which.set(i);
-                        m.show_names();
-                        m.focus();
+                        if !m.busy.get() && m.more.borrow().is_none() {
+                            m.which.set(i);
+                            m.show_names();
+                            m.focus();
+                        }
                     })
                 };
                 ui::menu(b, gtk::PositionType::Top, m.sessions.iter().enumerate().map(|(i, s)| (s.name.clone(), pick(i))).collect());
@@ -514,6 +520,7 @@ impl Screen {
     }
 
     fn choose_account(&self, i: usize) {
+        if self.busy.get() || self.more.borrow().is_some() { return; }
         self.who.set(i);
         let own = self.accounts.get(i).and_then(|a| remembered(&format!("sessao-{}", a.login)));
         self.which.set(self.sessions.iter().position(|s| Some(&s.id) == own.as_ref()).unwrap_or(0));
