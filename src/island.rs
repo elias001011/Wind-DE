@@ -294,6 +294,8 @@ pub struct Island {
     light: Slider,
     light_how: RefCell<Option<power::Light>>,
     light_round: Cell<u32>,
+    /// Brilho lido e pedido enquanto uma tecla ou barra espera o logind responder.
+    light_pending: Cell<Option<(f64, f64)>>,
     /// Luz do teclado.
     glow: Slider,
     glow_round: Cell<u32>,
@@ -305,6 +307,8 @@ pub struct Island {
     asked: Cell<Option<(f64, std::time::Instant)>>,
     /// Último nível aceso, para onde a tecla de ligar volta.
     glow_lit: Cell<u32>,
+    glow_id: RefCell<Option<String>>,
+    glow_hardware: Cell<Option<std::time::Instant>>,
     grid: gtk::Box,
     media: Rc<Media>,
     /// Vive com a ilha: é quem avisa quando um pendrive chega.
@@ -652,12 +656,15 @@ impl Island {
             light,
             light_how: RefCell::default(),
             light_round: Cell::default(),
+            light_pending: Cell::default(),
             glow,
             glow_round: Cell::default(),
             level: Level::new(app),
             asked: Cell::default(),
             glow_seen: Cell::new(power::glow().and_then(|g| g.now())),
             glow_lit: Cell::default(),
+            glow_id: RefCell::default(),
+            glow_hardware: Cell::default(),
             grid,
             media,
             _drives: drives,
@@ -722,6 +729,10 @@ impl Island {
             let light = g.clone();
             g.watch(move || {
                 if let (Some(me), Some(now)) = (weak.upgrade(), light.now()) {
+                    // O aviso é da própria tecla do aparelho, não de uma escrita nossa.
+                    me.glow_hardware.set(Some(std::time::Instant::now()));
+                    me.glow_round.set(me.glow_round.get().wrapping_add(1));
+                    me.seen_glow(&light, now);
                     me.show_glow(&light, now);
                     me.level.show("glow", now as f64 / light.max as f64);
                 }
@@ -975,6 +986,7 @@ impl Island {
                 && let Some(g) = power::glow()
                 && let Some(now) = g.now()
             {
+                me.seen_glow(&g, now);
                 let next = g.turn(now, me.glow_lit.get(), power::Turn::Toggle);
                 me.show_glow(&g, next);
                 me.set_glow(next);
@@ -1225,12 +1237,18 @@ impl Island {
             me.refresh_energy(&c).await;
         });
         match power::glow().and_then(|g| Some((g.now()?, g))) {
-            Some((now, g)) => self.show_glow(&g, now),
+            Some((now, g)) => {
+                self.seen_glow(&g, now);
+                self.show_glow(&g, now);
+            }
             None => self.glow.root.set_visible(false),
         }
-        let me = self.clone();
+        let (me, mine) = (self.clone(), self.light_round.get());
         glib::spawn_future_local(async move {
             let l = power::light().await;
+            if me.light_round.get() != mine {
+                return;
+            }
             me.light.root.set_visible(l.is_some());
             *me.light_how.borrow_mut() = l.map(|(how, v)| {
                 me.light.set(v);
@@ -1494,20 +1512,33 @@ impl Island {
     // Brilho.
 
     fn set_light(self: &Rc<Self>, v: f64) {
-        self.light_round.set(self.light_round.get() + 1);
+        let Some(how) = self.light_how.borrow().clone() else { return };
+        self.light_round.set(self.light_round.get().wrapping_add(1));
         let (mine, me) = (self.light_round.get(), self.clone());
+        self.light_pending.set(power::panel_light().filter(|(p, _)| p == &how).map(|(_, now)| (now, v)));
         // Monitor externo demora a responder: manda só o último valor.
-        let wait = if matches!(*self.light_how.borrow(), Some(power::Light::Monitor { .. })) { 160 } else { 12 };
+        let wait = if matches!(how, power::Light::Monitor { .. }) { 160 } else { 12 };
         glib::timeout_add_local_once(Duration::from_millis(wait), move || {
-            if me.light_round.get() != mine {
+            if me.light_round.get() != mine || me.light_how.borrow().as_ref() != Some(&how) {
                 return;
             }
-            let how = me.light_how.borrow().clone();
+            // Não manda um pedido antigo para um aparelho que saiu no meio.
+            if matches!(how, power::Light::Panel { .. }) && !power::panel_light().is_some_and(|(p, _)| p == how) {
+                me.light_pending.set(None);
+                return;
+            }
             glib::spawn_future_local(async move {
-                if let Some(how) = how
-                    && let Err(e) = power::set_light(&how, v).await
-                {
+                if me.light_round.get() != mine {
+                    return;
+                }
+                if let Err(e) = power::set_light(&how, v).await {
                     eprintln!("wind-shell: brilho: {e}");
+                }
+                if me.light_round.get() == mine {
+                    me.light_pending.set(None);
+                    if let Some((_, now)) = power::panel_light().filter(|(p, _)| p == &how) {
+                        me.light.set(now);
+                    }
                 }
             });
         });
@@ -1522,26 +1553,58 @@ impl Island {
         self.glow.scale.set_value(level as f64);
         self.glow.quiet.set(false);
         self.glow.root.set_visible(true);
-        self.seen_glow(level);
     }
 
-    fn seen_glow(&self, level: u32) {
-        self.glow_seen.set(Some(level));
+    fn seen_glow(&self, g: &power::Glow, level: u32) {
+        let key = g.memory_key();
+        if *self.glow_id.borrow() != key {
+            let last = key.as_ref().and_then(|k| crate::config::text("teclado e mouse", k)).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
+            self.glow_lit.set(last.min(g.max));
+            self.glow_id.replace(key.clone());
+            self.glow_seen.set(None);
+        }
+        let old = self.glow_seen.replace(Some(level));
         if level > 0 {
             self.glow_lit.set(level);
+        } else if let (Some(key), Some(last)) = (key, old.filter(|v| *v > 0)) {
+            // Só a memória do botão de ligar (não o brilho atual): guarda ao desligar.
+            // O valor atual é salvo e restaurado uma única vez pelo systemd-backlight.
+            let value = last.to_string();
+            if crate::config::text("teclado e mouse", &key).as_deref() != Some(value.as_str()) {
+                crate::config::save("teclado e mouse", &key, &value);
+            }
         }
     }
 
     fn set_glow(self: &Rc<Self>, level: u32) {
-        self.glow_round.set(self.glow_round.get() + 1);
+        let Some(g) = power::glow() else { return };
+        if let Some(now) = g.now() {
+            let same = *self.glow_id.borrow() == g.memory_key();
+            self.seen_glow(&g, now);
+            if !same {
+                self.show_glow(&g, now);
+                return;
+            }
+        }
+        self.glow_round.set(self.glow_round.get().wrapping_add(1));
         let (mine, me) = (self.glow_round.get(), self.clone());
         // Arrastando a barra, só o último valor vai para o aparelho.
         glib::timeout_add_local_once(Duration::from_millis(12), move || {
-            let Some(g) = power::glow().filter(|_| me.glow_round.get() == mine) else { return };
+            if me.glow_round.get() != mine || power::glow().as_ref() != Some(&g) {
+                return;
+            }
             glib::spawn_future_local(async move {
-                match g.set(level).await {
-                    Ok(()) => me.seen_glow(level),
-                    Err(e) => eprintln!("wind-shell: luz do teclado: {e}"),
+                if me.glow_round.get() != mine {
+                    return;
+                }
+                if let Err(e) = g.set(level).await {
+                    eprintln!("wind-shell: luz do teclado: {e}");
+                }
+                if me.glow_round.get() == mine {
+                    if let Some(now) = g.now() {
+                        me.seen_glow(&g, now);
+                        me.show_glow(&g, now);
+                    }
                 }
             });
         });
@@ -1550,14 +1613,17 @@ impl Island {
     /// Teclas de luz do teclado.
     pub fn turn_glow(self: &Rc<Self>, turn: power::Turn) {
         let me = self.clone();
+        let pressed = std::time::Instant::now();
         // Dá tempo para o notebook que muda a luz sozinho.
         glib::timeout_add_local_once(Duration::from_millis(40), move || {
             let Some((g, now)) = power::glow().and_then(|g| Some((g.clone(), g.now()?))) else { return };
-            if g.by_itself() && me.glow_seen.get().is_some_and(|seen| seen != now) {
+            let hardware = power::hardware_key_change(pressed, me.glow_hardware.get());
+            if g.by_itself() && (hardware || me.glow_seen.get().is_some_and(|seen| seen != now)) {
+                me.seen_glow(&g, now);
                 me.show_glow(&g, now);
                 return me.level.show("glow", now as f64 / g.max as f64);
             }
-            me.seen_glow(now);
+            me.seen_glow(&g, now);
             let next = g.turn(now, me.glow_lit.get(), turn);
             me.show_glow(&g, next);
             me.set_glow(next);
@@ -1608,8 +1674,22 @@ impl Island {
     pub fn step_light(self: &Rc<Self>, step: f64) {
         let me = self.clone();
         glib::spawn_future_local(async move {
-            // Com o painel fechado, o brilho pode ter mudado por fora: lê de novo.
-            let known = me.light_how.borrow().is_some() && me.light_round.get() != 0;
+            // A luz interna é uma leitura barata do kernel; nunca usa um valor velho da barra aberta.
+            if let Some((how, now)) = power::panel_light() {
+                let base = if me.light_how.borrow().as_ref() == Some(&how) {
+                    power::brightness_base(now, me.light_pending.get())
+                } else {
+                    now
+                };
+                *me.light_how.borrow_mut() = Some(how);
+                let v = (base + step).clamp(0.0, 1.0);
+                me.light.set(v);
+                me.set_light(v);
+                me.level.show("sun", v);
+                return;
+            }
+            // O DDC é mais lento. Com o painel fechado, lê de novo.
+            let known = matches!(*me.light_how.borrow(), Some(power::Light::Monitor { .. })) && me.light_round.get() != 0;
             if !known || !me.popup.is_open() {
                 let Some((how, now)) = power::light().await else { return };
                 *me.light_how.borrow_mut() = Some(how);

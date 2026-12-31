@@ -264,7 +264,7 @@ pub async fn run(a: Action) -> Result<(), String> {
 
 // Brilho: tela interna pelo sistema; monitor externo pelo ddcutil, se estiver instalado.
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Light {
     Panel { name: String, max: u32 },
     Monitor { max: u32 },
@@ -297,20 +297,20 @@ fn panel_order(kind: &str, connector: &str) -> u8 {
     }
 }
 
-fn panel() -> Option<(Light, f64)> {
+pub fn panel_light() -> Option<(Light, f64)> {
     let text = |p: PathBuf| std::fs::read_to_string(p).unwrap_or_default();
     let mut all = devices("WIND_BACKLIGHT", "/sys/class/backlight");
     all.sort_by_key(|d| panel_order(&text(d.join("type")), &text(d.join("device/enabled"))));
     all.iter().find_map(|d| {
         let max = read(d.join("max_brightness")).filter(|m| *m > 0)?;
         let now = read(d.join("brightness"))?;
-        Some((Light::Panel { name: name_of(d), max }, now as f64 / max as f64))
+        Some((Light::Panel { name: name_of(d), max }, (now.min(max)) as f64 / max as f64))
     })
 }
 
 /// Descobre como mexer no brilho e devolve o valor atual (0 a 1).
 pub async fn light() -> Option<(Light, f64)> {
-    if let Some(p) = panel() {
+    if let Some(p) = panel_light() {
         return Some(p);
     }
     // Resposta curta do ddcutil: "VCP 10 C 60 100".
@@ -324,6 +324,16 @@ pub async fn light() -> Option<(Light, f64)> {
     let mut n = text.lines().find(|l| l.starts_with("VCP 10 C"))?.split_whitespace().skip(3).filter_map(|x| x.parse::<u32>().ok());
     let (now, max) = (n.next()?, n.next().filter(|m| *m > 0)?);
     Some((Light::Monitor { max }, now as f64 / max as f64))
+}
+
+/// Teclas rápidas podem se somar antes de o logind responder, mas um valor novo do hardware tem prioridade.
+pub fn brightness_base(now: f64, pending: Option<(f64, f64)>) -> f64 {
+    pending.filter(|(before, _)| (*before - now).abs() < 1e-6).map_or(now, |(_, wanted)| wanted)
+}
+
+/// Um evento do próprio teclado pode chegar logo antes ou depois do atalho correspondente.
+pub fn hardware_key_change(pressed: std::time::Instant, event: Option<std::time::Instant>) -> bool {
+    event.is_some_and(|t| t >= pressed || pressed.duration_since(t) <= std::time::Duration::from_millis(50))
 }
 
 pub async fn set_light(l: &Light, value: f64) -> Result<(), String> {
@@ -379,7 +389,14 @@ pub fn glow() -> Option<Glow> {
 
 impl Glow {
     pub fn now(&self) -> Option<u32> {
-        read(self.dir.join("brightness"))
+        read(self.dir.join("brightness")).map(|n| n.min(self.max))
+    }
+
+    /// Identifica só a memória do último nível aceso; o valor atual fica a cargo do systemd-backlight.
+    pub fn memory_key(&self) -> Option<String> {
+        let name = name_of(&self.dir);
+        (name.len() <= 128 && !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-' | b'.')))
+            .then(|| format!("luz_{name}_{}", self.max))
     }
 
     pub async fn set(&self, level: u32) -> Result<(), String> {
@@ -447,8 +464,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn new_hardware_brightness_beats_pending_steps() {
+        assert_eq!(brightness_base(0.4, Some((0.4, 0.45))), 0.45);
+        assert_eq!(brightness_base(0.2, Some((0.4, 0.45))), 0.2);
+        assert_eq!(brightness_base(0.4, None), 0.4);
+        let now = std::time::Instant::now();
+        let ms = std::time::Duration::from_millis;
+        assert!(hardware_key_change(now, Some(now - ms(20))));
+        assert!(hardware_key_change(now, Some(now + ms(20))));
+        assert!(!hardware_key_change(now, Some(now - ms(200))));
+        assert!(!hardware_key_change(now, None));
+    }
+
+    #[test]
     fn keyboard_light_steps() {
-        let few = Glow { dir: "/x".into(), max: 3 };
+        let few = Glow { dir: "/sys/class/leds/asus::kbd_backlight".into(), max: 3 };
+        assert_eq!(few.memory_key().as_deref(), Some("luz_asus::kbd_backlight_3"));
         assert_eq!(few.turn(2, 0, Turn::Up), 3);
         assert_eq!(few.turn(3, 0, Turn::Up), 3);
         assert_eq!(few.turn(0, 0, Turn::Down), 0);
