@@ -289,12 +289,10 @@ Português e inglês, conforme o idioma do sistema. Quem usa outro idioma vê o 
 A tela de bloqueio confere a mesma senha da sua conta. Se ela cair, volta sozinha, e a área de trabalho continua escondida. Se mesmo assim algo prender você:
 
 1. Aperte **Super + L**, ou o atalho de bloquear que você escolheu. Isso reabre a tela de bloqueio se ela tiver sumido.
-2. Aperte **Ctrl + Alt + F3**, entre com seu usuário e senha nesse terminal e rode:
-   ```sh
-   pkill -USR1 wind-shell
-   ```
-   Volte com **Ctrl + Alt + F1** ou **F2** (depende da tela de login).
-3. Em último caso, no mesmo terminal, `pkill -x labwc` encerra a sessão da Wind e volta para a tela de login. O que não estava salvo se perde.
+2. Aperte **Ctrl + Alt + F3**, entre com seu usuário e senha nesse terminal. Rode `loginctl list-sessions` para identificar a sessão gráfica.
+3. Em último caso, no mesmo terminal, `loginctl terminate-session ID` (usando a sessão gráfica, não o terminal) encerra a sessão da Wind e volta para a tela de login. O que não estava salvo se perde.
+
+Nem sinal de outro processo nem `loginctl unlock-session` liberam a tela: a pessoa precisa confirmar a senha na própria tela de bloqueio.
 
 Depois, em Configurações, **Sobre**, "Relato de erro" junta em um arquivo de texto as versões, as preferências e os avisos da Wind e do labwc. Nada é enviado. O nome do usuário, o do computador, a cidade do clima, os monitores e os comandos dos seus atalhos ficam de fora. Na mesma página, "Restaurar padrões" desfaz as mudanças de aparência e de uso, e dá para voltar atrás.
 

@@ -243,9 +243,8 @@ pub fn screen(simple: bool) -> glib::ExitCode {
             m.app_loop.quit();
         });
     });
-    // Resgate sem depender do D-Bus: `pkill -USR1 wind-shell`, com a conta já aberta em outro terminal.
-    let m = me.clone();
-    on_signal(libc::SIGUSR1, move || m.release());
+    // Um pedido de outro processo não prova que quem está diante da tela sabe a senha.
+    unsafe { libc::signal(libc::SIGUSR1, libc::SIG_IGN) };
 
     me.lock.lock();
     me.clock.sync();
@@ -255,27 +254,8 @@ pub fn screen(simple: bool) -> glib::ExitCode {
     glib::ExitCode::from(code.get() as u8)
 }
 
-/// Chama `f` no laço da interface quando o sinal chegar.
-fn on_signal(signal: i32, f: impl Fn() + 'static) {
-    unsafe extern "C" {
-        fn g_unix_signal_add(
-            signal: libc::c_int,
-            f: unsafe extern "C" fn(*mut libc::c_void) -> libc::c_int,
-            data: *mut libc::c_void,
-        ) -> u32;
-    }
-    unsafe extern "C" fn run<F: Fn()>(data: *mut libc::c_void) -> libc::c_int {
-        unsafe { (*(data as *const F))() };
-        1
-    }
-    fn add<F: Fn() + 'static>(signal: i32, f: F) {
-        // Vive até o processo acabar.
-        unsafe { g_unix_signal_add(signal, run::<F>, Box::into_raw(Box::new(f)).cast()) };
-    }
-    add(signal, f);
-}
-
 impl Screen {
+    /// Só chamado depois de PAM confirmar a senha desta conta.
     fn release(&self) {
         self.lock.unlock();
     }
@@ -389,13 +369,7 @@ impl Screen {
         glib::spawn_future_local(async move {
             session_hint(true).await;
             let Some(c) = bus::system().await else { return };
-            if std::env::var_os("WIND_NESTED").is_none()
-                && let Some(s) = power::session(&c).await
-            {
-                // `loginctl unlock-session`: exige que a mesma conta já tenha entrado em outro terminal.
-                let m = me.clone();
-                std::mem::forget(power::watch_session(&c, &s, "Unlock", move || m.release()));
-            }
+            // SetLockedHint é informativo. Um sinal Unlock do logind não substitui o PAM.
             let (m, c2) = (me.clone(), c.clone());
             let update = move || {
                 let (m, c) = (m.clone(), c2.clone());

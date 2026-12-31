@@ -289,12 +289,10 @@ Portuguese and English, following the system language. Anyone using another lang
 The lock screen checks the same password as your account. If it crashes, it comes back on its own, and the desktop stays hidden. If something still traps you:
 
 1. Press **Super + L**, or the lock shortcut you chose. That reopens the lock screen if it disappeared.
-2. Press **Ctrl + Alt + F3**, log in with your user and password in that terminal and run:
-   ```sh
-   pkill -USR1 wind-shell
-   ```
-   Come back with **Ctrl + Alt + F1** or **F2** (depends on the login screen).
-3. As a last resort, in the same terminal, `pkill -x labwc` ends the Wind session and returns to the login screen. Anything unsaved is lost.
+2. Press **Ctrl + Alt + F3**, log in with your user and password in that terminal. Run `loginctl list-sessions` to identify the graphical session.
+3. As a last resort, in the same terminal, `loginctl terminate-session ID` (using the graphical session, not the terminal) ends the Wind session and returns to the login screen. Anything unsaved is lost.
+
+Neither a signal from another process nor `loginctl unlock-session` releases the screen: the user has to confirm their password on the lock screen itself.
 
 Afterwards, in Settings, **About**, "Problem report" gathers the versions, preferences and Wind and labwc messages into a text file. Nothing is sent. Your user name, computer name, weather city, displays and shortcut commands are left out. On the same page, "Restore defaults" undoes appearance and behavior changes, and you can undo that too.
 

@@ -62,7 +62,9 @@ ok "e a senha certa libera" "$(open_screen)"
 lock; pkill -9 -x wind-shell -f 'wind-shell$' 2>/dev/null; kill -9 $(pgrep -x wind-shell | grep -v -e "^$(watcher)$" -e "^$(screen)$") 2>/dev/null; sleep .5
 ok "a interface cair não libera a tela" "$([ -n "$(screen)" ] && hidden)"
 pkill -USR1 wind-shell; sleep 1.5
-ok "resgate por outro terminal (pkill -USR1 wind-shell) libera" "$([ -z "$(watcher)" ] && echo 1)"
+ok "SIGUSR1 não libera a tela sem senha" "$([ -n "$(watcher)" ] && hidden)"
+type_in "$WIND_SENHA_TESTE"; sleep 1.5
+ok "a senha certa ainda libera depois do sinal" "$(open_screen)"
 ! grep -qF "$WIND_SENHA_TESTE" /tmp/bloqueio.log && ok "a senha não aparece no registro" 1
 [ $fails = 0 ] && echo "tudo certo" || echo "$fails erro(s)"
 exit $fails
