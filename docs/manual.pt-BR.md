@@ -99,6 +99,8 @@ Pede a senha uma vez. Nenhum desses é da Wind: ela usa os prontos.
 
 **Celular.** Com o pacote `kdeconnect` instalado aparece a página Celular, que liga o serviço dele, pareia, envia arquivos e faz o aparelho tocar. Ele vem desligado, e desligar encerra tudo na hora.
 
+**Permissões.** Se houver Flatpak, Aplicativos → Permissões mostra os aplicativos instalados na conta e no sistema. As concessões diretas do sandbox e os arquivos compartilhados pelo portal aparecem separados, e você pode revogá-los só para sua conta, sem senha. Também dá para negar a câmera pelo portal e retirar o soquete PulseAudio (inclui microfone e reprodução). Acesso amplo a dispositivos (all ou usb) pode ser removido, mas outros equipamentos podem parar de funcionar. Não há bloqueio universal de câmera ou microfone: aplicativos podem ter outros caminhos de acesso, e os limites estáticos valem depois de fechar e abrir o aplicativo. Nada é consultado até entrar na página; não há serviço em segundo plano.
+
 **Ao iniciar.** Em Aplicativos dá para pôr um aplicativo, um comando ou um script para abrir com a sessão. Rodam só como a pessoa, nunca como administrador, e um script que outra conta possa mudar não abre.
 
 **Impressoras.** A procura acha as que falam IPP, na rede ou no cabo, que são quase todas as de hoje e não precisam de programa próprio. Para uma antiga no cabo, a Wind baixa os programas livres e escolhe o dela. Quando é a Wind que instala o CUPS, ele fica dormindo e acorda só para imprimir ou com esta página aberta. Para isso, a página dele no navegador (localhost:631) vem desligada, e ele não guarda cópia do que imprimiu.

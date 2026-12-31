@@ -1,6 +1,6 @@
 //! Página Aplicativos: o que está instalado, qual abre cada coisa e o que abre junto com a sessão.
 
-use super::{App, Card, choice, page, parts, startup};
+use super::{App, Card, choice, flatpaks, page, parts, startup};
 use crate::i18n::tr;
 use crate::programs::{Installed, Origin};
 use crate::ui::{self, px};
@@ -21,12 +21,15 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         }
     });
     let a = app.clone();
-    parts(vec![
+    let mut tabs: Vec<(&'static str, Box<dyn Fn() -> gtk::Widget>)> = vec![
         (tr("Instalados"), Box::new(installed)),
         (tr("Padrões"), Box::new(defaults)),
         (tr("Ao iniciar"), Box::new(move || startup::build(&a))),
-    ])
-    .upcast()
+    ];
+    if glib::find_program_in_path("flatpak").is_some() {
+        tabs.push((tr("Permissões"), Box::new(flatpaks::build)));
+    }
+    parts(tabs).upcast()
 }
 
 // Qual aplicativo abre cada coisa.

@@ -3844,3 +3844,174 @@ msgstr "Choose a local folder to open as a project."
 
 msgid "O projeto abriu, mas não consegui guardar a lista."
 msgstr "The project opened, but the recent list could not be saved."
+
+msgid "A concessão foi revogada. Feche e abra o aplicativo, se estiver em uso."
+msgstr "The grant was revoked. Close and reopen the app if it is running."
+
+msgid "Acesso amplo a dispositivos, inclusive câmeras; revogar pode afetar outros equipamentos."
+msgstr "Broad device access, including cameras; revoking it may affect other hardware."
+
+msgid "Acesso ao som (PulseAudio)"
+msgstr "Audio access (PulseAudio)"
+
+msgid "Acesso direto a USB; revogar pode afetar outros equipamentos."
+msgstr "Direct USB access; revoking it may affect other hardware."
+
+msgid "Acesso direto desconhecido"
+msgstr "Direct access unknown"
+
+msgid "As concessões diretas, as do portal e outros serviços são independentes; esta página não comprova isolamento completo de câmera ou microfone."
+msgstr "Direct grants, portal grants and other services are independent; this page cannot verify complete camera or microphone isolation."
+
+msgid "Concessão direta"
+msgstr "Direct grant"
+
+msgid "Concessões do portal desconhecidas"
+msgstr "Portal grants unknown"
+
+msgid "Câmera e microfone"
+msgstr "Camera and microphone"
+
+msgid "Câmera pelo portal"
+msgstr "Camera via portal"
+
+msgid "Decisão não reconhecida"
+msgstr "Unrecognized decision"
+
+msgid "Decisões do portal desconhecidas"
+msgstr "Portal decisions unknown"
+
+msgid "Dispositivos e soquetes declarados"
+msgstr "Declared devices and sockets"
+
+msgid "Dispositivos: {}"
+msgstr "Devices: {}"
+
+msgid "Documento pelo portal"
+msgstr "Document via portal"
+
+msgid "Escolha um aplicativo para conferir o que ele pode acessar nesta conta."
+msgstr "Choose an app to see what it can access in this account."
+
+msgid "Identificador de aplicativo inválido."
+msgstr "Invalid application ID."
+
+msgid "Inclui microfone e reprodução de áudio."
+msgstr "Includes microphone and audio playback."
+
+msgid "Instalado no sistema"
+msgstr "Installed system-wide"
+
+msgid "Instalação do sistema: {}"
+msgstr "System installation: {}"
+
+msgid "Isso não comprova que o microfone esteja bloqueado por outros caminhos."
+msgstr "This does not prove the microphone is blocked through other routes."
+
+msgid "Lendo permissões…"
+msgstr "Reading permissions…"
+
+msgid "Mudanças valem só nesta conta, para todas as instalações e versões com o mesmo identificador. Feche e abra o aplicativo para aplicar os limites do sandbox."
+msgstr "Changes apply only to this account, across all installations and versions with the same app ID. Close and reopen the app to apply sandbox limits."
+
+msgid "Negado pelo portal"
+msgstr "Denied by portal"
+
+msgid "Negar a decisão de microfone registrada no portal. Só tem efeito se o programa e a sessão a respeitarem."
+msgstr "Deny the recorded microphone portal decision. It only works if the app and session honor it."
+
+msgid "Negar o acesso pelo portal da câmera. Não impede acesso direto a dispositivos já concedido pelo sandbox."
+msgstr "Deny the camera portal permission. This does not prevent direct device access already granted by the sandbox."
+
+msgid "Nenhum aplicativo Flatpak instalado."
+msgstr "No Flatpak apps installed."
+
+msgid "Nenhuma concessão de documento registrada"
+msgstr "No recorded document grants"
+
+msgid "Nesta conta"
+msgstr "This account"
+
+msgid "Não consegui abrir o Flatpak: {}"
+msgstr "Could not open Flatpak: {}"
+
+msgid "Não consegui ler as permissões."
+msgstr "Could not read permissions."
+
+msgid "Não consegui revogar a permissão."
+msgstr "Could not revoke the permission."
+
+msgid "Não há decisão registrada; não existe um controle universal de microfone pelo portal."
+msgstr "No decision recorded; there is no universal microphone portal control."
+
+msgid "O Flatpak recusou a operação: {}"
+msgstr "Flatpak refused the operation: {}"
+
+msgid "O aplicativo ainda pode usar sua pasta privada e arquivos escolhidos pelo portal."
+msgstr "The app can still use its private folder and files selected through the portal."
+
+msgid "O aplicativo não está mais instalado."
+msgstr "The app is no longer installed."
+
+msgid "O comando terminou, mas não consegui confirmar a revogação."
+msgstr "The command finished, but revocation could not be confirmed."
+
+msgid "Outras permissões (somente leitura)"
+msgstr "Other permissions (read-only)"
+
+msgid "Pastas e arquivos"
+msgstr "Folders and files"
+
+msgid "Perguntar pelo portal"
+msgstr "Ask through portal"
+
+msgid "Permissões"
+msgstr "Permissions"
+
+msgid "Permissões do Flatpak"
+msgstr "Flatpak permissions"
+
+msgid "Permitido pelo portal"
+msgstr "Allowed by portal"
+
+msgid "Registro de microfone no portal"
+msgstr "Microphone portal record"
+
+msgid "Reler"
+msgstr "Refresh"
+
+msgid "Remover a concessão de dispositivos {}. Outros equipamentos e funções do aplicativo podem deixar de funcionar."
+msgstr "Remove the {} device grant. Other hardware and app features might stop working."
+
+msgid "Remover a concessão direta de {}. Outra concessão mais ampla e o portal de documentos são independentes."
+msgstr "Remove the direct grant for {}. Broader grants and the document portal are independent."
+
+msgid "Remover o acesso deste aplicativo ao documento {}. Não apaga o arquivo nem altera outras contas ou aplicativos."
+msgstr "Remove this app's access to document {}. Does not delete the file or affect other accounts or apps."
+
+msgid "Remover o soquete PulseAudio. Isso pode impedir tanto o microfone quanto a reprodução de som; outros caminhos de áudio podem existir."
+msgstr "Remove the PulseAudio socket. This can disable both the microphone and audio playback; other audio routes may exist."
+
+msgid "Resposta do Flatpak não reconhecida."
+msgstr "Unrecognized response from Flatpak."
+
+msgid "Revogar"
+msgstr "Revoke"
+
+msgid "Revogar permissão?"
+msgstr "Revoke permission?"
+
+msgid "Sem concessão direta de pastas"
+msgstr "No direct folder grant"
+
+msgid "Sem decisão registrada"
+msgstr "No recorded decision"
+
+msgid "Sem soquete PulseAudio concedido"
+msgstr "No PulseAudio socket grant"
+
+msgid "O portal de documentos não respondeu: {}"
+msgstr "The document portal did not respond: {}"
+
+msgid "Resposta do portal de documentos não reconhecida."
+msgstr "Unrecognized response from the document portal."

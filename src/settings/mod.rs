@@ -9,6 +9,7 @@ mod apps;
 mod datetime;
 mod dock;
 mod energy;
+mod flatpaks;
 pub mod find;
 mod games;
 mod input;

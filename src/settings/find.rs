@@ -41,7 +41,7 @@ const WORDS: [(&str, &str); 20] = [
     (
         "aplicativos",
         "programas, desinstalar, remover, padrão, navegador, abrir com, iniciar com o sistema, inicialização, \
-         apps, applications, uninstall, remove, default, browser, startup, autostart",
+         apps, applications, uninstall, remove, default, browser, startup, autostart, permissões, privacidade, Flatpak, Flathub, camera, permissions, privacy",
     ),
     (
         "jogos",

@@ -99,6 +99,8 @@ It asks for the password once. None of these are Wind's: it uses the ready-made 
 
 **Phone.** With the `kdeconnect` package installed, the Phone page appears: it starts its service, pairs, sends files and makes the device ring. It ships off, and turning it off ends everything right away.
 
+**Permissions.** With Flatpak installed, Apps → Permissions lists apps installed for your account and system-wide. Direct sandbox grants and files shared through the portal are listed separately, and you can revoke them for your account without a password. You can also deny the camera portal and remove the PulseAudio socket (which includes microphone and playback). Broad device access (all or usb) can be removed, but other hardware may stop working. There is no universal camera or microphone block: apps may have other access routes, and static limits apply after closing and reopening the app. Nothing is queried until you open the page; there is no background service.
+
 **At startup.** In Apps you can set an app, a command or a script to open with the session. They run only as you, never as administrator, and a script another account can change doesn't open.
 
 **Printers.** Discovery finds the ones that speak IPP, on the network or on a cable, which are almost all of today's and need no program of their own. For an old one on a cable, Wind downloads the free programs and picks its own. When Wind is the one installing CUPS, it stays asleep and wakes only to print or with this page open. For that, its web page (localhost:631) ships off, and it keeps no copy of what it printed.
