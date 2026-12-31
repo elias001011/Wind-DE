@@ -24,15 +24,17 @@ pub struct Ground {
     shoot: Box<dyn Fn()>,
     veils: RefCell<Vec<gtk::Window>>,
     shown: Cell<bool>,
+    round: Cell<u64>,
 }
 
 impl Ground {
     pub fn new(app: &gtk::Application, config: Config, notices: Rc<Notices>, shoot: impl Fn() + 'static) -> Rc<Self> {
-        Rc::new(Ground { app: app.clone(), config, notices, shoot: Box::new(shoot), veils: RefCell::default(), shown: Cell::new(false) })
+        Rc::new(Ground { app: app.clone(), config, notices, shoot: Box::new(shoot), veils: RefCell::default(), shown: Cell::new(false), round: Cell::new(0) })
     }
 
     pub fn open(self: &Rc<Self>) {
         self.close();
+        let round = self.round.get();
         let Some(display) = gdk::Display::default() else { return };
         self.shown.set(false);
         for m in display.monitors().iter::<gdk::Monitor>().flatten() {
@@ -51,7 +53,7 @@ impl Ground {
             let motion = gtk::EventControllerMotion::new();
             let me = Rc::downgrade(self);
             motion.connect_enter(move |_, x, y| {
-                let Some(me) = me.upgrade().filter(|m| !m.shown.replace(true)) else { return };
+                let Some(me) = me.upgrade().filter(|m| m.round.get() == round && !m.shown.replace(true)) else { return };
                 let area = area.clone();
                 glib::spawn_future_local(async move {
                     // O que foi copiado chega logo depois do foco, e só dá para ler com esta janela na frente.
@@ -61,7 +63,9 @@ impl Ground {
                     } else {
                         None
                     };
-                    me.show(&area, (x, y), copied);
+                    if me.round.get() == round && area.root().is_some() {
+                        me.show(&area, (x, y), copied, round);
+                    }
                 });
             });
             w.add_controller(motion);
@@ -71,24 +75,25 @@ impl Ground {
         // Se o mouse não estiver em tela nenhuma, nada fica esperando.
         let me = Rc::downgrade(self);
         glib::timeout_add_local_once(Duration::from_millis(700), move || {
-            if let Some(me) = me.upgrade().filter(|m| !m.shown.get()) {
+            if let Some(me) = me.upgrade().filter(|m| m.round.get() == round && !m.shown.get()) {
                 me.close();
             }
         });
     }
 
     fn close(&self) {
+        self.round.set(self.round.get().wrapping_add(1));
         self.veils.take().into_iter().for_each(|w| w.destroy());
     }
 
-    fn show(self: &Rc<Self>, area: &gtk::Box, at: (f64, f64), copied: Option<String>) {
+    fn show(self: &Rc<Self>, area: &gtk::Box, at: (f64, f64), copied: Option<String>, round: u64) {
         let pop = ui::menu_at(area, at, self.entries(copied));
         let me = Rc::downgrade(self);
         pop.connect_closed(move |_| {
             let me = me.clone();
             // O item clicado roda antes.
             glib::idle_add_local_once(move || {
-                if let Some(me) = me.upgrade() {
+                if let Some(me) = me.upgrade().filter(|m| m.round.get() == round) {
                     me.close();
                 }
             });
@@ -138,10 +143,21 @@ async fn read() -> Option<String> {
     let clipboard = gdk::Display::default()?.clipboard();
     FILES.iter().find(|m| clipboard.formats().contain_mime_type(m))?;
     let (stream, _) = clipboard.read_future(&FILES, glib::Priority::DEFAULT).await.ok()?;
-    let out = gio::MemoryOutputStream::new_resizable();
-    let flags = gio::OutputStreamSpliceFlags::CLOSE_SOURCE | gio::OutputStreamSpliceFlags::CLOSE_TARGET;
-    out.splice_future(&stream, flags, glib::Priority::DEFAULT).await.ok()?;
-    String::from_utf8(out.steal_as_bytes().to_vec()).ok().filter(|t| t.contains("://"))
+    // A área de transferência pertence a outro programa. Limita antes de
+    // acumular bytes, mesmo se a origem escrever muito depressa.
+    const LIMIT: usize = 1024 * 1024;
+    let mut out = Vec::new();
+    loop {
+        let chunk = stream.read_bytes_future(64 * 1024, glib::Priority::DEFAULT).await.ok()?;
+        if chunk.is_empty() {
+            break;
+        }
+        if out.len() + chunk.len() > LIMIT {
+            return None;
+        }
+        out.extend_from_slice(chunk.as_ref());
+    }
+    String::from_utf8(out).ok().filter(|t| t.contains("://"))
 }
 
 /// Pergunta o nome e cria a pasta.

@@ -722,8 +722,15 @@ pub fn dimmed(path: &Path, w: i32, h: i32, dim: f64) -> Result<gdk::Texture, Box
     picture(&open(path)?, w, h, dim)
 }
 
+fn wall_bytes(w: i32, h: i32) -> std::io::Result<usize> {
+    if !(1..=16384).contains(&w) || !(1..=16384).contains(&h) || i64::from(w) * i64::from(h) * 4 > 128 << 20 {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    Ok(w as usize * h as usize * 4)
+}
+
 fn picture(src: &cairo::ImageSurface, w: i32, h: i32, dim: f64) -> Result<gdk::Texture, Box<dyn std::error::Error>> {
-    let mut data = vec![0u8; w as usize * h as usize * 4];
+    let mut data = vec![0u8; wall_bytes(w, h)?];
     // Seguro: `data` tem exatamente w * h pontos e vive mais que o desenho.
     unsafe { paint(src, data.as_mut_ptr(), w, h, dim)? };
     let bytes = gtk::glib::Bytes::from_owned(data);
@@ -754,7 +761,7 @@ fn open(path: &Path) -> Result<cairo::ImageSurface, Box<dyn std::error::Error>> 
 /// Abre a imagem, corta para preencher a tela e grava em memória compartilhada.
 fn render(path: &Path, w: i32, h: i32) -> Result<OwnedFd, Box<dyn std::error::Error>> {
     let src = open(path)?;
-    let len = w as usize * h as usize * 4;
+    let len = wall_bytes(w, h)?;
     let fd = unsafe {
         let raw = libc::memfd_create(c"wind-wallpaper".as_ptr(), libc::MFD_CLOEXEC);
         if raw < 0 {

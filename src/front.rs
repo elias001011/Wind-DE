@@ -42,7 +42,13 @@ pub fn backdrop(monitor: &gdk::Monitor, wallpaper: Option<&Path>) -> gtk::Pictur
         }
     };
     paint(monitor);
-    monitor.connect_geometry_notify(paint);
+    let id = std::cell::Cell::new(Some(monitor.connect_geometry_notify(paint)));
+    let monitor = monitor.clone();
+    picture.connect_destroy(move |_| {
+        if let Some(id) = id.take() {
+            monitor.disconnect(id);
+        }
+    });
     picture
 }
 
@@ -89,9 +95,14 @@ pub fn build(
     top.append(&time);
     top.append(&date);
     root.add_overlay(&top);
+    let (time, date) = (time.downgrade(), date.downgrade());
     clock.on_tick(move || {
-        time.set_label(&clock::time());
-        date.set_label(&clock::date());
+        if let Some(time) = time.upgrade() {
+            time.set_label(&clock::time());
+        }
+        if let Some(date) = date.upgrade() {
+            date.set_label(&clock::date());
+        }
     });
 
     let form = gtk::Box::builder()
@@ -178,7 +189,12 @@ impl Front {
         });
         window.add_controller(keys);
         if let Some(k) = gdk::Display::default().and_then(|d| d.default_seat()).and_then(|s| s.keyboard()) {
-            k.connect_caps_lock_state_notify(move |k| caps(k.is_caps_locked()));
+            let id = std::cell::Cell::new(Some(k.connect_caps_lock_state_notify(move |k| caps(k.is_caps_locked()))));
+            window.connect_destroy(move |_| {
+                if let Some(id) = id.take() {
+                    k.disconnect(id);
+                }
+            });
         }
     }
 
