@@ -258,11 +258,7 @@ fn key(name: &str, make: &str, model: &str, serial: &str) -> String {
     let base = old_key(name, make, model, serial);
     let serial = serial.trim();
     let absent = serial.is_empty() || serial.eq_ignore_ascii_case("Unknown") || serial.chars().all(|c| c == '0');
-    if absent && base != name {
-        format!("{base} ({})", old_key(name, "", "", ""))
-    } else {
-        base
-    }
+    if absent && base != name { format!("{base} ({})", old_key(name, "", "", "")) } else { base }
 }
 
 fn unique_legacy<'a>(monitor: &'a Monitor, all: &[Monitor]) -> Option<&'a str> {
@@ -326,9 +322,8 @@ pub fn restore() {
     let mut wishes: Vec<Wish> = all
         .iter()
         .map(|m| {
-            let text = |k: &str| config::text(&group(&m.key), k).or_else(|| {
-                unique_legacy(m, &all).and_then(|old| config::text(&group(old), k))
-            });
+            let text =
+                |k: &str| config::text(&group(&m.key), k).or_else(|| unique_legacy(m, &all).and_then(|old| config::text(&group(old), k)));
             let mut w = m.wish();
             if let Some(mode) = text("modo").as_deref().and_then(parse).filter(|x| m.modes.contains(x)) {
                 w.mode = mode;
@@ -347,9 +342,10 @@ pub fn restore() {
     if !wishes.iter().any(|w| w.on) {
         wishes.iter_mut().for_each(|w| w.on = true);
     }
-    let order: Vec<String> = saved_order().into_iter().map(|old| {
-        all.iter().find(|m| unique_legacy(m, &all) == Some(old.as_str())).map_or(old, |m| m.key.clone())
-    }).collect();
+    let order: Vec<String> = saved_order()
+        .into_iter()
+        .map(|old| all.iter().find(|m| unique_legacy(m, &all) == Some(old.as_str())).map_or(old, |m| m.key.clone()))
+        .collect();
     let mut sorted = all.clone();
     sort(&mut sorted, &order);
     let same = |w: &Wish, m: &Monitor| {
@@ -461,7 +457,10 @@ mod tests {
     #[test]
     fn ambiguous_old_display_preferences_are_not_reused() {
         let m = |name: &str| Monitor {
-            name: name.into(), key: key(name, "AOC", "24G2", ""), legacy_key: Some("AOC 24G2".into()), ..Default::default()
+            name: name.into(),
+            key: key(name, "AOC", "24G2", ""),
+            legacy_key: Some("AOC 24G2".into()),
+            ..Default::default()
         };
         let all = [m("DP-1"), m("DP-2")];
         assert_eq!(unique_legacy(&all[0], &all), None);

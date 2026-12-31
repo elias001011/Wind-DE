@@ -29,7 +29,15 @@ pub struct Ground {
 
 impl Ground {
     pub fn new(app: &gtk::Application, config: Config, notices: Rc<Notices>, shoot: impl Fn() + 'static) -> Rc<Self> {
-        Rc::new(Ground { app: app.clone(), config, notices, shoot: Box::new(shoot), veils: RefCell::default(), shown: Cell::new(false), round: Cell::new(0) })
+        Rc::new(Ground {
+            app: app.clone(),
+            config,
+            notices,
+            shoot: Box::new(shoot),
+            veils: RefCell::default(),
+            shown: Cell::new(false),
+            round: Cell::new(0),
+        })
     }
 
     pub fn open(self: &Rc<Self>) {

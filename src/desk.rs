@@ -189,10 +189,11 @@ fn paste_in(dir: &Path, text: &str) -> Vec<String> {
         let to = dir.join(free_in(dir, &name));
         // Uma pasta não cabe dentro dela mesma.
         let real_dir = from.symlink_metadata().is_ok_and(|m| m.is_dir());
-        let inside = real_dir && match (dir.canonicalize(), from.canonicalize()) {
-            (Ok(d), Ok(f)) => d.starts_with(f),
-            _ => true,
-        };
+        let inside = real_dir
+            && match (dir.canonicalize(), from.canonicalize()) {
+                (Ok(d), Ok(f)) => d.starts_with(f),
+                _ => true,
+            };
         let done = if inside {
             false
         } else if cut && rename_new(&from, &to).is_ok() {
@@ -547,7 +548,10 @@ mod tests {
         assert!(rename_new(&source, &victim).is_err());
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
         std::os::unix::fs::symlink(&dest, root.join("alias")).unwrap();
-        assert_eq!(paste_in(&root.join("alias"), &format!("copy\nfile://{}", root.display())), [root.file_name().unwrap().to_str().unwrap()]);
+        assert_eq!(
+            paste_in(&root.join("alias"), &format!("copy\nfile://{}", root.display())),
+            [root.file_name().unwrap().to_str().unwrap()]
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 

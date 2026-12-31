@@ -188,7 +188,10 @@ fn draw(src: &cairo::ImageSurface, w: i32, h: i32, k: f64, at: (f64, f64)) -> Op
 
 /// Reduz uma imagem crua do compositor (BGRX) para o maior lado caber em `most`. Devolve também o tamanho original.
 pub fn reduce(data: &[u8], w: i32, h: i32, most: i32) -> Option<(gdk::Texture, (i32, i32))> {
-    if w <= 0 || h <= 0 || most <= 0 || (w as usize).checked_mul(h as usize)?.checked_mul(4)? != data.len()
+    if w <= 0
+        || h <= 0
+        || most <= 0
+        || (w as usize).checked_mul(h as usize)?.checked_mul(4)? != data.len()
         || i64::from(w) * i64::from(h) * 4 > i64::from(i32::MAX)
     {
         return None;

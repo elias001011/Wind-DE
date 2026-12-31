@@ -477,7 +477,13 @@ impl Island {
         profile.set_visible(false);
         let time = ui::label("", "island-time");
         time.set_justify(gtk::Justification::Center);
-        for w in [net_icon.upcast_ref::<gtk::Widget>(), sound_icon.upcast_ref(), profile.upcast_ref(), battery_group.upcast_ref(), time.upcast_ref()] {
+        for w in [
+            net_icon.upcast_ref::<gtk::Widget>(),
+            sound_icon.upcast_ref(),
+            profile.upcast_ref(),
+            battery_group.upcast_ref(),
+            time.upcast_ref(),
+        ] {
             line.append(w);
         }
         let button = part(line.upcast_ref(), tr("Sistema"));
@@ -591,13 +597,24 @@ impl Island {
         pager.append(&previous_tiles);
         pager.append(&tiles_count);
         pager.append(&next_tiles);
-        let edit_tiles = gtk::Button::builder().label(tr("Editar botões")).css_classes(["round", "tile-edit"]).halign(gtk::Align::End).hexpand(true).build();
+        let edit_tiles = gtk::Button::builder()
+            .label(tr("Editar botões"))
+            .css_classes(["round", "tile-edit"])
+            .halign(gtk::Align::End)
+            .hexpand(true)
+            .build();
         controls.append(&pager);
         controls.append(&edit_tiles);
         main.append(&controls);
         let tile_list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).margin_top(px(8)).build();
-        let tile_editor = gtk::ScrolledWindow::builder().child(&tile_list).overlay_scrolling(false).hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true).max_content_height(px(260)).visible(false).build();
+        let tile_editor = gtk::ScrolledWindow::builder()
+            .child(&tile_list)
+            .overlay_scrolling(false)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(px(260))
+            .visible(false)
+            .build();
         main.append(&tile_editor);
         let sticks = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).margin_top(px(12)).build();
         main.append(&sticks);
@@ -910,7 +927,9 @@ impl Island {
             let me = Rc::downgrade(self);
             button.connect_clicked(move |_| {
                 if let Some(me) = me.upgrade() {
-                    if me.page.get() == "bluetooth" { me.close_bt(); }
+                    if me.page.get() == "bluetooth" {
+                        me.close_bt();
+                    }
                     me.show_page("");
                     let page = me.tile_page.get();
                     me.tile_page.set(if forward { page + 1 } else { page.saturating_sub(1) });
@@ -1314,7 +1333,12 @@ impl Island {
         }
         // Quem saiu da página não deixa a gaveta aberta ou o pareamento sem dono.
         for id in ["wifi", "bluetooth", "energy", "vpn"] {
-            let tile = match id { "wifi" => 0, "bluetooth" => 1, "energy" => 2, _ => 5 };
+            let tile = match id {
+                "wifi" => 0,
+                "bluetooth" => 1,
+                "energy" => 2,
+                _ => 5,
+            };
             if !now.contains(&tile) && !(id == "vpn" && now.contains(&0) && !self.net.borrow().wifi_device) {
                 self.leave(id);
             }
@@ -1346,7 +1370,9 @@ impl Island {
         self.tile_editor.set_visible(on);
         self.grid.set_visible(!on);
         self.edit_tiles.set_label(if on { tr("Concluir") } else { tr("Editar botões") });
-        if on { self.fill_tile_editor(None); }
+        if on {
+            self.fill_tile_editor(None);
+        }
         self.layout();
     }
 
@@ -1405,7 +1431,11 @@ impl Island {
                 if let Some(me) = me.upgrade() {
                     {
                         let mut ids = me.tile_order.borrow_mut();
-                        if included { ids.retain(|&i| i != id); } else if !ids.contains(&id) { ids.push(id); }
+                        if included {
+                            ids.retain(|&i| i != id);
+                        } else if !ids.contains(&id) {
+                            ids.push(id);
+                        }
                     }
                     me.save_tile_order((id, EditorAction::Toggle));
                 }
@@ -1571,7 +1601,8 @@ impl Island {
     fn seen_glow(&self, g: &power::Glow, level: u32) {
         let key = g.memory_key();
         if *self.glow_id.borrow() != key {
-            let last = key.as_ref().and_then(|k| crate::config::text("teclado e mouse", k)).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
+            let last =
+                key.as_ref().and_then(|k| crate::config::text("teclado e mouse", k)).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
             self.glow_lit.set(last.min(g.max));
             self.glow_id.replace(key.clone());
             self.glow_seen.set(None);
@@ -1689,11 +1720,8 @@ impl Island {
         glib::spawn_future_local(async move {
             // A luz interna é uma leitura barata do kernel; nunca usa um valor velho da barra aberta.
             if let Some((how, now)) = power::panel_light() {
-                let base = if me.light_how.borrow().as_ref() == Some(&how) {
-                    power::brightness_base(now, me.light_pending.get())
-                } else {
-                    now
-                };
+                let base =
+                    if me.light_how.borrow().as_ref() == Some(&how) { power::brightness_base(now, me.light_pending.get()) } else { now };
                 *me.light_how.borrow_mut() = Some(how);
                 let v = (base + step).clamp(0.0, 1.0);
                 me.light.set(v);
@@ -2118,7 +2146,8 @@ impl Island {
     async fn fill_wifi(self: &Rc<Self>, c: &gio::DBusConnection) {
         let round = self.wifi_round.get();
         let all = net::networks(c).await;
-        if self.wifi_round.get() != round || !self.popup.is_open() || self.page.get() != "wifi" || self.p_wifi.list.has_css_class("typing") {
+        if self.wifi_round.get() != round || !self.popup.is_open() || self.page.get() != "wifi" || self.p_wifi.list.has_css_class("typing")
+        {
             return;
         }
         ui::clear(&self.p_wifi.list);
@@ -2234,7 +2263,6 @@ impl Island {
         });
     }
 }
-
 
 #[cfg(test)]
 mod panel_order_tests {
