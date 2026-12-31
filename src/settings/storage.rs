@@ -198,7 +198,7 @@ impl Page {
         b.connect_clicked(move |_| {
             let (me, all, line) = (me.clone(), all.clone(), line.clone());
             glib::spawn_future_local(async move {
-                let (names, items): (Vec<String>, Vec<PathBuf>) = all.into_iter().unzip();
+                let (names, items): (Vec<String>, Vec<space::TrashItem>) = all.into_iter().unzip();
                 let lines = [tr("Isto apaga de vez e não dá para desfazer.").to_string()];
                 if !dialog::ask("wind-limpar", "trash", tr("Esvaziar a lixeira?"), &lines, &names, tr("Esvaziar")).await {
                     return;

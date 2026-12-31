@@ -8,7 +8,7 @@ use crate::icon::Icon;
 use crate::images;
 use crate::ui::px;
 use gtk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gio, glib};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
