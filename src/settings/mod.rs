@@ -273,7 +273,7 @@ impl App {
     }
 }
 
-/// Ctrl + W e Ctrl + Q fecham; Ctrl + 1 a 9 trocam de página.
+/// Ctrl + W e Ctrl + Q fecham; Ctrl + 1 a 9 trocam de página; F6 troca entre lista e conteúdo.
 fn shortcuts(app: &Rc<App>) -> gtk::ShortcutController {
     let all = gtk::ShortcutController::new();
     all.set_scope(gtk::ShortcutScope::Global);
@@ -288,6 +288,14 @@ fn shortcuts(app: &Rc<App>) -> gtk::ShortcutController {
         all.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(keys), Some(action)));
     };
     add("<Control>w|<Control>q", Box::new(|a| a.window.close()));
+    add("F6", Box::new(|a| {
+        let in_list = GtkWindowExt::focus(&a.window).is_some_and(|f| f == a.nav.clone().upcast::<gtk::Widget>() || f.is_ancestor(&a.nav));
+        if in_list {
+            a.stack.child_focus(gtk::DirectionType::TabForward);
+        } else if let Some(row) = a.nav.selected_row() {
+            row.grab_focus();
+        }
+    }));
     for (i, p) in PAGES.iter().enumerate().take(9) {
         add(&format!("<Control>{}", i + 1), Box::new(|a| a.go(p.id)));
     }

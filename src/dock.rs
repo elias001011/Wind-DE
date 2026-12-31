@@ -73,6 +73,8 @@ impl Dock {
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
             .build();
+        start.update_property(&[gtk::accessible::Property::Label(tr("Menu iniciar"))]);
+        areas.update_property(&[gtk::accessible::Property::Label(tr("Áreas de trabalho"))]);
         let row = gtk::Box::builder().spacing(px(4)).build();
         pill.append(&start);
         pill.append(&areas);
@@ -340,11 +342,8 @@ impl Dock {
 
     /// Leva o teclado para a dock.
     pub fn focus(&self) {
-        let first = self.buttons.borrow().first().map(|b| b.button.clone());
-        match first {
-            Some(b) => ui::focus_bar(&self.window, &b),
-            None => ui::focus_bar(&self.window, &self.start),
-        }
+        // Segue a ordem visível: Iniciar, áreas de trabalho e aplicativos.
+        ui::focus_bar(&self.window, &self.pill);
     }
 
     fn click(&self, id: &str) {

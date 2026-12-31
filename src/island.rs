@@ -1152,7 +1152,10 @@ impl Island {
         self.tile_page.set(0);
         self.edit_panel(false);
         self.layout();
-        if let Some(id) = self.shown.borrow().first() { self.tiles()[*id].main.grab_focus(); }
+        // Sem Wi-Fi ou se todos os botões estiverem ocultos, outro controle recebe o teclado.
+        if !self.shown.borrow().first().is_some_and(|id| self.tiles()[*id].main.grab_focus()) {
+            self.popup.panel.child_focus(gtk::DirectionType::TabForward);
+        }
 
         let sound = self.audio.borrow().clone();
         if let Some(a) = sound {
@@ -1500,13 +1503,9 @@ impl Island {
 
     /// Leva o teclado para a ilha, começando pela bandeja quando ela existe.
     pub fn focus(&self) {
-        let mut part = self.button.parent().and_then(|p| p.first_child());
-        while let Some(p) = part.take_if(|p| !p.get_visible()) {
-            part = p.next_sibling();
-        }
         // Na barra de ponta a ponta, a ilha mora na janela da dock.
         let Some(window) = self.pill.root().and_downcast::<gtk::ApplicationWindow>() else { return };
-        ui::focus_bar(&window, &part.unwrap_or(self.button.clone().upcast()));
+        ui::focus_bar(&window, &self.pill);
     }
 
     /// Refaz a ilha para a aparência em uso.

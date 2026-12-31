@@ -284,9 +284,15 @@ pub fn focus_bar(w: &gtk::ApplicationWindow, first: &impl IsA<gtk::Widget>) {
     close_popups();
     BAR_FOCUS.set(true);
     busy_changed();
-    first.grab_focus();
+    GtkWindowExt::set_focus(w, None::<&gtk::Widget>);
     GtkWindowExt::set_focus_visible(w, true);
     w.set_keyboard_mode(KeyboardMode::Exclusive);
+    let first = first.as_ref();
+    if !(first.is_focusable() && first.grab_focus()) && !first.child_focus(gtk::DirectionType::TabForward) {
+        // Por exemplo, uma dock sem ícones e com os dois botões desligados.
+        leave_bar(w);
+        return;
+    }
     stay_on_bar(w);
 }
 
