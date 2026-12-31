@@ -246,7 +246,7 @@ impl Seek {
         }
     }
 
-    /// Para onde a grossura e a luz vão, e o que precisa se mexer para chegar lá.
+    /// Acerta a grossura e a luz sem desenhar quadros intermediários.
     fn aim(&self) {
         let i = self.imp();
         let (held, usable) = (i.held.get(), self.can_target());

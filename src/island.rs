@@ -756,8 +756,7 @@ impl Island {
                 me.spawn(|me, c| async move { me.refresh_battery(&c).await });
             }
         }));
-        let me = self.clone();
-        self.spawn(|_, c| async move { me.refresh_battery(&c).await });
+        self.spawn(|me, c| async move { me.refresh_battery(&c).await });
         self.refresh_net(&c).await;
         let me = Rc::downgrade(&self);
         self.base.borrow_mut().push(power::watch_profiles(&c, move || {

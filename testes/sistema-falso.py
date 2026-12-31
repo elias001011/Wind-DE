@@ -72,10 +72,16 @@ if kind == "notebook":
 
 pp = template("upower_power_profiles_daemon", {"ActiveProfile": "balanced"})
 
-if kind == "notebook":
+def battery():
     up = template("upower", {"OnBattery": True, "DaemonVersion": "1.90"})
     up.UpdateProperties("org.freedesktop.UPower", {"LidIsPresent": True, "LidIsClosed": False}, dbus_interface=MOCK)
     dbus.Interface(up, MOCK).SetupDisplayDevice(2, 2, 76.0, 40.0, 50.0, 8.0, dbus.Int64(0), dbus.Int64(0), True, "", 1)
+
+
+# Só para teste: deixar o UPower entrar depois do início da interface.
+delay = max(0, float(os.getenv("WIND_UPOWER_DELAY", "0")))
+if kind == "notebook" and delay == 0:
+    battery()
 
 login = template("logind", {})
 # Quem pede para cuidar da tampa e do botão de ligar aparece no registro.
@@ -99,6 +105,10 @@ procs.append(ud)
 S.wait_for_bus_object(UD, "/org/freedesktop/UDisks2", system_bus=True)
 print("pronto", flush=True)
 try:
+    if kind == "notebook" and delay > 0:
+        time.sleep(delay)
+        battery()
+        print("bateria pronta", flush=True)
     while True:
         time.sleep(3600)
 finally:

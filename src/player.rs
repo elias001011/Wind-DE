@@ -66,6 +66,16 @@ enum Drag {
     Cancelled,
 }
 
+impl Drag {
+    fn changed(self) -> Self {
+        if self == Self::Held { Self::Changed } else { self }
+    }
+
+    fn send_on_release(self) -> bool {
+        self == Self::Changed
+    }
+}
+
 pub struct Card {
     pub root: gtk::Box,
     /// O segundo tocador ao mesmo tempo fica com uma linha só.
@@ -91,6 +101,7 @@ pub struct Card {
     checked: Cell<Instant>,
     /// Verdadeiro enquanto a barra anda sozinha, e não pela mão da pessoa.
     quiet: Cell<bool>,
+    active: Cell<bool>,
     /// Enquanto estiver na mão da pessoa, a posição real não toma a barra de volta.
     drag: Cell<Drag>,
     /// Pedido agrupado de mudanças pelo teclado.
@@ -186,6 +197,7 @@ impl Card {
             point: Cell::new(Point::new(0, 1.0)),
             checked: Cell::new(Instant::now()),
             quiet: Cell::default(),
+            active: Cell::default(),
             drag: Cell::default(),
             hand: RefCell::default(),
             tick: RefCell::default(),
@@ -211,7 +223,7 @@ impl Card {
         });
         let me = self.me.clone();
         self.bar.on_hand(move |hand| {
-            let Some(me) = me.upgrade() else { return };
+            let Some(me) = me.upgrade().filter(|me| me.active.get()) else { return };
             match hand {
                 Hand::Press => {
                     if let Some(t) = me.hand.take() {
@@ -220,7 +232,7 @@ impl Card {
                     me.drag.set(Drag::Held);
                 }
                 Hand::Release => {
-                    if me.drag.replace(Drag::Idle) == Drag::Changed {
+                    if me.drag.replace(Drag::Idle).send_on_release() {
                         me.seek();
                     }
                     me.draw();
@@ -233,17 +245,13 @@ impl Card {
         });
         let me = self.me.clone();
         self.bar.connect_value_changed(move |bar| {
-            let Some(me) = me.upgrade().filter(|me| !me.quiet.get()) else { return };
+            let Some(me) = me.upgrade().filter(|me| me.active.get() && !me.quiet.get()) else { return };
             let text = clock((bar.value() * 1e6) as i64);
             me.past.set_label(&text);
             me.bar.update_property(&[gtk::accessible::Property::ValueText(&text)]);
-            match me.drag.get() {
-                Drag::Held | Drag::Changed => {
-                    me.drag.set(Drag::Changed);
-                    return;
-                }
-                Drag::Cancelled => return,
-                Drag::Idle => {}
+            if me.drag.get() != Drag::Idle {
+                me.drag.set(me.drag.get().changed());
+                return;
             }
             let m = me.me.clone();
             let id = glib::timeout_add_local_once(SETTLE, move || {
@@ -261,7 +269,7 @@ impl Card {
     /// Pede o ponto que a pessoa escolheu e já conta a partir dele. Se o tocador não aceitar, a leitura seguinte corrige.
     fn seek(&self) {
         let (now, to) = (self.now.borrow(), (self.bar.value() * 1e6) as i64);
-        if !now.seek || now.length <= 0 {
+        if !self.active.get() || !now.seek || now.length <= 0 {
             return;
         }
         let from = self.point.get().now(now.on, now.length);
@@ -270,6 +278,7 @@ impl Card {
     }
 
     pub fn set(&self, p: Playing, point: Point) {
+        self.active.set(true);
         let old = self.now.replace(p.clone());
         // Um arraste iniciado em outra música nunca manda um pedido para a nova.
         if old.track != p.track || old.title != p.title || old.artist != p.artist || !p.seek {
@@ -452,6 +461,7 @@ impl Card {
 
     /// O painel fechou ou o cartão saiu: nada continua contando.
     pub fn rest(&self) {
+        self.active.set(false);
         self.drag.set(Drag::Idle);
         for id in [&self.tick, &self.hand] {
             if let Some(t) = id.take() {
@@ -555,6 +565,15 @@ impl Morph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pointer_seek_requires_a_changed_and_released_drag() {
+        assert!(!Drag::Idle.send_on_release());
+        assert!(!Drag::Held.send_on_release());
+        assert!(Drag::Held.changed().send_on_release());
+        assert!(Drag::Held.changed().changed().send_on_release());
+        assert!(!Drag::Cancelled.changed().send_on_release());
+    }
 
     #[test]
     fn counts_from_the_last_reading() {

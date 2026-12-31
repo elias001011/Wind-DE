@@ -34,7 +34,7 @@ Precisa do Rust 1.93 ou mais novo.
 | `src/updates.rs`, `data/atualizar/` | Atualizador e o ajudante que instala como administrador |
 | `src/session.rs`, `src/portal.rs` | O que a sessão entrega ao compositor e aos aplicativos: tema, cor, teclado |
 | `src/energy.rs`, `src/outputs.rs`, `src/night.rs`, `src/autostart.rs` | Energia, monitores, luz noturna e aplicativos ao iniciar |
-| `src/areas.rs`, `src/shots.rs`, `src/slide.rs` | Áreas de trabalho, miniaturas e a troca com movimento |
+| `src/areas.rs`, `src/shots.rs` | Áreas de trabalho, miniaturas e troca direta pelo compositor |
 | `src/desk.rs` | Ícones na área de trabalho |
 | `src/level.rs` | Indicador de volume, brilho e luz do teclado |
 | `wind-ui/src/rise.rs`, `src/opening.rs` | O movimento do que abre e fecha, e a abertura da dock |
@@ -51,6 +51,22 @@ Precisa do Rust 1.93 ou mais novo.
 | `data/labwc/`, `data/themes/` | Configuração e moldura das janelas |
 | `publicar/` | Assinatura e releases; veja [publicar/LEIA-ME.md](../publicar/LEIA-ME.md) |
 | `testes/` | Sessão sem monitor com Wi-Fi, Bluetooth e bateria simulados, e os testes de bloqueio, avisos e tela parada |
+
+## Conferência de regressões do uso real
+
+Em uma sessão de testes sem monitor e descartável (não na sessão de verdade):
+
+- Inicie o notebook simulado com `WIND_UPOWER_DELAY=15 testes/iniciar.sh notebook`. A ilha começa sem bateria e deve mostrar 76% assim que o UPower simulado entrar, sem abrir o painel nem ficar consultando. No desktop simulado, a bateria continua escondida.
+- Rode `testes/tocador.py` nessa sessão e acompanhe sua saída enquanto usa o cartão da música. Segure a barra de tempo num ponto novo por mais de um segundo, arraste mais e solte. O tocador falso deve imprimir um único `foi para` ao soltar. Repita cancelando o arraste e usando o teclado.
+- Feche e reabra rapidamente o menu iniciar, seus menus do botão direito e de ordenação. Repita com as animações reduzidas. Procure no registro da sessão os avisos `gdk_frame_timings_presented` e `GDK_IS_SURFACE`; não estão resolvidos só por não aparecerem na sessão sem monitor.
+
+No notebook de verdade, confira a entrada só com papel de parede, a subida da dock e da ilha, o menu, as áreas e a dock com as animações normais e reduzidas. Compare a resposta na resolução nativa e colete as linhas dos avisos (com processo e horário) no registro da sessão ou no journal:
+
+```sh
+journalctl -b -o short-monotonic | grep -E 'gdk_frame_timings_presented|GDK_IS_SURFACE'
+```
+
+Os testes sem monitor não comprovam a resposta da GPU ou da tela do hardware real.
 
 ## Licença
 

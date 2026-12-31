@@ -34,7 +34,7 @@ Needs Rust 1.93 or newer.
 | `src/updates.rs`, `data/atualizar/` | Updater and the helper that installs as administrator |
 | `src/session.rs`, `src/portal.rs` | What the session hands to the compositor and the apps: theme, color, keyboard |
 | `src/energy.rs`, `src/outputs.rs`, `src/night.rs`, `src/autostart.rs` | Power, displays, night light and apps at startup |
-| `src/areas.rs`, `src/shots.rs`, `src/slide.rs` | Workspaces, thumbnails and switching with motion |
+| `src/areas.rs`, `src/shots.rs` | Workspaces, thumbnails and direct compositor switching |
 | `src/desk.rs` | Desktop icons |
 | `src/level.rs` | Volume, brightness and keyboard backlight indicator |
 | `wind-ui/src/rise.rs`, `src/opening.rs` | The motion of what opens and closes, and the dock opening |
@@ -51,6 +51,22 @@ Needs Rust 1.93 or newer.
 | `data/labwc/`, `data/themes/` | Window config and frame |
 | `publicar/` | Signing and releases; see [publicar/LEIA-ME.md](../publicar/LEIA-ME.md) |
 | `testes/` | Session with no monitor and simulated Wi-Fi, Bluetooth and battery, and the lock, notice and frozen-screen tests |
+
+## Real-use regression checks
+
+In a disposable headless session (not on your live login):
+
+- Start the notebook mock with `WIND_UPOWER_DELAY=15 testes/iniciar.sh notebook`. The island should initially show no battery, then show 76% as soon as the mock starts UPower; no opening the panel or polling required. The desktop mock must keep the battery hidden.
+- Run `testes/tocador.py` in that session and follow its output while using the music card. Hold the seek bar at a new point for longer than one second, continue dragging, and release. The fake player must print exactly one `foi para` on release. Repeat with a cancelled drag and keyboard adjustments.
+- Close and reopen the start menu and its right-click and ordering menus rapidly. Repeat with reduced animations enabled. Check the session log for `gdk_frame_timings_presented` and `GDK_IS_SURFACE`; neither warning is considered resolved simply because it is absent from a headless session.
+
+On the real notebook, check the wallpaper-only start, dock/island rise, menu, workspaces and dock with animations enabled and reduced. Compare actual responsiveness at native resolution, and collect the relevant warning lines (including the process name and time) from the session log or journal:
+
+```sh
+journalctl -b -o short-monotonic | grep -E 'gdk_frame_timings_presented|GDK_IS_SURFACE'
+```
+
+The headless checks cannot establish GPU or display timing on actual hardware.
 
 ## License
 
