@@ -102,7 +102,7 @@ pub fn run(config: &Config) {
         return;
     }
     for p in all(config).into_iter().filter(|p| p.on) {
-        match p.script.as_deref().map(check) {
+        match p.script.as_deref().map(check_saved) {
             Some(Err(e)) => eprintln!("wind-shell: {} não abriu com a sessão: {e}", p.name),
             _ => apps::launch(&p.info),
         }
@@ -130,11 +130,13 @@ pub fn add_command(text: &str) -> Result<(), String> {
 }
 
 pub fn add_script(path: &Path) -> Result<(), String> {
-    let with = check(path)?;
+    // Guarde a pasta que foi realmente conferida, e não um atalho que outra conta pode trocar.
+    let path = path.canonicalize().map_err(|_| tr("O arquivo não está mais lá.").to_string())?;
+    let with = check_saved(&path)?;
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let mut line: String = with.iter().map(|w| apps::quote(w) + " ").collect();
     line += &apps::quote(&path.to_string_lossy());
-    add_line(&name, &line, Some(path))
+    add_line(&name, &line, Some(&path))
 }
 
 fn add_line(name: &str, exec: &str, script: Option<&Path>) -> Result<(), String> {
@@ -164,6 +166,13 @@ pub fn remove(config: &Config, p: &Program) -> Result<(), String> {
     std::fs::remove_file(folder().join(&p.id)).map_err(|e| e.to_string())?;
     set(config, p, true); // esquece que ele estava desligado
     Ok(())
+}
+
+fn check_saved(path: &Path) -> Result<Vec<String>, String> {
+    if path.canonicalize().ok().as_deref() != Some(path) {
+        return Err(tr("O arquivo não está mais lá.").into());
+    }
+    check(path)
 }
 
 /// Só entra um script que nenhuma outra conta possa mudar, nem ele nem as pastas onde está. Responde com que
