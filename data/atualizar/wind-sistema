@@ -41,7 +41,8 @@ recusar() {
 
 # Os pacotes que uma simulação do apt tiraria, um por linha.
 sairiam() {
-    apt-get -s "$@" 2>/dev/null | sed -n 's/^Remv \([^ ]*\).*/\1/p' | sort -u
+    simulado=$(apt-get -s "$@" 2>/dev/null) || return 1
+    printf '%s\n' "$simulado" | sed -n 's/^Remv \([^ ]*\).*/\1/p' | sort -u
 }
 
 # $1 está na lista $2?
@@ -78,12 +79,19 @@ calcular() {
     ! esta "${1%%:*}" "$usados" || recusar "a Wind precisa dele para funcionar"
     # Cada conta do apt leva quase um segundo: vão todas ao mesmo tempo.
     contas=$(mktemp -d) || recusar "o apt não conseguiu calcular"
-    sairiam remove "$1" >"$contas/junto" &
-    sairiam autoremove >"$contas/antes" &
-    sairiam --auto-remove remove "$1" >"$contas/depois" &
+    sairiam remove "$1" >"$contas/junto" & a=$!
+    sairiam autoremove >"$contas/antes" & b=$!
+    sairiam --auto-remove remove "$1" >"$contas/depois" & c=$!
     apt-cache depends --recurse --installed --no-conflicts --no-breaks --no-replaces --no-enhances --no-suggests "$1" 2>/dev/null |
-        grep '^[a-z0-9]' >"$contas/alcance" &
-    wait
+        grep '^[a-z0-9]' >"$contas/alcance" & d=$!
+    falhou=
+    for tarefa in "$a" "$b" "$c" "$d"; do
+        wait "$tarefa" || falhou=1
+    done
+    if [ -n "$falhou" ]; then
+        rm -rf "$contas"
+        recusar "o apt não conseguiu calcular"
+    fi
     junto=$(cat "$contas/junto") antes=$(cat "$contas/antes") depois=$(cat "$contas/depois") alcance=$(cat "$contas/alcance")
     rm -rf "$contas"
     [ -n "$junto" ] || recusar "o apt não conseguiu calcular"
@@ -408,7 +416,8 @@ limpar)
         case "$o" in
         cache) apt-get clean ;;
         sobras)
-            for p in $(sairiam autoremove); do
+            plano=$(sairiam autoremove) || recusar "o apt não conseguiu calcular"
+            for p in $plano; do
                 case "$p" in wind | wind-* | windos-*) recusar "a Wind precisa de um dos pacotes sem uso: $p" ;; esac
                 case "$(dpkg-query -W -f '${Essential}/${Protected}/${Priority}' "$p" 2>/dev/null)" in
                 yes/* | */yes/* | */required | "") recusar "um dos pacotes sem uso é do sistema: $p" ;;

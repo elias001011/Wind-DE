@@ -20,9 +20,9 @@ jobs:
       - name: Compilar, testar e empacotar no Debian Testing
         run: docker run --rm -v "$PWD:/wind" debian:testing /wind/publicar/montar.sh "$ALVO"
         env:
-          ALVO: ${{ github.ref_type == 'tag' && github.ref_name || 'teste' }}
+          ALVO: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || 'teste' }}
       - name: Assinar e publicar
-        if: github.ref_type == 'tag'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         run: publicar/publicar.sh "$GITHUB_REF_NAME"
         env:
           GH_TOKEN: ${{ github.token }}
