@@ -32,6 +32,9 @@ pub struct Monitor {
     pub name: String,
     /// Marca, modelo e número de série, ou o conector quando o monitor não diz.
     pub key: String,
+    /// Chave anterior quando não havia número de série. Só serve de migração
+    /// se for possível identificar um único monitor com ela.
+    legacy_key: Option<String>,
     pub title: String,
     pub enabled: bool,
     pub modes: Vec<Mode>,
@@ -162,9 +165,12 @@ impl Session {
                 modes.dedup();
                 // Desligado, ele não tem modo em uso: vale o que ele prefere, ou o maior.
                 let best = h.modes.iter().find(|m| self.state.best.contains(&m.id().protocol_id())).map(of).or(modes.first().copied());
+                let old_key = old_key(&h.name, &h.make, &h.model, &h.serial);
+                let stable = key(&h.name, &h.make, &h.model, &h.serial);
                 Monitor {
                     name: h.name.clone(),
-                    key: key(&h.name, &h.make, &h.model, &h.serial),
+                    legacy_key: (stable != old_key).then_some(old_key),
+                    key: stable,
                     title: title(&h.name, &h.make, &h.model, &h.description),
                     enabled: h.enabled,
                     mode: h.current.as_ref().filter(|_| h.enabled).map(of).or(best).unwrap_or_default(),
@@ -242,10 +248,26 @@ fn places(all: &[Monitor]) -> Vec<i32> {
 }
 
 /// Nome estável do monitor para guardar no arquivo.
-fn key(name: &str, make: &str, model: &str, serial: &str) -> String {
+fn old_key(name: &str, make: &str, model: &str, serial: &str) -> String {
     let known: Vec<&str> = [make, model, serial].into_iter().map(str::trim).filter(|s| !s.is_empty() && *s != "Unknown").collect();
     let text = if known.is_empty() { name.to_string() } else { known.join(" ") };
     text.chars().map(|c| if c.is_control() || "[]".contains(c) { ' ' } else { c }).collect()
+}
+
+fn key(name: &str, make: &str, model: &str, serial: &str) -> String {
+    let base = old_key(name, make, model, serial);
+    let serial = serial.trim();
+    let absent = serial.is_empty() || serial.eq_ignore_ascii_case("Unknown") || serial.chars().all(|c| c == '0');
+    if absent && base != name {
+        format!("{base} ({})", old_key(name, "", "", ""))
+    } else {
+        base
+    }
+}
+
+fn unique_legacy<'a>(monitor: &'a Monitor, all: &[Monitor]) -> Option<&'a str> {
+    let old = monitor.legacy_key.as_deref()?;
+    (all.iter().filter(|m| m.legacy_key.as_deref() == Some(old)).count() == 1).then_some(old)
 }
 
 fn title(name: &str, make: &str, model: &str, description: &str) -> String {
@@ -304,7 +326,9 @@ pub fn restore() {
     let mut wishes: Vec<Wish> = all
         .iter()
         .map(|m| {
-            let text = |k: &str| config::text(&group(&m.key), k);
+            let text = |k: &str| config::text(&group(&m.key), k).or_else(|| {
+                unique_legacy(m, &all).and_then(|old| config::text(&group(old), k))
+            });
             let mut w = m.wish();
             if let Some(mode) = text("modo").as_deref().and_then(parse).filter(|x| m.modes.contains(x)) {
                 w.mode = mode;
@@ -323,7 +347,9 @@ pub fn restore() {
     if !wishes.iter().any(|w| w.on) {
         wishes.iter_mut().for_each(|w| w.on = true);
     }
-    let order = saved_order();
+    let order: Vec<String> = saved_order().into_iter().map(|old| {
+        all.iter().find(|m| unique_legacy(m, &all) == Some(old.as_str())).map_or(old, |m| m.key.clone())
+    }).collect();
     let mut sorted = all.clone();
     sort(&mut sorted, &order);
     let same = |w: &Wish, m: &Monitor| {
@@ -424,10 +450,22 @@ mod tests {
     fn nomes_dos_monitores() {
         assert_eq!(key("DP-1", "Samsung Electric Company", "LS24", "H4ZR"), "Samsung Electric Company LS24 H4ZR");
         assert_eq!(key("HDMI-A-1", "Unknown", "", ""), "HDMI-A-1");
+        assert_ne!(key("DP-1", "AOC", "24G2", ""), key("DP-2", "AOC", "24G2", ""));
+        assert_ne!(key("DP-1", "AOC", "24G2", "0"), key("DP-2", "AOC", "24G2", "0"));
         assert_eq!(title("eDP-1", "AUO", "0x61ED", ""), "Tela do notebook");
         assert_eq!(title("DP-1", "Samsung Electric Company", "LS24AG32x", ""), "Samsung LS24AG32x");
         assert_eq!(title("DP-1", "AOC", "AOC 24G2", ""), "AOC 24G2");
         assert_eq!(title("DP-1", "", "", ""), "DP-1");
+    }
+
+    #[test]
+    fn ambiguous_old_display_preferences_are_not_reused() {
+        let m = |name: &str| Monitor {
+            name: name.into(), key: key(name, "AOC", "24G2", ""), legacy_key: Some("AOC 24G2".into()), ..Default::default()
+        };
+        let all = [m("DP-1"), m("DP-2")];
+        assert_eq!(unique_legacy(&all[0], &all), None);
+        assert_eq!(unique_legacy(&all[0], &all[..1]), Some("AOC 24G2"));
     }
 
     #[test]
