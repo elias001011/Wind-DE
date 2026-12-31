@@ -44,6 +44,13 @@ fn read_panel_order() -> Vec<usize> {
     panel_order(crate::config::read().string_list("painel", "botoes").ok().map(|list| list.iter().map(ToString::to_string).collect()))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EditorAction {
+    Up,
+    Down,
+    Toggle,
+}
+
 /// Botão rápido: a parte da esquerda liga e desliga, a seta abre as opções.
 struct Tile {
     root: gtk::Box,
@@ -578,7 +585,7 @@ impl Island {
         controls.append(&edit_tiles);
         main.append(&controls);
         let tile_list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).margin_top(px(8)).build();
-        let tile_editor = gtk::ScrolledWindow::builder().child(&tile_list).hscrollbar_policy(gtk::PolicyType::Never)
+        let tile_editor = gtk::ScrolledWindow::builder().child(&tile_list).overlay_scrolling(false).hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true).max_content_height(px(260)).visible(false).build();
         main.append(&tile_editor);
         let sticks = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).margin_top(px(12)).build();
@@ -1269,12 +1276,16 @@ impl Island {
         self.tile_editor.set_visible(on);
         self.grid.set_visible(!on);
         self.edit_tiles.set_label(if on { tr("Concluir") } else { tr("Editar botões") });
-        if on { self.fill_tile_editor(); }
+        if on { self.fill_tile_editor(None); }
         self.layout();
     }
 
-    fn fill_tile_editor(self: &Rc<Self>) {
+    fn fill_tile_editor(self: &Rc<Self>, focus: Option<(usize, EditorAction)>) {
+        if !self.tile_editor.get_visible() {
+            return;
+        }
         ui::clear(&self.tile_list);
+        let mut focus_to = None;
         let order = self.tile_order.borrow().clone();
         let available = self.available_tiles();
         let selected: Vec<usize> = order.iter().copied().filter(|&id| available[id]).collect();
@@ -1286,12 +1297,16 @@ impl Island {
             name.set_hexpand(true);
             row.append(&name);
             if let Some(at) = selected.iter().position(|&i| i == id) {
-                for (icon, tip, other) in [
-                    ("up", tr("Mover para cima"), at.checked_sub(1).map(|i| selected[i])),
-                    ("down", tr("Mover para baixo"), selected.get(at + 1).copied()),
+                for (action, icon, tip, other) in [
+                    (EditorAction::Up, "up", tr("Mover para cima"), at.checked_sub(1).map(|i| selected[i])),
+                    (EditorAction::Down, "down", tr("Mover para baixo"), selected.get(at + 1).copied()),
                 ] {
                     let b = ui::icon_button(icon, px(16), tip, "round");
+                    b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {tip}", names[id]))]);
                     b.set_sensitive(other.is_some());
+                    if focus == Some((id, action)) && other.is_some() {
+                        focus_to = Some(b.clone());
+                    }
                     let me = Rc::downgrade(self);
                     b.connect_clicked(move |_| {
                         if let (Some(me), Some(other)) = (me.upgrade(), other) {
@@ -1301,15 +1316,20 @@ impl Island {
                                     ids.swap(a, b);
                                 }
                             }
-                            me.save_tile_order();
+                            me.save_tile_order((id, action));
                         }
                     });
                     row.append(&b);
                 }
             }
             let included = order.contains(&id);
-            let b = ui::icon_button(if included { "minus" } else { "plus" }, px(17),
-                if included { tr("Remover") } else { tr("Adicionar") }, "round");
+            let tip = if included { tr("Remover") } else { tr("Adicionar") };
+            let b = ui::icon_button(if included { "minus" } else { "plus" }, px(17), tip, "round");
+            b.update_property(&[gtk::accessible::Property::Label(&format!("{}: {tip}", names[id]))]);
+            // Se o botão de mover ficou desativado, conserva o foco na linha.
+            if focus.is_some_and(|(target, _)| target == id) && focus_to.is_none() {
+                focus_to = Some(b.clone());
+            }
             let me = Rc::downgrade(self);
             b.connect_clicked(move |_| {
                 if let Some(me) = me.upgrade() {
@@ -1317,21 +1337,26 @@ impl Island {
                         let mut ids = me.tile_order.borrow_mut();
                         if included { ids.retain(|&i| i != id); } else if !ids.contains(&id) { ids.push(id); }
                     }
-                    me.save_tile_order();
+                    me.save_tile_order((id, EditorAction::Toggle));
                 }
             });
             row.append(&b);
             self.tile_list.append(&row);
         }
+        if let Some(button) = focus_to {
+            button.grab_focus();
+        } else if focus.is_some() {
+            self.edit_tiles.grab_focus();
+        }
     }
 
-    fn save_tile_order(self: &Rc<Self>) {
+    fn save_tile_order(self: &Rc<Self>, focus: (usize, EditorAction)) {
         let keys = self.tile_order.borrow().iter().map(|&id| PANEL_TILES[id].to_string()).collect::<Vec<_>>();
         crate::config::save("painel", "botoes", &crate::config::join(&keys));
         self.layout();
         // Espera o clique terminar antes de substituir a linha em que ele aconteceu.
         let me = self.clone();
-        glib::idle_add_local_once(move || me.fill_tile_editor());
+        glib::idle_add_local_once(move || me.fill_tile_editor(Some(focus)));
     }
 
     // Som.
