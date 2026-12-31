@@ -58,6 +58,7 @@ mod pointer;
 mod polkit;
 mod portal;
 mod power;
+mod preferences;
 mod printers;
 mod programs;
 mod projects;
