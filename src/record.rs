@@ -77,6 +77,8 @@ pub struct Recorder {
     live: RefCell<Option<Live>>,
     /// Contagem antes de começar.
     count: RefCell<Option<gtk::ApplicationWindow>>,
+    starting: Cell<bool>,
+    cancelled: Cell<bool>,
     /// O compressor que funcionou da última vez.
     good: Cell<usize>,
 }
@@ -144,6 +146,8 @@ impl Recorder {
             time,
             live: RefCell::default(),
             count: RefCell::default(),
+            starting: Cell::default(),
+            cancelled: Cell::default(),
             good: Cell::default(),
         });
         let weak = Rc::downgrade(&me);
@@ -165,7 +169,13 @@ impl Recorder {
             return true;
         }
         let live = self.live.borrow();
-        let Some(l) = &*live else { return false };
+        let Some(l) = &*live else {
+            if self.starting.get() {
+                self.cancelled.set(true);
+                return true;
+            }
+            return false;
+        };
         if !l.stopping.replace(true) {
             l.process.send_signal(libc::SIGINT);
         }
@@ -173,14 +183,18 @@ impl Recorder {
     }
 
     pub fn start(self: &Rc<Self>, request: Request) {
+        if self.starting.replace(true) { return; }
+        self.cancelled.set(false);
+        ACTIVE.set(true);
         let me = self.clone();
         glib::spawn_future_local(async move {
-            if !system::has(PROGRAM) && !me.download().await {
-                return;
-            }
-            if me.count_down(&request).await {
+            if (system::has(PROGRAM) || me.download().await) && !me.cancelled.get()
+                && me.count_down(&request).await && !me.cancelled.get()
+            {
                 me.record(request).await;
             }
+            me.starting.set(false);
+            ACTIVE.set(false);
         });
     }
 
@@ -243,6 +257,12 @@ impl Recorder {
         };
         // Computador e microfone juntos passam por uma mistura, que sai no fim.
         let mix = if r.sound && r.mic { audio::Mix::new().await } else { None };
+        if self.cancelled.get() || (r.sound && r.mic && mix.is_none()) {
+            let _ = std::fs::remove_file(&file);
+            if let Some(m) = mix { m.close().await; }
+            if !self.cancelled.get() { self.say(tr("A gravação parou antes da hora. Confira o espaço em disco e tente de novo.")); }
+            return;
+        }
         let sound = match (r.sound, r.mic) {
             (true, true) if mix.is_some() => Some(audio::MIX),
             (true, _) => Some("@DEFAULT_MONITOR@"),
@@ -251,12 +271,16 @@ impl Recorder {
         };
         // O gravador sempre pede o ponteiro. Sem ele, o pedido passa por nós, que mudamos só isso.
         let proxy = if r.pointer { None } else { Proxy::start().ok() };
+        if !r.pointer && proxy.is_none() {
+            let _ = std::fs::remove_file(&file);
+            if let Some(m) = mix { m.close().await; }
+            return self.say(tr("A gravação parou antes da hora. Confira o espaço em disco e tente de novo."));
+        }
         let (x, y, w, h) = even(r.region);
         let all = encoders();
         let first = self.good.get().min(all.len() - 1);
         let size = || std::fs::metadata(&file).map_or(0, |m| m.len());
         let mut done = false;
-        ACTIVE.set(true);
         for (i, how) in all.iter().enumerate().skip(first) {
             // Se a interface cair, o gravador recebe o mesmo aviso de parar e fecha o vídeo direito.
             let mut args: Vec<OsString> =
@@ -292,7 +316,6 @@ impl Recorder {
             }
             break;
         }
-        ACTIVE.set(false);
         self.pill.set_visible(false);
         drop(proxy);
         if let Some(m) = mix {
