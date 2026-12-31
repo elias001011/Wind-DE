@@ -648,6 +648,17 @@ impl Config {
         save("dock", "fixados", &join(&list));
     }
 
+    /// Move um aplicativo já fixado, sem alterar os demais favoritos.
+    pub fn move_pinned(&self, id: &str, anchor: &str, after: bool) -> bool {
+        let list = {
+            let mut data = self.0.borrow_mut();
+            if !move_entry(&mut data.pinned, id, anchor, after) { return false; }
+            data.pinned.clone()
+        };
+        save("dock", "fixados", &join(&list));
+        true
+    }
+
     pub fn toggle_favorite(&self, id: &str) {
         let list = {
             let mut d = self.0.borrow_mut();
@@ -670,6 +681,15 @@ impl Config {
 
 pub fn join(list: &[String]) -> String {
     list.iter().map(|s| format!("{s};")).collect()
+}
+
+fn move_entry(list: &mut Vec<String>, id: &str, anchor: &str, after: bool) -> bool {
+    let (Some(from), Some(to)) = (list.iter().position(|i| i == id), list.iter().position(|i| i == anchor)) else { return false; };
+    if from == to { return false; }
+    let entry = list.remove(from);
+    let to = if from < to { to - 1 } else { to };
+    list.insert(to + usize::from(after), entry);
+    true
 }
 
 fn toggle(list: &mut Vec<String>, id: &str) {
@@ -699,6 +719,17 @@ mod tests {
         assert_eq!(style("[clima]\nestilo=compacto\n"), Style::Pill);
         assert_eq!(style("[clima]\nmostrar=false\n"), Style::Off);
         assert_eq!(style("[clima]\nmostrar=true\n"), Style::Card);
+    }
+
+    #[test]
+    fn reorder_pinned_without_duplicates() {
+        let mut ids = ["a", "b", "c", "d"].map(String::from).to_vec();
+        assert!(move_entry(&mut ids, "a", "c", true));
+        assert_eq!(ids, ["b", "c", "a", "d"]);
+        assert!(move_entry(&mut ids, "d", "b", false));
+        assert_eq!(ids, ["d", "b", "c", "a"]);
+        assert!(!move_entry(&mut ids, "unknown", "b", false));
+        assert!(!move_entry(&mut ids, "b", "b", true));
     }
 
     #[test]

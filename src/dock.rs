@@ -7,9 +7,10 @@ use crate::opening::Opening;
 use crate::ui::{self, px};
 use crate::{apps, store, wl};
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 pub struct Dock {
@@ -37,8 +38,20 @@ pub struct Dock {
 
 struct Item {
     id: String,
+    pinned: bool,
     button: gtk::Button,
     dot: gtk::Box,
+}
+
+/// Um ícone escolhido só altera a dock. A cópia pequena fica na pasta de preferências.
+fn icon_file(id: &str) -> Option<PathBuf> {
+    let key = glib::compute_checksum_for_string(glib::ChecksumType::Sha256, id)?;
+    Some(glib::user_config_dir().join("wind/dock-icons").join(format!("{key}.png")))
+}
+
+fn custom_icon(id: &str) -> Option<gio::Icon> {
+    let path = icon_file(id).filter(|p| p.is_file())?;
+    Some(gio::FileIcon::new(&gio::File::for_path(path)).upcast())
 }
 
 impl Dock {
@@ -211,7 +224,10 @@ impl Dock {
                 ids.push(k.clone());
             }
         }
-        if self.buttons.borrow().iter().map(|b| &b.id).eq(ids.iter()) {
+        if {
+            let data = self.config.get();
+            self.buttons.borrow().iter().map(|b| (&b.id, b.pinned)).eq(ids.iter().map(|id| (id, data.pinned.contains(id))))
+        } {
             return self.refresh();
         }
         // Com muitos aplicativos abertos os ícones encolhem, para a dock não encostar na ilha.
@@ -238,6 +254,7 @@ impl Dock {
                 (title.unwrap_or_else(|| id.clone()), Some(apps::icon_for_unknown(&id)))
             }
         };
+        let icon = custom_icon(&id).or(icon);
         let (h, v) = match ui::look().side {
             Side::Bottom => (gtk::Align::Center, gtk::Align::End),
             Side::Top => (gtk::Align::Center, gtk::Align::Start),
@@ -283,7 +300,34 @@ impl Dock {
                 me.context_menu(&b, &key);
             }
         });
-        Item { id, button, dot }
+        // Só favoritos podem ser arrastados; uma queda nunca executa um aplicativo.
+        let pinned = self.config.get().pinned.contains(&id);
+        if pinned {
+            let drag = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
+            drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+            drag.set_content(Some(&gdk::ContentProvider::for_value(&format!("wind-pinned-app:{id}").to_value())));
+            let icon = icon.clone();
+            let size = self.icon_size.get();
+            drag.connect_drag_begin(move |_, d| {
+                d.set_hotspot(size / 2, size / 2);
+                if let Ok(drag_icon) = gtk::DragIcon::for_drag(d).downcast::<gtk::DragIcon>() {
+                    drag_icon.set_child(Some(&ui::app_image(icon.as_ref(), size)));
+                }
+            });
+            button.add_controller(drag);
+            let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
+            let (me, anchor, id) = (Rc::downgrade(self), button.downgrade(), id.clone());
+            target.connect_drop(move |_, value, x, y| {
+                let (Some(me), Some(b), Ok(value)) = (me.upgrade(), anchor.upgrade(), value.get::<String>()) else { return false; };
+                let Some(from) = value.strip_prefix("wind-pinned-app:") else { return false; };
+                let after = if ui::look().side.vertical() { y > f64::from(b.height()) / 2.0 } else { x > f64::from(b.width()) / 2.0 };
+                if !me.config.move_pinned(from, &id, after) { return false; }
+                glib::idle_add_local_once(move || me.rebuild());
+                true
+            });
+            button.add_controller(target);
+        }
+        Item { id, pinned, button, dot }
     }
 
     /// Super + 1 a 9: o mesmo que clicar naquele item da dock.
@@ -351,6 +395,41 @@ impl Dock {
                     }
                 }),
             );
+            if pinned {
+                let me = Rc::downgrade(self);
+                let key = id.to_string();
+                add(tr("Trocar ícone"), Box::new(move || {
+                    if let Some(me) = me.upgrade() { me.choose_icon(&key); }
+                }));
+                if custom_icon(id).is_some() {
+                    let me = Rc::downgrade(self);
+                    let key = id.to_string();
+                    add(tr("Restaurar ícone"), Box::new(move || {
+                        if let Some(me) = me.upgrade()
+                            && let Some(path) = icon_file(&key)
+                            && std::fs::remove_file(&path).is_ok()
+                        {
+                            glib::idle_add_local_once(move || me.refresh_icons());
+                        }
+                    }));
+                }
+                let pinned = self.config.get().pinned.iter().filter(|i| apps::find(i).is_some()).cloned().collect::<Vec<_>>();
+                if let Some(at) = pinned.iter().position(|i| i == id) {
+                    for (title, other, after) in [
+                        (tr("Mover para trás"), at.checked_sub(1).and_then(|i| pinned.get(i)), false),
+                        (tr("Mover para frente"), pinned.get(at + 1), true),
+                    ] {
+                        let Some(other) = other.cloned() else { continue; };
+                        let (me, key) = (Rc::downgrade(self), id.to_string());
+                        add(title, Box::new(move || {
+                            if let Some(me) = me.upgrade() {
+                                me.config.move_pinned(&key, &other, after);
+                                glib::idle_add_local_once(move || me.rebuild());
+                            }
+                        }));
+                    }
+                }
+            }
         }
         if !open.is_empty() {
             let all = open.clone();
@@ -360,6 +439,45 @@ impl Dock {
         pop.set_position(ui::away());
         ui::offset_away(&pop, 8);
         ui::show(&pop, anchor);
+    }
+
+    fn refresh_icons(self: &Rc<Self>) {
+        self.buttons.borrow_mut().clear();
+        self.rebuild();
+    }
+
+    fn choose_icon(self: &Rc<Self>, id: &str) {
+        let Some(path) = icon_file(id) else { return; };
+        let me = self.clone();
+        glib::idle_add_local_once(move || {
+            glib::spawn_future_local(async move {
+                let filter = gtk::FileFilter::new();
+                filter.set_name(Some(tr("Imagens")));
+                for mime in ["image/png", "image/jpeg", "image/tiff"] { filter.add_mime_type(mime); }
+                let filters = gio::ListStore::new::<gtk::FileFilter>();
+                filters.append(&filter);
+                let dialog = gtk::FileDialog::builder().title(tr("Trocar ícone")).accept_label(tr("Usar")).filters(&filters).build();
+                if let Some(pictures) = glib::user_special_dir(glib::UserDirectory::Pictures) {
+                    dialog.set_initial_folder(Some(&gio::File::for_path(pictures)));
+                }
+                let Some(chosen) = dialog.open_future(None::<&gtk::Window>).await.ok().and_then(|f| f.path()) else { return; };
+                let saved = gio::spawn_blocking(move || {
+                    let Some(texture) = crate::images::from_file(&chosen) else { return false; };
+                    let Some(dir) = path.parent() else { return false; };
+                    if std::fs::create_dir_all(dir).is_err() { return false; }
+                    // Uma tentativa interrompida não apaga o ícone que já estava em uso.
+                    let temporary = dir.join(format!(".{}.png", glib::uuid_string_random()));
+                    let saved = texture.save_to_png(&temporary).is_ok() && std::fs::rename(&temporary, &path).is_ok();
+                    if !saved { let _ = std::fs::remove_file(&temporary); }
+                    saved
+                }).await.unwrap_or(false);
+                if saved {
+                    me.refresh_icons();
+                } else {
+                    let _ = crate::dialog::ask("wind-icone", "alert", tr("Não consegui usar essa imagem"), &[], &[], tr("Fechar")).await;
+                }
+            });
+        });
     }
 
     /// Só atualiza as marcas de aberto e em uso.

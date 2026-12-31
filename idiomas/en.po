@@ -3703,3 +3703,18 @@ msgstr "Move up"
 
 msgid "Mover para baixo"
 msgstr "Move down"
+
+msgid "Trocar ícone"
+msgstr "Change icon"
+
+msgid "Restaurar ícone"
+msgstr "Restore icon"
+
+msgid "Mover para trás"
+msgstr "Move backward"
+
+msgid "Mover para frente"
+msgstr "Move forward"
+
+msgid "Não consegui usar essa imagem"
+msgstr "Could not use this image"
