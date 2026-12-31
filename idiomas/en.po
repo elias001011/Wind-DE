@@ -4336,3 +4336,9 @@ msgstr "Keep home"
 
 msgid "Apagar ambiente e pasta"
 msgstr "Delete environment and home"
+
+msgid "Não consegui conferir os pontos de montagem."
+msgstr "Could not verify mount points."
+
+msgid "Desmonte os sistemas de arquivos dentro da pasta do ambiente antes de apagá-la."
+msgstr "Unmount filesystems inside the environment folder before deleting it."

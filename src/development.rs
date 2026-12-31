@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io::{Read, Write};
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -154,6 +155,13 @@ impl Store {
         if !record.is_file() || record.file_type().is_symlink() || record.uid() != unsafe { libc::geteuid() } || record.mode() & 0o077 != 0 {
             return Err(unsafe_path());
         }
+        let mountinfo = fs::read_to_string("/proc/self/mountinfo")
+            .map_err(|_| tr("Não consegui conferir os pontos de montagem.").to_string())?;
+        match mounts_within(&mountinfo, &dir) {
+            Some(false) => {}
+            Some(true) => return Err(tr("Desmonte os sistemas de arquivos dentro da pasta do ambiente antes de apagá-la.").into()),
+            None => return Err(tr("Não consegui conferir os pontos de montagem.").into()),
+        }
         if e.project.is_symlink() || paths_overlap(&dir, &e.project) || e.project.canonicalize().is_ok_and(|resolved| resolved != e.project || paths_overlap(&dir, &resolved)) {
             return Err(tr("O projeto deve ficar fora das pastas gerenciadas pela Wind.").into());
         }
@@ -206,11 +214,54 @@ impl Store {
         // Confere mais uma vez para não apagar um registro se algo entrou na pasta.
         self.cleanup_path(e)?;
         fs::remove_file(dir.join("environment.json")).map_err(|e| e.to_string())?;
-        fs::remove_dir(&dir).map_err(|e| e.to_string())
+        if let Err(err) = fs::remove_dir(&dir) {
+            // Algo pode ter aparecido no último instante. Não esconda uma cópia restante.
+            if owned_directory(&dir, true) { let _ = self.save(e); }
+            return Err(err.to_string());
+        }
+        Ok(())
     }
 }
 
 fn paths_overlap(a: &Path, b: &Path) -> bool { a.starts_with(b) || b.starts_with(a) }
+
+/// mountinfo usa escapes octais nos caminhos (por exemplo, espaço = \040).
+/// Conferir também bind mounts do mesmo filesystem, que um teste de st_dev não percebe.
+fn mount_path(raw: &str) -> Option<PathBuf> {
+    let input = raw.as_bytes();
+    let mut result = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        let c = input[i];
+        if c == b'\\' {
+            let digits = input.get(i + 1..i + 4)?;
+            if digits.iter().any(|b| !(b'0'..=b'7').contains(b)) { return None; }
+            let byte = (digits[0] - b'0') as u16 * 64 + (digits[1] - b'0') as u16 * 8 + (digits[2] - b'0') as u16;
+            if byte == 0 || byte > 255 { return None; }
+            result.push(byte as u8);
+            i += 4;
+        } else {
+            result.push(c);
+            i += 1;
+        }
+    }
+    let path = PathBuf::from(std::ffi::OsString::from_vec(result));
+    path.is_absolute().then_some(path)
+}
+
+/// None = informação ausente/malformada: não é seguro prosseguir com uma remoção.
+fn mounts_within(mountinfo: &str, directory: &Path) -> Option<bool> {
+    let mut found = false;
+    let mut any = false;
+    for line in mountinfo.lines() {
+        let (left, right) = line.split_once(" - ")?;
+        let target = mount_path(left.split_ascii_whitespace().nth(4)?)?;
+        if right.split_ascii_whitespace().count() < 3 { return None; }
+        any = true;
+        found |= target.starts_with(directory);
+    }
+    any.then_some(found)
+}
 
 fn owned_directory(path: &Path, private: bool) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink()
@@ -784,6 +835,22 @@ mod tests {
         assert!(project.join("code").exists());
         assert!(!home.exists() && store.all().is_empty());
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn nested_mounts_are_not_safe_to_delete() {
+        let home = Path::new("/tmp/private home");
+        let root = "1 0 8:1 / / rw - ext4 /dev/sda rw";
+        let sibling = "2 1 8:1 /data /tmp/private\\040home-other rw - ext4 /dev/sda rw";
+        let bind = "3 1 8:1 /source /tmp/private\\040home/project rw - ext4 /dev/sda rw";
+        let equal = "4 1 0:25 / /tmp/private\\040home rw - fuse fuse rw";
+        assert_eq!(mounts_within(&format!("{root}\n{sibling}"), home), Some(false));
+        assert_eq!(mounts_within(&format!("{root}\n{bind}"), home), Some(true));
+        assert_eq!(mounts_within(equal, home), Some(true));
+        assert_eq!(mount_path("/tmp/with\\134slash"), Some(PathBuf::from("/tmp/with\\slash")));
+        assert_eq!(mounts_within("broken mountinfo", home), None);
+        assert_eq!(mounts_within("", home), None);
+        assert_eq!(mount_path("/tmp/bad\\099"), None);
     }
 
     #[test]
