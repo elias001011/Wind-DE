@@ -21,10 +21,11 @@ pub struct Found {
 /// `ticket` muda a cada tecla; quando muda, a busca antiga para na hora.
 pub fn search(home: PathBuf, query: String, limit: usize, ticket: Arc<AtomicU64>, mine: u64) -> Vec<Found> {
     let q = fold(query.trim());
+    if q.is_empty() || limit == 0 { return Vec::new(); }
     let start = Instant::now();
     let mut dirs = VecDeque::from([(home, 0u8)]);
     let mut hits: Vec<(u8, u8, Found)> = Vec::new();
-    while let Some((dir, depth)) = dirs.pop_front() {
+    'search: while let Some((dir, depth)) = dirs.pop_front() {
         if ticket.load(Ordering::Relaxed) != mine {
             return Vec::new();
         }
@@ -33,6 +34,13 @@ pub fn search(home: PathBuf, query: String, limit: usize, ticket: Arc<AtomicU64>
         }
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for e in entries.flatten() {
+            // Uma única pasta pode ter milhares de itens: não espere ela acabar para cancelar.
+            if ticket.load(Ordering::Relaxed) != mine {
+                return Vec::new();
+            }
+            if start.elapsed() > MAX_TIME {
+                break 'search;
+            }
             let name = e.file_name().to_string_lossy().into_owned();
             if name.starts_with('.') {
                 continue;
@@ -48,15 +56,19 @@ pub fn search(home: PathBuf, query: String, limit: usize, ticket: Arc<AtomicU64>
                 } else {
                     2
                 };
-                hits.push((rank, depth, Found { path: e.path(), is_dir }));
+                // Só guarda os melhores resultados pedidos, inclusive quando a palavra é muito comum.
+                let at = hits.partition_point(|(r, d, _)| (*r, *d) <= (rank, depth));
+                if at < limit {
+                    hits.insert(at, (rank, depth, Found { path: e.path(), is_dir }));
+                    if hits.len() > limit { hits.pop(); }
+                }
             }
             if is_dir && depth < MAX_DEPTH && !SKIP.contains(&name.as_str()) {
                 dirs.push_back((e.path(), depth + 1));
             }
         }
     }
-    hits.sort_by_key(|(r, d, _)| (*r, *d));
-    hits.into_iter().take(limit).map(|(_, _, f)| f).collect()
+    hits.into_iter().map(|(_, _, f)| f).collect()
 }
 
 #[cfg(test)]
@@ -76,6 +88,10 @@ mod tests {
         let hits = search(dir.clone(), "RELATORIO".into(), 10, ticket.clone(), 1);
         let names: Vec<_> = hits.iter().map(|f| f.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["relatorio-final.md", "Relatório.txt"]);
+        let only = search(dir.clone(), "RELATORIO".into(), 1, ticket.clone(), 1);
+        assert_eq!(only[0].path.file_name().unwrap(), "relatorio-final.md");
+        assert!(search(dir.clone(), "".into(), 10, ticket.clone(), 1).is_empty());
+        assert!(search(dir.clone(), "relatorio".into(), 0, ticket.clone(), 1).is_empty());
         // Busca trocada por outra mais nova não devolve nada.
         assert!(search(dir.clone(), "relatorio".into(), 10, ticket, 0).is_empty());
         std::fs::remove_dir_all(dir).unwrap();
