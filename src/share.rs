@@ -64,6 +64,7 @@ pub fn window() -> glib::ExitCode {
         marks.push(c);
     }
     let scroll = gtk::ScrolledWindow::builder()
+        .overlay_scrolling(false)
         .child(&middle)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)

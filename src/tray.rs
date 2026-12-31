@@ -262,6 +262,7 @@ impl Tray {
         }
         let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         let scroll = gtk::ScrolledWindow::builder()
+            .overlay_scrolling(false)
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)

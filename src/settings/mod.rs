@@ -141,6 +141,7 @@ impl App {
         // Com o texto maior, a lista alarga em vez de cortar os nomes.
         side.append(
             &gtk::ScrolledWindow::builder()
+                .overlay_scrolling(false)
                 .child(&nav)
                 .vexpand(true)
                 .propagate_natural_width(true)

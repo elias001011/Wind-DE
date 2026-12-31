@@ -355,6 +355,7 @@ pub fn choice_with(
 fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'static) {
     let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
     let scroll = gtk::ScrolledWindow::builder()
+        .overlay_scrolling(false)
         .child(&list)
         .hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true)

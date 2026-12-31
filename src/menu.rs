@@ -142,6 +142,7 @@ impl Menu {
         let favorites = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(4)).valign(gtk::Align::Start).build();
         // Quatro linhas à vista; com mais favoritos, a área rola.
         let fav_scroll = gtk::ScrolledWindow::builder()
+            .overlay_scrolling(false)
             .child(&favorites)
             .vexpand(true)
             .margin_bottom(px(10))
@@ -198,7 +199,7 @@ impl Menu {
             .single_click_activate(true)
             .css_classes(["apps"])
             .build();
-        all.append(&gtk::ScrolledWindow::builder().child(&list_view).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+        all.append(&gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&list_view).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
         stack.add_named(&home, Some("home"));
 
         // Resultados da busca.
@@ -206,7 +207,7 @@ impl Menu {
         let selection = gtk::SingleSelection::builder().model(&results).autoselect(false).can_unselect(true).build();
         let results_view = gtk::ListView::builder().model(&selection).single_click_activate(true).css_classes(["apps", "results"]).build();
         stack.add_named(
-            &gtk::ScrolledWindow::builder().child(&results_view).hscrollbar_policy(gtk::PolicyType::Never).build(),
+            &gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&results_view).hscrollbar_policy(gtk::PolicyType::Never).build(),
             Some("results"),
         );
         stack.add_named(&sky.page, Some("weather"));

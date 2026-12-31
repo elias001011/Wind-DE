@@ -160,6 +160,7 @@ pub fn list(items: &[String], most: i32) -> gtk::ScrolledWindow {
         rows.append(&l);
     }
     gtk::ScrolledWindow::builder()
+        .overlay_scrolling(false)
         .child(&rows)
         .css_classes(["ask-scroll"])
         .hscrollbar_policy(gtk::PolicyType::Never)

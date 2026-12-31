@@ -424,6 +424,7 @@ impl Clips {
         let height = ui::screen().map_or(1080, |s| s.1);
         popup.panel.append(
             &gtk::ScrolledWindow::builder()
+                .overlay_scrolling(false)
                 .child(&rows)
                 .hscrollbar_policy(gtk::PolicyType::Never)
                 .propagate_natural_height(true)

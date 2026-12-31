@@ -143,6 +143,7 @@ impl Page {
         inside.append(&ask);
         let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
         let scroll = gtk::ScrolledWindow::builder()
+            .overlay_scrolling(false)
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)

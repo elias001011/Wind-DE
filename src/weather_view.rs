@@ -88,13 +88,13 @@ impl Sky {
         title.set_hexpand(true);
         head.append(&back);
         head.append(&title);
-        page.append(&head);
-        let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).build();
-        page.append(&gtk::ScrolledWindow::builder().child(&body).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
-        // Folga para a barra de rolagem não passar por cima dos cartões.
-        body.set_margin_end(px(12));
         let credit = gtk::Button::builder().css_classes(["weather-credit"]).halign(gtk::Align::End).focus_on_click(false).build();
-        page.append(&credit);
+        head.append(&credit);
+        page.append(&head);
+        let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(8)).build();
+        // A previsão normal cabe sem rolar. Em telas baixas, com texto maior ou alertas adicionais,
+        // mantém-se a rolagem para não esconder informações.
+        page.append(&gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&body).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
 
         let me = Rc::new(Sky {
             root,
@@ -480,7 +480,7 @@ impl Sky {
                 col.append(&centered(&format!("{:.0}", h.wind), "weather-dim"));
                 line.append(&col);
             }
-            let scroll = gtk::ScrolledWindow::builder().child(&line).vscrollbar_policy(gtk::PolicyType::Never).focusable(true).build();
+            let scroll = gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&line).vscrollbar_policy(gtk::PolicyType::Never).focusable(true).build();
             scroll.update_property(&[gtk::accessible::Property::Label(tr("Próximas horas"))]);
             scroll.add_controller(sideways(&scroll));
             card.append(&scroll);
@@ -490,7 +490,7 @@ impl Sky {
         if !days.is_empty() {
             let card = section();
             card.append(&ui::label(tr("Próximos dias"), "weather-head-text"));
-            let grid = gtk::Grid::builder().column_spacing(px(18)).row_spacing(px(7)).build();
+            let grid = gtk::Grid::builder().column_spacing(px(18)).row_spacing(px(4)).build();
             for (i, d) in days.into_iter().enumerate() {
                 let name = if r.is_today(d.at, t) { tr("Hoje") } else { tr(NAMES[r.local(d.at).0 as usize - 1]) };
                 let (icon, sky) = sky(d.code, true);
@@ -539,7 +539,7 @@ fn hour(r: &Report, h: &Hour, size: i32) -> gtk::Box {
 }
 
 fn section() -> gtk::Box {
-    gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(10)).css_classes(["weather-card"]).build()
+    gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(7)).css_classes(["weather-card"]).build()
 }
 
 fn centered(text: &str, class: &str) -> gtk::Label {
