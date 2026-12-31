@@ -76,6 +76,12 @@ In the dock: click opens, minimizes or brings back; middle-click opens another w
 
 A downloaded program joins "Open file location" and "Uninstall" if its shortcut in `~/.local/share/applications` has `X-Wind-Caminho` (the file or folder), `X-Wind-Remover` (the command that removes it without asking) and, if there are any, `X-Wind-Dados` (the folders that are only its own, separated by `;`, deleted when the command gets `--dados`).
 
+## Recent projects
+
+Right-click a folder found by search or on the desktop and choose **Open project in VS Code** to open it in the installed editor, or **Open project in terminal** to start the terminal in that folder. Nothing installs itself. Nemo on Wind OS offers the same two actions when you right-click a folder.
+
+After opening a project, **Recent projects** appears in the Start menu's app list. It remembers up to eight local folders and the last tool selected for each. Forgetting a project or clearing the list removes only these shortcuts, not your files. The private list stays in Wind's preferences and is excluded from error reports; no project indexing or network access occurs.
+
 ## What only downloads when you use it
 
 | Where | What it downloads |
