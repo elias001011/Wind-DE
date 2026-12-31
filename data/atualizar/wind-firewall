@@ -1,0 +1,187 @@
+#!/usr/bin/python3 -I
+"""Firewall de entrada da Wind. Argumentos fixos; não recebe regras de fora."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+NFT = "/usr/sbin/nft"
+SYSTEMCTL = "/usr/bin/systemctl"
+UNIT = "wind-firewall.service"
+RULES = "/usr/lib/wind/wind-firewall.nft"
+TABLE = "wind_firewall"
+MANAGERS = ("nftables.service", "ufw.service", "firewalld.service", "shorewall.service", "shorewall6.service")
+COMMENTS = ["wind:loopback", "wind:established", "wind:invalid", "wind:icmp", "wind:icmp6", "wind:dhcp4", "wind:dhcp6"]
+VERDICTS = ["accept", "accept", "drop", "accept", "accept", "accept", "accept"]
+
+
+def cmd(*args, timeout=8):
+    return subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                          env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}, timeout=timeout)
+
+
+def is_external_manager():
+    if any(l in ("active", "activating", "reloading") for l in cmd(SYSTEMCTL, "is-active", *MANAGERS).stdout.splitlines()):
+        return True
+    if any(l in ("enabled", "enabled-runtime", "linked", "linked-runtime") for l in cmd(SYSTEMCTL, "is-enabled", *MANAGERS).stdout.splitlines()):
+        return True
+    # A configuração da UFW também pode estar ligada sem a unidade em execução.
+    ufw = Path("/etc/ufw/ufw.conf")
+    if ufw.is_file() and any(l.strip().lower() == "enabled=yes" for l in ufw.read_text().splitlines()):
+        return True
+    return False
+
+
+def legacy_rules():
+    # iptables-legacy não aparece no JSON do nftables.
+    for tables, p in (("/proc/net/ip_tables_names", "/usr/sbin/iptables-legacy-save"),
+                      ("/proc/net/ip6_tables_names", "/usr/sbin/ip6tables-legacy-save")):
+        f = Path(tables)
+        if not f.is_file() or not f.read_text().strip():
+            continue
+        if not Path(p).is_file():
+            return True
+        r = cmd(p)
+        if r.returncode:
+            # Não adivinha quando não consegue consultar.
+            raise OSError("Cannot inspect legacy filtering")
+        if any(l.startswith("-A ") or (l.startswith(":") and l.split()[1] != "ACCEPT") for l in r.stdout.splitlines()):
+            return True
+    return False
+
+
+def owns(objects):
+    """Reconhece somente a tabela simples da Wind; não apaga alterações alheias."""
+    tables = [o["table"] for o in objects if "table" in o]
+    chains = [o["chain"] for o in objects if "chain" in o]
+    rules = [o["rule"] for o in objects if "rule" in o]
+    if len(tables) != 1 or len(chains) != 1 or len(rules) != len(COMMENTS) or len(objects) != len(rules) + 2:
+        return False
+    if tables[0].get("flags"):
+        return False
+    c = chains[0]
+    if not (c.get("name") == "wind_input" and c.get("hook") == "input" and
+            c.get("type") == "filter" and c.get("policy") == "drop" and c.get("prio") == 0):
+        return False
+    return all(r.get("chain") == "wind_input" and r.get("comment") == mark and
+               verdict in (r.get("expr") or [{}])[-1]
+               for r, mark, verdict in zip(rules, COMMENTS, VERDICTS))
+
+
+def classify(data, external):
+    our, others = [], False
+    for o in data["nftables"]:
+        if "metainfo" in o:
+            continue
+        obj = next(iter(o.values()))
+        if isinstance(obj, dict) and obj.get("family") == "inet" and (
+            obj.get("table") == TABLE or ("table" in o and obj.get("name") == TABLE)
+        ):
+            our.append(o)
+        else:
+            others = True
+    if our:
+        if not owns(our):
+            return "external"
+        return "on_external" if external or others else "on"
+    return "external" if external or others else "off"
+
+
+def status():
+    try:
+        external = is_external_manager() or legacy_rules()
+        if not Path(NFT).is_file():
+            return "external" if external else "missing"
+        r = cmd(NFT, "-a", "-j", "list", "ruleset")
+        if r.returncode:
+            if any(t in r.stderr for t in ("Operation not supported", "Protocol not supported", "Address family not supported")):
+                return "unsupported"
+            return "error"
+        return classify(json.loads(r.stdout), external)
+    except (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, subprocess.SubprocessError):
+        return "error"
+
+
+def load_rules():
+    s = status()
+    if s == "on":
+        return True
+    if s != "off":
+        return False
+    # create, e não add: falha se alguém criar a tabela entre a leitura e a mudança.
+    r = cmd(NFT, "-f", RULES)
+    return r.returncode == 0 and status() in ("on", "on_external")
+
+
+def remove_rules():
+    # Não usa flush ruleset nem uma regra vinda do ambiente ou de argumentos.
+    try:
+        r = cmd(NFT, "-a", "-j", "list", "ruleset")
+        if r.returncode:
+            return False
+        data = json.loads(r.stdout)["nftables"]
+        our = [o for o in data if isinstance(obj := next(iter(o.values())), dict) and
+               obj.get("family") == "inet" and (obj.get("table") == TABLE or ("table" in o and obj.get("name") == TABLE))]
+        if not our:
+            return True
+        if not owns(our):
+            return False
+        handle = next(o["table"]["handle"] for o in our if "table" in o)
+        if not isinstance(handle, int) or handle <= 0:
+            return False
+        return cmd(NFT, "delete", "table", "inet", "handle", str(handle)).returncode == 0
+    except (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, subprocess.SubprocessError):
+        return False
+
+
+def switch(on):
+    # Serializa os dois pedidos humanos; o systemd serializa boot/stop.
+    # /run é do root; não usa /run/lock, que pode ser gravável por outras contas.
+    Path("/run/wind-firewall").mkdir(mode=0o700, exist_ok=True)
+    fd = os.open("/run/wind-firewall/lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, "r+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        s = status()
+        if on:
+            if s not in ("off", "on"):
+                return False
+            try:
+                r = cmd(SYSTEMCTL, "enable", "--now", UNIT, timeout=25)
+                if r.returncode == 0 and status() in ("on", "on_external"):
+                    return True
+            except (OSError, subprocess.SubprocessError):
+                pass
+            if s == "off":
+                cmd(SYSTEMCTL, "disable", "--now", UNIT, timeout=25)
+            return False
+        if s not in ("off", "on", "on_external"):
+            return False
+        r = cmd(SYSTEMCTL, "disable", "--now", UNIT, timeout=25)
+        # Pode ter ficado uma tabela nossa carregada sem a unidade ativa.
+        return r.returncode == 0 and remove_rules()
+
+
+if __name__ == "__main__":
+    # Cada ação tem uma autorização própria; a consulta não pode aceitar opções.
+    if os.geteuid() != 0 or len(sys.argv) != 2:
+        sys.exit(2)
+    os.umask(0o077)
+    ação = sys.argv[1]
+    try:
+        if ação == "status":
+            print(status())
+            sys.exit(0)
+        elif ação == "enable":
+            sys.exit(0 if switch(True) else 1)
+        elif ação == "disable":
+            sys.exit(0 if switch(False) else 1)
+        elif ação == "boot":
+            sys.exit(0 if load_rules() else 1)
+        elif ação == "stop":
+            sys.exit(0 if remove_rules() else 1)
+        else:
+            sys.exit(2)
+    except (OSError, subprocess.SubprocessError):
+        sys.exit(1)

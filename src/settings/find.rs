@@ -14,7 +14,7 @@ pub struct Found {
 }
 
 /// Página, e o que as pessoas escrevem quando querem chegar nela. Cada item é procurado do começo de uma palavra dele.
-const WORDS: [(&str, &str); 20] = [
+const WORDS: [(&str, &str); 21] = [
     (
         "aparencia",
         "tema claro escuro preto, cor de destaque, fonte, letra, papel de parede, plano de fundo, animações, personalizar, \
@@ -51,9 +51,10 @@ const WORDS: [(&str, &str); 20] = [
     ("contas", "usuário, senha, foto, nome, nextcloud, nuvem, user, accounts, password, picture, cloud"),
     ("impressoras", "imprimir, scanner, printers, printing"),
     ("celular", "telefone, android, kde connect, phone, mobile"),
+    ("seguranca", "segurança, firewall, rede, proteção, conexões, security, firewall, network, protection, connections"),
     (
         "armazenamento",
-        "disco, espaço, lixeira, limpar, limpeza, swap, memória virtual, storage, disk, space, trash, clean up, virtual memory",
+        "disco, espaço, saúde, smart, nvme, ssd, hdd, lixeira, limpar, limpeza, swap, memória virtual, storage, disk, health, space, trash, clean up, virtual memory",
     ),
     ("restauracao", "ponto de restauração, cópia do sistema, voltar, recuperar, backup, restore, snapshot, recovery"),
     ("atualizacoes", "atualizar, firmware, versão nova, updates, upgrade"),

@@ -1,0 +1,22 @@
+[Unit]
+Description=Firewall da Wind
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+After=local-fs.target
+Conflicts=shutdown.target
+DefaultDependencies=no
+ConditionPathIsExecutable=/usr/sbin/nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/wind/wind-firewall boot
+ExecStop=/usr/lib/wind/wind-firewall stop
+TimeoutStartSec=30s
+TimeoutStopSec=20s
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

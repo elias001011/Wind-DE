@@ -51,6 +51,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         stop: Arc::default(),
     });
     root.append(&me.disks);
+    root.append(&super::health::build());
     let card = Card::new();
     card.0.set_margin_top(px(14));
     card.add(&me.clean);

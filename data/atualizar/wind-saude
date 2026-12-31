@@ -1,0 +1,117 @@
+#!/usr/bin/python3 -I
+"""Lê a saúde dos discos físicos uma vez. Nunca recebe nomes de dispositivos."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+
+SMART = "/usr/sbin/smartctl"
+
+
+def devices():
+    for b in sorted(Path("/sys/class/block").glob("*")):
+        # Discos ATA/SCSI e NVMe. Nenhum volume lógico, partição, loop ou zram.
+        if not re.fullmatch(r"(?:sd[a-z]+|nvme[0-9]+n[0-9]+)", b.name) or not (b / "device").exists() or (b / "partition").exists():
+            continue
+        dev = Path("/dev") / b.name
+        try:
+            if stat.S_ISBLK(dev.stat().st_mode):
+                yield b, dev
+        except OSError:
+            pass
+
+
+def number(value):
+    return value if type(value) is int else None
+
+
+def parse(data, code):
+    """A saúde que o aparelho declarou, separada dos problemas de leitura."""
+    health = data.get("smart_status", {}).get("passed")
+    supported = data.get("smart_support", {})
+    nvme = data.get("nvme_smart_health_information_log", {})
+    warning = number(nvme.get("critical_warning"))
+    wear = number(nvme.get("percentage_used"))
+    if wear is not None and wear < 0:
+        wear = None
+    spare = number(nvme.get("available_spare"))
+    threshold = number(nvme.get("available_spare_threshold"))
+    # Nunca confunde uma leitura que não conseguiu abrir o disco com um
+    # dispositivo que disse estar falhando (bits 3 e 4 do smartctl).
+    if health is False or (code & 24) or warning not in (None, 0) or (wear is not None and wear >= 100) or (
+        spare is not None and threshold is not None and spare < threshold
+    ):
+        estado = "warning"
+    elif code == 3 and health is None and (
+        any(x in str(data.get("power_mode", "")).upper() for x in ("STANDBY", "SLEEP")) or
+        any(x in str(data.get("smartctl", {}).get("messages", [])).upper() for x in ("STANDBY", "SLEEP"))
+    ):
+        estado = "sleeping"
+    elif health is True or warning == 0:
+        estado = "partial" if code & 7 else "healthy"
+    elif supported.get("available") is False or supported.get("enabled") is False:
+        estado = "unsupported"
+    else:
+        estado = "unavailable"
+    temp = number(data.get("temperature", {}).get("current"))
+    if temp is None:
+        temp = number(nvme.get("temperature"))
+    return {"state": estado, "temperature": temp, "wear": wear}
+
+
+def query(b, dev):
+    # -n standby,3 pede ao smartctl que não acorde o prato se puder saber
+    # o estado de energia. NVMe não implementa essa opção ATA/SCSI.
+    args = [SMART, "--json", "-i", "-H", "-A"]
+    if b.name.startswith("sd"):
+        args += ["-n", "standby,3"]
+    try:
+        r = subprocess.run([*args, str(dev)], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=8,
+                           env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"})
+        if r.returncode < 0:
+            raise ValueError
+        data = json.loads(r.stdout)
+        result = parse(data, r.returncode)
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        data, result = {}, {"state": "unavailable", "temperature": None, "wear": None}
+    # Só o que aparece na tela. Não devolve números de série, logs, nome
+    # do dispositivo de passagem ou a resposta completa do smartctl.
+    model = data.get("model_name") or data.get("product")
+    if not isinstance(model, str):
+        try:
+            model = (b / "device/model").read_text().strip()
+        except OSError:
+            model = b.name
+    result["name"] = b.name
+    result["model"] = "".join(c for c in model.strip()[:100] if c.isprintable()) or b.name
+    return result
+
+
+if __name__ == "__main__":
+    if os.geteuid() != 0 or len(sys.argv) != 1:
+        sys.exit(2)
+    # Uma consulta de cada vez, para uma segunda janela não disputar com a
+    # primeira nem ler os discos de novo enquanto ainda estão sendo lidos.
+    os.umask(0o077)
+    Path("/run/wind-saude").mkdir(mode=0o700, exist_ok=True)
+    fd = os.open("/run/wind-saude/lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, "r+") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(json.dumps({"status": "busy", "disks": []}))
+            sys.exit(0)
+        # Sem serviço, agendamento ou consulta periódica.
+        from itertools import islice
+        found = list(islice(devices(), 17))
+        if not found:
+            result = {"status": "none", "disks": []}
+        elif not Path(SMART).is_file():
+            result = {"status": "missing", "disks": []}
+        else:
+            result = {"status": "limited" if len(found) > 16 else "ok", "disks": [query(b, d) for b, d in found[:16]]}
+        print(json.dumps(result))

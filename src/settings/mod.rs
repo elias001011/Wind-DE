@@ -12,6 +12,7 @@ mod energy;
 mod flatpaks;
 pub mod find;
 mod games;
+mod health;
 mod input;
 mod keys;
 mod look;
@@ -22,6 +23,7 @@ mod phone;
 mod printers;
 pub mod restore;
 mod screen;
+mod security;
 mod sound;
 mod startup;
 mod storage;
@@ -58,7 +60,7 @@ struct Entry {
 }
 
 /// Páginas, na ordem da barra lateral. São montadas só quando aparecem.
-const PAGES: [Entry; 19] = [
+const PAGES: [Entry; 20] = [
     Entry { id: "aparencia", icon: "palette", title: "Aparência", build: look::build },
     Entry { id: "dock", icon: "dock", title: "Dock", build: dock::build },
     Entry { id: "menu", icon: "grid", title: "Menu iniciar", build: menu::build },
@@ -74,6 +76,7 @@ const PAGES: [Entry; 19] = [
     Entry { id: "contas", icon: "user", title: "Contas", build: online::build },
     Entry { id: "impressoras", icon: "printer", title: "Impressoras", build: printers::build },
     Entry { id: "celular", icon: "phone", title: "Celular", build: phone::build },
+    Entry { id: "seguranca", icon: "shield", title: "Segurança", build: security::build },
     Entry { id: "armazenamento", icon: "disk", title: "Armazenamento", build: storage::build },
     Entry { id: "restauracao", icon: "history", title: "Restauração", build: restore::build },
     Entry { id: "atualizacoes", icon: "restart", title: "Atualizações", build: updates::build },

@@ -51,6 +51,11 @@ esta() {
 
 # Sem isto o computador não liga ou não tem o básico.
 do_sistema() {
+    # A ferramenta precisa continuar presente se a pessoa ligou o firewall.
+    # Assim a janela de aplicativos não deixa uma tabela carregada sem como desligá-la.
+    if [ "${1%%:*}" = nftables ] && { systemctl is-active --quiet wind-firewall.service || systemctl is-enabled --quiet wind-firewall.service; }; then
+        return 0
+    fi
     case "$1" in linux-image* | linux-headers* | linux-modules* | linux-base* | firmware-* | grub* | shim-* | *-microcode) return 0 ;; esac
     case "$(dpkg-query -W -f '${Essential}/${Protected}/${Priority}' "$1" 2>/dev/null)" in
     yes/* | */yes/* | */required | */important | "") return 0 ;;
@@ -220,7 +225,7 @@ esac
 
 case "$1" in
 instalar)
-    dormir= novos= jogo_novo=
+    dormir= novos= jogo_novo= smart_mascara=
     case "$2" in
     luz) pacotes="wlsunset" ;;
     gravador) pacotes="wf-recorder" ;;
@@ -232,6 +237,20 @@ instalar)
         dormir="cups avahi-daemon"
         ;;
     vpn) pacotes="network-manager-openvpn" ;;
+    firewall) pacotes="nftables" ;;
+    saude)
+        pacotes="smartmontools"
+        # O smartd do Debian seria iniciado na primeira instalação. A Wind
+        # só pede smartctl com a página aberta, sem monitoramento contínuo.
+        if [ "$(dpkg-query -W -f '${db:Status-Status}' smartmontools 2>/dev/null)" != installed ]; then
+            case "$(systemctl is-enabled smartmontools.service 2>/dev/null)" in
+            masked | masked-runtime) smart_mascara=manter ;;
+            *) systemctl mask --quiet smartmontools.service || exit 1
+               smart_mascara=1
+               ;;
+            esac
+        fi
+        ;;
     leitor) pacotes="orca speech-dispatcher speech-dispatcher-espeak-ng" ;;
     mangohud)
         pacotes="mangohud"
@@ -250,7 +269,17 @@ instalar)
         [ "$(dpkg-query -W -f '${db:Status-Status}' "$s" 2>/dev/null)" = installed ] || novos="$novos $s"
     done
     # As listas podem estar velhas: procura de novo só se faltar algo.
+    smart_fim() {
+        [ -z "$smart_mascara" ] || {
+            [ "$smart_mascara" != 1 ] || systemctl unmask --quiet smartmontools.service
+            systemctl disable --now --quiet smartmontools.service
+        }
+    }
+    trap smart_fim EXIT
     apt install --no-install-recommends $pacotes || { apt update; apt install --no-install-recommends $pacotes; } || exit 1
+    smart_fim || exit 1
+    smart_mascara=
+    trap - EXIT
     # Serviços que chegam agora não ligam com o computador: dormem até alguém precisar deles.
     [ ! -d /run/systemd/system ] || for s in $novos; do
         systemctl disable --now "$s.service"

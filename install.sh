@@ -69,7 +69,9 @@ install -Dm644 data/pam/wind-bloqueio -t "$d/etc/pam.d"
 install -Dm644 data/portal/wind-portals.conf -t "$d/usr/share/xdg-desktop-portal"
 install -Dm644 data/portal/Wind -t "$d/etc/xdg/xdg-desktop-portal-wlr"
 install -Dm644 data/portal/wind.portal -t "$d/usr/share/xdg-desktop-portal/portals"
-install -Dm755 data/atualizar/wind-atualizar data/atualizar/wind-sistema -t "$d/usr/lib/wind"
+install -Dm755 data/atualizar/wind-atualizar data/atualizar/wind-sistema data/atualizar/wind-firewall data/atualizar/wind-saude -t "$d/usr/lib/wind"
+install -Dm644 data/atualizar/wind-firewall.nft -t "$d/usr/lib/wind"
+install -Dm644 data/systemd/wind-firewall.service -t "$d/usr/lib/systemd/system"
 install -Dm644 data/atualizar/io.github.elias001011.wind.policy -t "$d/usr/share/polkit-1/actions"
 
 # De onde vêm as versões novas. Só existe depois de criada a chave que assina os pacotes (publicar/LEIA-ME.md).

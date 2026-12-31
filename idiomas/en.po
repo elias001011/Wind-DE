@@ -4081,3 +4081,102 @@ msgstr "Undo changes on this page"
 
 msgid "Alterações desta página desfeitas."
 msgstr "Changes on this page were undone."
+
+msgid "Segurança"
+msgstr "Security"
+
+msgid "Consultando o estado…"
+msgstr "Checking status…"
+
+msgid "Consultar novamente"
+msgstr "Check again"
+
+msgid "Este sistema não oferece suporte ao firewall nftables."
+msgstr "This system does not support the nftables firewall."
+
+msgid "Firewall"
+msgstr "Firewall"
+
+msgid "Firewall da Wind desligado."
+msgstr "Wind firewall off."
+
+msgid "Firewall da Wind ligado."
+msgstr "Wind firewall on."
+
+msgid "Instalar"
+msgstr "Install"
+
+msgid "Instale o nftables para usar o firewall da Wind."
+msgstr "Install nftables to use the Wind firewall."
+
+msgid "Não consegui consultar o estado do firewall."
+msgstr "Could not read the firewall status."
+
+msgid "Não consegui mudar o firewall."
+msgstr "Could not change the firewall."
+
+msgid "O firewall da Wind está ligado; há outras regras no sistema."
+msgstr "The Wind firewall is on; other system rules are present."
+
+msgid "Outro firewall ou regras próprias já existem. A Wind não muda essas regras."
+msgstr "Another firewall or custom rules are present. Wind leaves those rules alone."
+
+msgid "Quando ligado, bloqueia novas conexões de entrada, inclusive IPv6. Seus acessos à internet continuam; compartilhamentos de arquivos e outros serviços locais podem precisar de ajustes."
+msgstr "When on, it blocks new incoming connections, including IPv6. Internet access continues; file sharing and other local services may need changes."
+
+msgid "Atenção: o disco relatou problemas"
+msgstr "Warning: the disk reported problems"
+
+msgid "Consultando…"
+msgstr "Checking…"
+
+msgid "Em repouso; não foi acordado"
+msgstr "In standby; not woken"
+
+msgid "Este disco não oferece dados SMART ativos"
+msgstr "This disk does not provide active SMART data"
+
+msgid "Guarde uma cópia dos seus arquivos importantes e confira o disco. O SMART não garante que um disco saudável nunca falhe."
+msgstr "Back up your important files and check the disk. SMART does not guarantee that a healthy disk will never fail."
+
+msgid "Instale a ferramenta de saúde dos discos. Nenhum monitor fica aberto."
+msgstr "Install the disk health tool. No monitor stays running."
+
+msgid "Leitura sob demanda"
+msgstr "On-demand reading"
+
+msgid "Mostrando os primeiros 16 discos."
+msgstr "Showing the first 16 disks."
+
+msgid "Nenhum disco físico com informações de saúde foi encontrado."
+msgstr "No physical disk with health information was found."
+
+msgid "Nenhum teste ou monitor em segundo plano é iniciado."
+msgstr "No tests or background monitors are started."
+
+msgid "Não consegui consultar a saúde dos discos."
+msgstr "Could not check disk health."
+
+msgid "Não consegui ler a saúde deste disco"
+msgstr "Could not read this disk's health"
+
+msgid "Outra consulta aos discos está em andamento."
+msgstr "Another disk health check is running."
+
+msgid "SMART"
+msgstr "SMART"
+
+msgid "Saúde dos discos"
+msgstr "Disk health"
+
+msgid "Sem falha prevista, mas parte dos dados não está disponível"
+msgstr "No failure predicted, but some information is unavailable"
+
+msgid "Sem sinais de falha"
+msgstr "No signs of failure"
+
+msgid "{} °C"
+msgstr "{} °C"
+
+msgid "{}% da vida útil estimada consumida"
+msgstr "{}% of estimated life used"

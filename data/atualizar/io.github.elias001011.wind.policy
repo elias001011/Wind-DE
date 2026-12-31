@@ -171,4 +171,55 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">restauracao</annotate>
   </action>
+  <action id="io.github.elias001011.wind.firewall-status">
+    <description>Read firewall status</description>
+    <description xml:lang="pt">Consultar o firewall</description>
+    <message>Wind wants to read the firewall status.</message>
+    <message xml:lang="pt">A Wind quer consultar o estado do firewall.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">status</annotate>
+  </action>
+  <action id="io.github.elias001011.wind.firewall-enable">
+    <description>Enable the Wind firewall</description>
+    <description xml:lang="pt">Ligar o firewall da Wind</description>
+    <message>Wind wants to enable its firewall for incoming connections.</message>
+    <message xml:lang="pt">A Wind quer ligar seu firewall para conexões de entrada.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">enable</annotate>
+  </action>
+  <action id="io.github.elias001011.wind.firewall-disable">
+    <description>Disable the Wind firewall</description>
+    <description xml:lang="pt">Desligar o firewall da Wind</description>
+    <message>Wind wants to disable its firewall.</message>
+    <message xml:lang="pt">A Wind quer desligar seu firewall.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-firewall</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">disable</annotate>
+  </action>
+  <action id="io.github.elias001011.wind.disk-health">
+    <description>Read disk health</description>
+    <description xml:lang="pt">Consultar a saúde dos discos</description>
+    <message>Wind wants to read health information from physical disks.</message>
+    <message xml:lang="pt">A Wind quer consultar a saúde dos discos físicos.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-saude</annotate>
+  </action>
 </policyconfig>
