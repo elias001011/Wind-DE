@@ -260,7 +260,7 @@ impl Recorder {
         if self.cancelled.get() || (r.sound && r.mic && mix.is_none()) {
             let _ = std::fs::remove_file(&file);
             if let Some(m) = mix { m.close().await; }
-            if !self.cancelled.get() { self.say(tr("A gravação parou antes da hora. Confira o espaço em disco e tente de novo.")); }
+            if !self.cancelled.get() { self.say(tr("Não consegui combinar o som do computador e o microfone.")); }
             return;
         }
         let sound = match (r.sound, r.mic) {
@@ -274,7 +274,7 @@ impl Recorder {
         if !r.pointer && proxy.is_none() {
             let _ = std::fs::remove_file(&file);
             if let Some(m) = mix { m.close().await; }
-            return self.say(tr("A gravação parou antes da hora. Confira o espaço em disco e tente de novo."));
+            return self.say(tr("Não consegui gravar sem mostrar o ponteiro."));
         }
         let (x, y, w, h) = even(r.region);
         let all = encoders();

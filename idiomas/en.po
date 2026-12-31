@@ -4342,3 +4342,9 @@ msgstr "Could not verify mount points."
 
 msgid "Desmonte os sistemas de arquivos dentro da pasta do ambiente antes de apagá-la."
 msgstr "Unmount filesystems inside the environment folder before deleting it."
+
+msgid "Não consegui combinar o som do computador e o microfone."
+msgstr "Could not combine computer audio and microphone."
+
+msgid "Não consegui gravar sem mostrar o ponteiro."
+msgstr "Could not record without showing the pointer."
