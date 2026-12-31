@@ -66,11 +66,40 @@ pub fn takes_files(config: &Config) -> bool {
 
 /// Cria o atalho de um aplicativo. Se já houver um, troca por este.
 pub fn shortcut(file: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let at = folder().ok_or(std::io::ErrorKind::NotFound)?.join(file.file_name().unwrap_or_default());
+    shortcut_in(&folder().ok_or(std::io::ErrorKind::NotFound)?, file)
+}
+
+fn shortcut_in(dir: &Path, file: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let name = file.file_name().and_then(|n| n.to_str()).ok_or(std::io::ErrorKind::InvalidInput)?;
+    let original = dir.join(name);
+    let ours = original.symlink_metadata().is_ok_and(|m| m.is_file())
+        && images::read_regular(&original, 1024 * 1024).is_some_and(|t| String::from_utf8_lossy(&t).lines().any(|l| l == MARK));
+    let target = if ours { original } else { dir.join(free_in(dir, name)) };
     let text = std::fs::read_to_string(file)?.replacen("[Desktop Entry]\n", &format!("[Desktop Entry]\n{MARK}\n"), 1);
-    std::fs::write(&at, text)?;
-    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755))
+    let temp = dir.join(format!(".wind-{}.desktop", glib::uuid_string_random()));
+    let mut out = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o755).open(&temp)?;
+    let result = out.write_all(text.as_bytes()).and_then(|_| {
+        drop(out);
+        if ours { std::fs::rename(&temp, &target) } else { rename_new(&temp, &target) }
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+    }
+    result
+}
+
+/// Linux: nunca substituir o destino se outro processo acabou de criá-lo.
+fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = std::ffi::CString::new(from.as_os_str().as_bytes())?;
+    let to = std::ffi::CString::new(to.as_os_str().as_bytes())?;
+    if unsafe { libc::renameat2(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), libc::RENAME_NOREPLACE) } == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
 }
 
 /// O aplicativo saiu: o atalho que a Wind criou para ele sai também.
@@ -134,7 +163,7 @@ fn rename(at: &Path, name: &str) -> std::io::Result<()> {
     if to.symlink_metadata().is_ok() {
         return Err(std::io::Error::other(tr("Já existe algo com esse nome.")));
     }
-    std::fs::rename(at, to)
+    rename_new(at, &to)
 }
 
 /// Põe na área de trabalho o que um aplicativo de arquivos copiou ou recortou. Devolve os nomes que não deram certo.
@@ -159,16 +188,22 @@ fn paste_in(dir: &Path, text: &str) -> Vec<String> {
         }
         let to = dir.join(free_in(dir, &name));
         // Uma pasta não cabe dentro dela mesma.
-        let done = if dir.starts_with(&from) {
+        let real_dir = from.symlink_metadata().is_ok_and(|m| m.is_dir());
+        let inside = real_dir && match (dir.canonicalize(), from.canonicalize()) {
+            (Ok(d), Ok(f)) => d.starts_with(f),
+            _ => true,
+        };
+        let done = if inside {
             false
-        } else if cut && std::fs::rename(&from, &to).is_ok() {
+        } else if cut && rename_new(&from, &to).is_ok() {
             true
+        } else if copy(&from, &to).is_err() {
+            false
+        } else if cut {
+            // Se não foi possível tirar da origem, não diga que o recorte terminou.
+            if real_dir { std::fs::remove_dir_all(&from).is_ok() } else { std::fs::remove_file(&from).is_ok() }
         } else {
-            let copied = copy(&from, &to).is_ok();
-            if copied && cut {
-                let _ = if from.is_dir() && !from.is_symlink() { std::fs::remove_dir_all(&from) } else { std::fs::remove_file(&from) };
-            }
-            copied
+            true
         };
         if !done {
             left.push(name);
@@ -193,7 +228,14 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
     if !m.is_file() {
         return Err(std::io::ErrorKind::Unsupported.into());
     }
-    std::fs::copy(from, to).map(|_| ())
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut input = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(from)?;
+    if !input.metadata()?.is_file() {
+        return Err(std::io::ErrorKind::Unsupported.into());
+    }
+    let mut output = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(to)?;
+    std::io::copy(&mut input, &mut output)?;
+    output.set_permissions(m.permissions())
 }
 
 fn trash() -> PathBuf {
@@ -486,6 +528,27 @@ mod tests {
         rename(&app, "Meus arquivos").unwrap();
         assert_eq!(std::fs::read_to_string(&app).unwrap(), "[Desktop Entry]\nName=Meus arquivos\nExec=x\n");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn shortcut_and_copy_do_not_overwrite_links_or_existing_files() {
+        let root = std::env::temp_dir().join(format!("wind-safe-shortcut-{}", glib::uuid_string_random()));
+        let dest = root.join("desktop");
+        std::fs::create_dir_all(&dest).unwrap();
+        let source = root.join("app.desktop");
+        let victim = root.join("victim");
+        std::fs::write(&source, "[Desktop Entry]\nName=App\n").unwrap();
+        std::fs::write(&victim, "keep").unwrap();
+        std::os::unix::fs::symlink(&victim, dest.join("app.desktop")).unwrap();
+        shortcut_in(&dest, &source).unwrap();
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+        assert!(dest.join("app (2).desktop").is_file());
+        assert!(copy(&source, &victim).is_err());
+        assert!(rename_new(&source, &victim).is_err());
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+        std::os::unix::fs::symlink(&dest, root.join("alias")).unwrap();
+        assert_eq!(paste_in(&root.join("alias"), &format!("copy\nfile://{}", root.display())), [root.file_name().unwrap().to_str().unwrap()]);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
