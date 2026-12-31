@@ -27,7 +27,8 @@ pub struct Paint {
 }
 
 fn shape(stroke: &str, fill: &str) -> Shape {
-    Shape { stroke: stroke.into(), fill: fill.into(), ..Default::default() }
+    // GSK can reject a trailing space after a closed path (e.g. an optional battery badge).
+    Shape { stroke: stroke.trim().into(), fill: fill.trim().into(), ..Default::default() }
 }
 
 /// Desenho cheio, com os cantos arredondados pelo próprio traço.
@@ -35,14 +36,15 @@ fn solid(path: &str) -> Shape {
     shape(path, path)
 }
 
-const SPEAKER: &str = "M3 8.5 H7 L12 4.5 V19.5 L7 15.5 H3 Z";
-const VOLUME_INNER: &str = "M15.2 8.5 A4.9 4.9 0 0 1 15.2 15.5";
-const VOLUME_OUTER: &str = "M18 5.5 A9 9 0 0 1 18 18.5";
+// Small system glyphs use the drawing area, not just the same widget allocation.
+const SPEAKER: &str = "M2.5 8 H6.5 L12 3.5 V20.5 L6.5 16 H2.5 Z";
+const VOLUME_INNER: &str = "M15.2 7.4 A6 6 0 0 1 15.2 16.6";
+const VOLUME_OUTER: &str = "M18 3.9 A10.2 10.2 0 0 1 18 20.1";
 const MIC: &str = "M12 3.5 A2.75 2.75 0 0 1 14.75 6.25 V11 A2.75 2.75 0 0 1 9.25 11 V6.25 A2.75 2.75 0 0 1 12 3.5 Z M6 11 A6 6 0 0 0 18 11 M12 17 V20.5 M9 20.5 H15";
-const WIFI: &str = "M3 9.5 A12.7 12.7 0 0 1 21 9.5 M6.1 12.9 A8.3 8.3 0 0 1 17.9 12.9 M9.2 16.1 A4 4 0 0 1 14.8 16.1";
-const WIFI_DOT: &str = "M13.4 19.2 A1.4 1.4 0 1 1 10.6 19.2 A1.4 1.4 0 1 1 13.4 19.2 Z";
+const WIFI: &str = "M2.5 8.8 A13.4 13.4 0 0 1 21.5 8.8 M5.8 12.5 A8.8 8.8 0 0 1 18.2 12.5 M9 16 A4.25 4.25 0 0 1 15 16";
+const WIFI_DOT: &str = "M13.5 20 A1.5 1.5 0 1 1 10.5 20 A1.5 1.5 0 1 1 13.5 20 Z";
 const BELL: &str =
-    "M6.2 10 A5.8 5.8 0 0 1 17.8 10 C17.8 14.2 19.8 15.6 19.8 17 H4.2 C4.2 15.6 6.2 14.2 6.2 10 Z M10 20 A2.2 2.2 0 0 0 14 20";
+    "M5.5 9.3 A6.5 6.5 0 0 1 18.5 9.3 C18.5 14.2 21 15.7 21 17.5 H3 C3 15.7 5.5 14.2 5.5 9.3 Z M9.8 20 A2.2 2.2 0 0 0 14.2 20";
 
 pub fn named(name: &str) -> Shape {
     match name {
@@ -63,17 +65,17 @@ pub fn named(name: &str) -> Shape {
         "lines" => shape("M6 7 H18 M6 12 H18 M6 17 H13", ""),
         "search" => shape("M17 10.75 A6.25 6.25 0 1 1 4.5 10.75 A6.25 6.25 0 1 1 17 10.75 Z M15.3 15.3 L20 20", ""),
         "wifi" => shape(WIFI, WIFI_DOT),
-        "wired" => shape("M9 4 H15 V9 H9 Z M4 15.5 H10 V20.5 H4 Z M14 15.5 H20 V20.5 H14 Z M12 9 V12.25 M7 15.5 V12.25 H17 V15.5", ""),
-        "offline" => shape("M20.5 12 A8.5 8.5 0 1 1 3.5 12 A8.5 8.5 0 1 1 20.5 12 Z M6 6 L18 18", ""),
+        "wired" => shape("M8.8 3 H15.2 V8.5 H8.8 Z M3 15.5 H9.5 V21 H3 Z M14.5 15.5 H21 V21 H14.5 Z M12 8.5 V12 M6.25 15.5 V12 H17.75 V15.5", ""),
+        "offline" => shape("M21.3 12 A9.3 9.3 0 1 1 2.7 12 A9.3 9.3 0 1 1 21.3 12 Z M5.4 5.4 L18.6 18.6", ""),
         "volume" => shape(&format!("{SPEAKER} {VOLUME_INNER} {VOLUME_OUTER}"), SPEAKER),
         "volume-low" => Shape { faint: VOLUME_OUTER.into(), ..shape(&format!("{SPEAKER} {VOLUME_INNER}"), SPEAKER) },
-        "volume-mute" => shape(&format!("{SPEAKER} M15.5 9 L21 15 M21 9 L15.5 15"), SPEAKER),
+        "volume-mute" => shape(&format!("{SPEAKER} M15.5 8 L21.8 16 M21.8 8 L15.5 16"), SPEAKER),
         "sun" => shape(
             "M15.75 12 A3.75 3.75 0 1 1 8.25 12 A3.75 3.75 0 1 1 15.75 12 Z M12 3 V5 M12 19 V21 M3 12 H5 M19 12 H21 M5.64 5.64 L7.05 7.05 M16.95 16.95 L18.36 18.36 M5.64 18.36 L7.05 16.95 M16.95 7.05 L18.36 5.64",
             "",
         ),
         "bluetooth" => shape("M7 7.5 L17 16.5 L12 21 V3 L17 7.5 L7 16.5", ""),
-        "energy" => shape("M13 3 L5.5 13.5 H11.5 L11 21 L18.5 10.5 H12.5 Z", ""),
+        "energy" => shape("M13 2.5 L3.3 13.5 H11 L10.8 21.5 L20.7 10.5 H13 Z", ""),
         "mic" => shape(MIC, ""),
         "mic-off" => shape(&format!("{MIC} M4 4 L20 20"), ""),
         "capture" => shape(
@@ -98,8 +100,8 @@ pub fn named(name: &str) -> Shape {
             "M10.4 5 A1.6 1.6 0 0 1 13.6 5 V9.4 L20.5 13.6 V15.6 L13.6 13.5 V17.8 L15.8 19.4 V21 L12 20 L8.2 21 V19.4 L10.4 17.8 V13.5 L3.5 15.6 V13.6 L10.4 9.4 Z",
             "",
         ),
-        "down" => shape("M5.5 9.5 L12 16 L18.5 9.5", ""),
-        "up" => shape("M5.5 15 L12 8.5 L18.5 15", ""),
+        "down" => shape("M3 7.5 L12 16.5 L21 7.5", ""),
+        "up" => shape("M3 16.5 L12 7.5 L21 16.5", ""),
         "bell" => shape(BELL, ""),
         "bell-off" => shape(&format!("{BELL} M4 4 L20 20"), ""),
         "window" => shape(
@@ -118,13 +120,13 @@ pub fn named(name: &str) -> Shape {
         "text" => shape("M3 18.5 L8 5.5 L13 18.5 M4.8 14 H11.2 M15 18.5 L18 10.5 L21 18.5 M16 16 H20", ""),
         "font" => shape("M5 7 V5 H19 V7 M12 5 V19 M9.5 19 H14.5", ""),
         "music" => shape(
-            "M9 17.5 V6 L19 4 V15.5 M9 17.5 a2.6 2.6 0 1 1 -5.2 0 a2.6 2.6 0 1 1 5.2 0 M19 15.5 a2.6 2.6 0 1 1 -5.2 0 a2.6 2.6 0 1 1 5.2 0",
+            "M8.7 18.3 V5 L21 2.8 V16.1 M8.7 18.3 a2.8 2.8 0 1 1 -5.6 0 a2.8 2.8 0 1 1 5.6 0 M21 16.1 a2.8 2.8 0 1 1 -5.6 0 a2.8 2.8 0 1 1 5.6 0",
             "",
         ),
         "hash" => shape("M5 9 H20 M4 15 H19 M10 4 L8 20 M16 4 L14 20", ""),
         "close" => shape("M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5", ""),
         "battery-low" => shape(
-            "M4.5 7.5 H18 A1.5 1.5 0 0 1 19.5 9 V15 A1.5 1.5 0 0 1 18 16.5 H4.5 A1.5 1.5 0 0 1 3 15 V9 A1.5 1.5 0 0 1 4.5 7.5 Z M22 10.8 V13.2 M11.25 9.6 V12.2 M11.25 14.3 V14.4",
+            "M4.5 5.5 H18 A1.5 1.5 0 0 1 19.5 7 V17 A1.5 1.5 0 0 1 18 18.5 H4.5 A1.5 1.5 0 0 1 3 17 V7 A1.5 1.5 0 0 1 4.5 5.5 Z M22 10.8 V13.2 M11.25 9.6 V12.2 M11.25 14.3 V14.4",
             "",
         ),
         "palette" => shape(
@@ -132,7 +134,7 @@ pub fn named(name: &str) -> Shape {
             "M8.8 12.6 A1.2 1.2 0 1 1 6.4 12.6 A1.2 1.2 0 1 1 8.8 12.6 Z M10.4 8.3 A1.2 1.2 0 1 1 8 8.3 A1.2 1.2 0 1 1 10.4 8.3 Z M14.9 7.1 A1.2 1.2 0 1 1 12.5 7.1 A1.2 1.2 0 1 1 14.9 7.1 Z M18.2 10.1 A1.2 1.2 0 1 1 15.8 10.1 A1.2 1.2 0 1 1 18.2 10.1 Z",
         ),
         "monitor" => shape(
-            "M5 4.5 H19 A1.7 1.7 0 0 1 20.7 6.2 V14.3 A1.7 1.7 0 0 1 19 16 H5 A1.7 1.7 0 0 1 3.3 14.3 V6.2 A1.7 1.7 0 0 1 5 4.5 Z M12 16 V20 M8.5 20 H15.5",
+            "M4.4 3.5 H19.6 A1.7 1.7 0 0 1 21.3 5.2 V14.3 A1.7 1.7 0 0 1 19.6 16 H4.4 A1.7 1.7 0 0 1 2.7 14.3 V5.2 A1.7 1.7 0 0 1 4.4 3.5 Z M12 16 V20.5 M8 20.5 H16",
             "",
         ),
         "play" => shape("M8.5 5.5 L18 12 L8.5 18.5 Z", "M8.5 5.5 L18 12 L8.5 18.5 Z"),
@@ -176,7 +178,7 @@ pub fn named(name: &str) -> Shape {
             "M5.5 4.5 H18.5 A1.5 1.5 0 0 1 20 6 V18 A1.5 1.5 0 0 1 18.5 19.5 H5.5 A1.5 1.5 0 0 1 4 18 V6 A1.5 1.5 0 0 1 5.5 4.5 Z M4 14.8 H20",
             "",
         ),
-        "layers" => shape("M12 3.8 L20 8.2 L12 12.6 L4 8.2 Z M4.5 12.4 L12 16.5 L19.5 12.4 M4.5 16.2 L12 20.3 L19.5 16.2", ""),
+        "layers" => shape("M12 2.6 L21.25 7.7 L12 12.8 L2.75 7.7 Z M3.25 12.2 L12 17 L20.75 12.2 M3.25 16.6 L12 21.4 L20.75 16.6", ""),
         "hide" => shape(
             "M9.9 5.6 A9 9 0 0 1 12 5.4 C17 5.4 20 9.6 20.8 12 A11 11 0 0 1 18.6 15.2 M14.3 14.5 A3.2 3.2 0 0 1 9.6 9.8 M6.6 7.2 A12 12 0 0 0 3.2 12 C4 14.4 7 18.6 12 18.6 A9 9 0 0 0 16.6 17.3 M4.5 4.5 L19.5 19.5",
             "",
@@ -236,12 +238,12 @@ pub fn named(name: &str) -> Shape {
         "plus" => shape("M12 5 V19 M5 12 H19", ""),
         "up-down" => shape("M7.5 9.5 L12 5 L16.5 9.5 M7.5 14.5 L12 19 L16.5 14.5", ""),
         "battery" => shape(
-            "M4.5 7.5 H18 A1.5 1.5 0 0 1 19.5 9 V15 A1.5 1.5 0 0 1 18 16.5 H4.5 A1.5 1.5 0 0 1 3 15 V9 A1.5 1.5 0 0 1 4.5 7.5 Z M22 10.8 V13.2 M7 10.2 V13.8 M10.8 10.2 V13.8",
+            "M4.5 5.5 H18 A1.5 1.5 0 0 1 19.5 7 V17 A1.5 1.5 0 0 1 18 18.5 H4.5 A1.5 1.5 0 0 1 3 17 V7 A1.5 1.5 0 0 1 4.5 5.5 Z M22 10.8 V13.2 M7 10.2 V13.8 M10.8 10.2 V13.8",
             "",
         ),
         "plug" => shape("M9 3.5 V8 M15 3.5 V8 M6.8 8 H17.2 V11.5 A4.2 4.2 0 0 1 13 15.7 H11 A4.2 4.2 0 0 1 6.8 11.5 Z M12 15.7 V20.5", ""),
         "laptop" => shape("M6.5 5.5 H17.5 A1.5 1.5 0 0 1 19 7 V15 H5 V7 A1.5 1.5 0 0 1 6.5 5.5 Z M3 18.5 H21 L19 15 H5 Z", ""),
-        "leaf" => shape("M5 19 C5 19 6.5 13.5 12.5 11 M6.4 16 C4.3 11 7.5 5 19 4.5 C19.6 13.5 14.5 19.5 6.4 16 Z", ""),
+        "leaf" => shape("M3 21 C3 21 6 13.5 13 10 M5 17 C2.3 10.5 6.3 3.2 21 2.8 C21.7 13.5 15.1 21.2 5 17 Z", ""),
         "gauge" => shape("M5.6 18 A8.7 8.7 0 1 1 18.4 18 M12 13 L15.6 8.8", ""),
         "scale" => shape("M4.5 10 V4.5 H10 M4.5 4.5 L10.5 10.5 M19.5 14 V19.5 H14 M19.5 19.5 L13.5 13.5", ""),
         "chip" => shape(
@@ -267,7 +269,7 @@ pub fn named(name: &str) -> Shape {
             "",
         ),
         "keyboard" => shape(
-            "M4.5 6.5 H19.5 A1.5 1.5 0 0 1 21 8 V16 A1.5 1.5 0 0 1 19.5 17.5 H4.5 A1.5 1.5 0 0 1 3 16 V8 A1.5 1.5 0 0 1 4.5 6.5 Z M6.8 10 H6.9 M10.2 10 H10.3 M13.7 10 H13.8 M17.1 10 H17.2 M8 14 H16",
+            "M4 5 H20 A1.5 1.5 0 0 1 21.5 6.5 V17.5 A1.5 1.5 0 0 1 20 19 H4 A1.5 1.5 0 0 1 2.5 17.5 V6.5 A1.5 1.5 0 0 1 4 5 Z M6.8 9 H6.9 M10.2 9 H10.3 M13.7 9 H13.8 M17.1 9 H17.2 M8 15 H16",
             "",
         ),
         "mouse" => shape("M12 3.5 A5.5 5.5 0 0 1 17.5 9 V15 A5.5 5.5 0 0 1 6.5 15 V9 A5.5 5.5 0 0 1 12 3.5 Z M12 7.5 V10.5", ""),
@@ -276,8 +278,8 @@ pub fn named(name: &str) -> Shape {
             "",
         ),
         "wifi-1" => Shape { faint: WIFI.into(), ..shape("", WIFI_DOT) },
-        "wifi-2" => Shape { faint: WIFI.into(), ..shape("M9.2 16.1 A4 4 0 0 1 14.8 16.1", WIFI_DOT) },
-        "wifi-3" => Shape { faint: WIFI.into(), ..shape("M6.1 12.9 A8.3 8.3 0 0 1 17.9 12.9 M9.2 16.1 A4 4 0 0 1 14.8 16.1", WIFI_DOT) },
+        "wifi-2" => Shape { faint: WIFI.into(), ..shape("M9 16 A4.25 4.25 0 0 1 15 16", WIFI_DOT) },
+        "wifi-3" => Shape { faint: WIFI.into(), ..shape("M5.8 12.5 A8.8 8.8 0 0 1 18.2 12.5 M9 16 A4.25 4.25 0 0 1 15 16", WIFI_DOT) },
         "next" => shape("M9.5 5.5 L16 12 L9.5 18.5", ""),
         "back" => shape("M14.5 5.5 L8 12 L14.5 18.5", ""),
         "check" => shape("M5 12.5 L10 17.5 L19 7", ""),
@@ -347,11 +349,11 @@ pub fn sky(name: &str) -> Shape {
 pub fn battery(percent: f64, charging: bool) -> Shape {
     let w = 13.0 * (percent / 100.0).clamp(0.04, 1.0);
     let outline =
-        "M4.5 7.5 H18 A1.5 1.5 0 0 1 19.5 9 V15 A1.5 1.5 0 0 1 18 16.5 H4.5 A1.5 1.5 0 0 1 3 15 V9 A1.5 1.5 0 0 1 4.5 7.5 Z M22 10.8 V13.2";
+        "M4.5 5.5 H18 A1.5 1.5 0 0 1 19.5 7 V17 A1.5 1.5 0 0 1 18 18.5 H4.5 A1.5 1.5 0 0 1 3 17 V7 A1.5 1.5 0 0 1 4.5 5.5 Z M22 10.8 V13.2";
     if charging {
         return shape(outline, "M12.4 8.6 L7.6 12.8 H10.9 L10.1 15.6 L14.9 11.3 H11.6 Z");
     }
-    shape(outline, &format!("M4.75 9.25 H{x} V14.75 H4.75 Z", x = 4.75 + w))
+    shape(outline, &format!("M4.75 7.25 H{x} V16.75 H4.75 Z", x = 4.75 + w))
 }
 
 /// Marca do modo de energia, distinta do raio de carregamento.
@@ -370,18 +372,18 @@ pub fn battery_indicator(percent: f64, charging: bool, mode: BatteryMode) -> Sha
         return battery(percent, false);
     }
     let w = 13.0 * (percent / 100.0).clamp(0.04, 1.0);
-    let outline = "M4.5 10 H18 A1.5 1.5 0 0 1 19.5 11.5 V17.5 A1.5 1.5 0 0 1 18 19 H4.5 A1.5 1.5 0 0 1 3 17.5 V11.5 A1.5 1.5 0 0 1 4.5 10 Z M22 13.3 V15.7";
+    let outline = "M4.5 10 H18 A1.5 1.5 0 0 1 19.5 11.5 V19.5 A1.5 1.5 0 0 1 18 21 H4.5 A1.5 1.5 0 0 1 3 19.5 V11.5 A1.5 1.5 0 0 1 4.5 10 Z M22 14.3 V16.7";
     let mark = match mode {
         BatteryMode::Normal => "",
         BatteryMode::Economy => "M11.5 7.2 C11.5 3.3 15.6 1.3 20.5 1.8 C20.5 6.3 16.4 8.8 11.5 7.2 Z M11.5 7.2 L17 4.5",
-        BatteryMode::Performance => "M11.7 5 L15.9 1.5 L20.1 5 M11.7 8 L15.9 4.5 L20.1 8",
+        BatteryMode::Performance => "M11.7 5.2 L15.9 1.8 L20.1 5.2 M11.7 8 L15.9 4.6 L20.1 8",
     };
     let bolt = match (charging, mode) {
         (false, _) => "",
         (true, BatteryMode::Normal) => "M13.1 1.3 L8.5 5.3 H11.6 L10.7 8.6 L15.5 4.5 H12.4 Z",
         (true, _) => "M6.1 1.3 L1.5 5.3 H4.6 L3.7 8.6 L8.5 4.5 H5.4 Z",
     };
-    shape(&format!("{outline} {mark}"), &format!("M4.75 11.75 H{x} V17.25 H4.75 Z {bolt}", x = 4.75 + w))
+    shape(&format!("{outline} {mark}"), &format!("M4.75 11.75 H{x} V19.25 H4.75 Z {bolt}", x = 4.75 + w))
 }
 
 #[cfg(test)]
@@ -397,7 +399,14 @@ mod battery_tests {
         assert_eq!(plain.stroke, battery(40.0, false).stroke);
         assert_ne!(eco.stroke, fast.stroke);
         assert_eq!(eco.stroke, charging.stroke);
-        assert!(charging.fill.starts_with(eco.fill.trim_end()));
+        assert!(charging.fill.starts_with(&eco.fill));
+        for mode in [BatteryMode::Normal, BatteryMode::Economy, BatteryMode::Performance] {
+            for charging in [false, true] {
+                let shape = battery_indicator(40.0, charging, mode);
+                assert_eq!(shape.stroke, shape.stroke.trim());
+                assert_eq!(shape.fill, shape.fill.trim());
+            }
+        }
         assert_ne!(eco.fill, battery_indicator(90.0, false, BatteryMode::Economy).fill);
     }
 }
@@ -502,5 +511,36 @@ impl Icon {
         *self.imp().faint.borrow_mut() = parse(&shape.faint);
         *self.imp().paint.borrow_mut() = shape.paint.iter().filter_map(|p| Some((p.clone(), parse(&p.path)?))).collect();
         self.queue_draw();
+    }
+}
+
+#[cfg(test)]
+mod shape_render_tests {
+    use super::*;
+
+    #[test]
+    fn system_glyphs_parse_with_gsk() {
+        let check = |name: &str, s: Shape| {
+            for path in [&s.stroke, &s.fill, &s.faint] {
+                if !path.is_empty() {
+                    assert!(gsk::Path::parse(path).is_ok(), "{name}: {path:?}");
+                }
+            }
+        };
+        for name in [
+            "wind", "layers", "wifi", "wifi-1", "wifi-2", "wifi-3", "offline", "wired",
+            "volume", "volume-low", "volume-mute", "bell", "bell-off", "music", "monitor",
+            "keyboard", "leaf", "energy", "up", "down", "battery", "battery-low",
+        ] {
+            check(name, named(name));
+        }
+        // A missing optional path must not make GSK drop the battery level.
+        for percent in [0.0, 40.0, 100.0] {
+            for charging in [false, true] {
+                for mode in [BatteryMode::Normal, BatteryMode::Economy, BatteryMode::Performance] {
+                    check("dynamic battery", battery_indicator(percent, charging, mode));
+                }
+            }
+        }
     }
 }

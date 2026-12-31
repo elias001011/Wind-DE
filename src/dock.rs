@@ -59,15 +59,17 @@ impl Dock {
         let window = ui::bar(app, "wind-dock");
         let shell = gtk::Box::builder().build();
         let pill = gtk::Box::builder().css_classes(["pill", "dock"]).build();
+        // Both launchers share the same optical size and follow bar scaling.
+        let launcher_size = 38;
         let start = gtk::ToggleButton::builder()
-            .child(&ui::bar_icon("wind", 38))
+            .child(&ui::bar_icon("wind", launcher_size))
             .css_classes(["dock-item", "start"])
             .tooltip_text(tr("Menu iniciar"))
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
             .build();
         let areas = gtk::ToggleButton::builder()
-            .child(&ui::bar_icon("layers", 28))
+            .child(&ui::bar_icon("layers", launcher_size))
             .css_classes(["dock-item", "start"])
             .tooltip_text(tr("Áreas de trabalho"))
             .halign(gtk::Align::Center)
