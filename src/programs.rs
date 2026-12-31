@@ -453,6 +453,23 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_never_crosses_a_symlinked_base_or_its_home() {
+        let root = std::env::temp_dir().join(format!("wind-cleanup-{}", glib::uuid_string_random()));
+        let home = root.join("home");
+        let base = home.join(".config");
+        let app = base.join("app");
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(outside.join("app")).unwrap();
+        assert!(safe_child(&app, &base, &home));
+        assert!(!safe_child(&base, &home, &home));
+        let redirected = home.join(".cache");
+        std::os::unix::fs::symlink(&outside, &redirected).unwrap();
+        assert!(!safe_child(&redirected.join("app"), &redirected, &home));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn only_sure_folders_are_erased() {
         let i = Installed {
             owners: owners("vlc: /usr/share/applications/vlc.desktop\nbrave-browser: /usr/share/applications/brave-browser.desktop\n"),
