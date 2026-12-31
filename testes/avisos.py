@@ -13,12 +13,12 @@ bus.signal_subscribe(N, N, None, None, None, 0, lambda _c, _s, _p, _i, name, arg
 fails = 0
 
 
-def call(method, args=None):
-    return bus.call_sync(N, "/org/freedesktop/Notifications", N, method, args, None, 0, 5000).unpack()
+def call(method, args=None, conn=bus):
+    return conn.call_sync(N, "/org/freedesktop/Notifications", N, method, args, None, 0, 5000).unpack()
 
 
-def notify(title="Teste", body="", replaces=0, actions=(), hints=None, timeout=-1, icon="", app="teste"):
-    return call("Notify", GLib.Variant("(susssasa{sv}i)", (app, replaces, icon, title, body, list(actions), hints or {}, timeout)))[0]
+def notify(title="Teste", body="", replaces=0, actions=(), hints=None, timeout=-1, icon="", app="teste", conn=bus):
+    return call("Notify", GLib.Variant("(susssasa{sv}i)", (app, replaces, icon, title, body, list(actions), hints or {}, timeout)), conn)[0]
 
 
 def wait(seconds):
@@ -84,6 +84,25 @@ check("novo aviso tem outro número", c != b)
 call("CloseNotification", GLib.Variant("(u)", (c,)))
 wait(0.3)
 check("fechar pelo aplicativo avisa com motivo 3", ("NotificationClosed", c, 3) in signals)
+clear()
+
+# Outro cliente no mesmo barramento não toma os avisos nem recebe os sinais do primeiro.
+other = Gio.DBusConnection.new_for_address_sync(os.environ["DBUS_SESSION_BUS_ADDRESS"],
+    Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+other_signals = []
+other.signal_subscribe(N, N, None, None, None, 0,
+    lambda _c, _s, _p, _i, name, args: other_signals.append((name, *args.unpack())))
+a = notify("Primeiro cliente")
+b = notify("Segundo cliente", replaces=a, conn=other)
+check("outro cliente não substitui aviso", a != b)
+call("CloseNotification", GLib.Variant("(u)", (a,)), other)
+wait(0.3)
+check("outro cliente não fecha aviso", ("NotificationClosed", a, 3) not in signals)
+call("CloseNotification", GLib.Variant("(u)", (a,)))
+wait(0.3)
+check("fechar aviso é exclusivo de quem enviou", ("NotificationClosed", a, 3) in signals and ("NotificationClosed", a, 3) not in other_signals)
+call("CloseNotification", GLib.Variant("(u)", (b,)), other)
+other.close_sync(None)
 clear()
 
 # Tempo na tela.

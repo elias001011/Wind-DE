@@ -52,6 +52,8 @@ enum Picture {
 #[derive(Clone)]
 struct Notice {
     id: u32,
+    /// Nome único conferido pelo D-Bus. Ausente nos avisos internos.
+    sender: Option<String>,
     /// Arquivo .desktop do aplicativo, quando dá para saber.
     app: Option<String>,
     title: String,
@@ -73,6 +75,7 @@ struct Notice {
 
 struct Toast {
     id: u32,
+    must_see: bool,
     card: ui::Rise,
     /// Muda quando a contagem recomeça ou para.
     round: Rc<Cell<u32>>,
@@ -222,8 +225,8 @@ impl Notices {
         let me = Rc::downgrade(&self);
         let done = c
             .register_object(PATH, &bus::interface(XML))
-            .method_call(move |_, _, _, _, method, args, call| match me.upgrade() {
-                Some(me) => me.answer(method, &args, call),
+            .method_call(move |_, sender, _, _, method, args, call| match me.upgrade() {
+                Some(me) => me.answer(sender, method, &args, call),
                 None => bus::refuse(call, "org.freedesktop.DBus.Error.Failed", "encerrando"),
             })
             .build();
@@ -235,9 +238,9 @@ impl Notices {
         let _ = gio::bus_own_name_on_connection(&c, NAME, gio::BusNameOwnerFlags::NONE, |_, _| {}, lost);
     }
 
-    fn answer(self: &Rc<Self>, method: &str, args: &Variant, call: gio::DBusMethodInvocation) {
+    fn answer(self: &Rc<Self>, sender: Option<&str>, method: &str, args: &Variant, call: gio::DBusMethodInvocation) {
         match method {
-            "Notify" => match self.read(args) {
+            "Notify" => match sender.filter(|s| s.starts_with(':')).and_then(|s| self.read(s, args)) {
                 Some((n, replaces)) => {
                     let id = self.add(n, replaces);
                     call.return_value(Some(&(id,).to_variant()));
@@ -245,7 +248,12 @@ impl Notices {
                 None => bus::refuse(call, "org.freedesktop.DBus.Error.InvalidArgs", "aviso inválido"),
             },
             "CloseNotification" => {
-                self.close(args.child_value(0).get().unwrap_or(0), CLOSED);
+                let id = args.child_value(0).get().unwrap_or(0);
+                // Um programa só pode tirar os próprios avisos, não os da Wind ou de outro programa.
+                let ours = sender.is_some_and(|s| self.list.borrow().iter().any(|n| n.id == id && n.sender.as_deref() == Some(s)));
+                if ours {
+                    self.close(id, CLOSED);
+                }
                 call.return_value(None);
             }
             "GetCapabilities" => {
@@ -256,7 +264,7 @@ impl Notices {
         }
     }
 
-    fn read(&self, args: &Variant) -> Option<(Notice, u32)> {
+    fn read(&self, sender: &str, args: &Variant) -> Option<(Notice, u32)> {
         type Args = (String, u32, String, String, String, Vec<String>, HashMap<String, Variant>, i32);
         let (name, replaces, icon, title, body, actions, hints, timeout) = args.get::<Args>()?;
         let flag = |k: &str| hints.get(k).is_some_and(|v| v.get::<bool>().unwrap_or(v.get::<i32>().unwrap_or(0) != 0));
@@ -269,14 +277,15 @@ impl Notices {
             .or_else(|| apps::for_window(&name).and_then(|a| a.id()).map(|i| i.to_string()));
 
         let title = markup::cut(&title, 300).replace('\n', " ");
-        let title = if title.trim().is_empty() { name } else { title };
+        let title = if title.trim().is_empty() { markup::cut(&name, 300).replace('\n', " ") } else { title };
         let n = Notice {
             id: 0,
+            sender: Some(sender.to_string()),
             picture: picture(&hints, &icon, text("image-path").or_else(|| text("image_path")), app.as_deref()),
             app,
             title,
             body: markup::clean(&body),
-            actions: actions.chunks_exact(2).take(8).map(|p| (p[0].clone(), markup::cut(&p[1], 60))).collect(),
+            actions: actions.chunks_exact(2).filter(|p| p[0].len() <= 1024).take(8).map(|p| (p[0].clone(), markup::cut(&p[1], 60))).collect(),
             urgent: urgency >= 2,
             transient: flag("transient"),
             resident: flag("resident"),
@@ -339,6 +348,7 @@ impl Notices {
         let Ok(at) = glib::DateTime::now_local() else { return 0 };
         let n = Notice {
             id: 0,
+            sender: None,
             app: None,
             title: title.into(),
             body: markup::escape(body),
@@ -358,13 +368,18 @@ impl Notices {
     // Lista.
 
     fn add(self: &Rc<Self>, mut n: Notice, replaces: u32) -> u32 {
-        let known = replaces != 0 && self.list.borrow().iter().any(|o| o.id == replaces);
+        let known = replaces != 0 && n.sender.is_some() && self.list.borrow().iter().any(|o| o.id == replaces && o.sender == n.sender);
         n.id = if known {
             replaces
         } else {
-            let id = self.next.get();
-            self.next.set(id.checked_add(1).unwrap_or(1));
-            id
+            let all = self.list.borrow();
+            loop {
+                let id = self.next.get();
+                self.next.set(id.checked_add(1).unwrap_or(1));
+                if !all.iter().any(|o| o.id == id) {
+                    break id;
+                }
+            }
         };
         let n = Rc::new(n);
         let mut dropped = Vec::new();
@@ -373,7 +388,9 @@ impl Notices {
             l.retain(|o| o.id != n.id);
             l.insert(0, n.clone());
             while l.len() > KEEP {
-                dropped.extend(l.pop());
+                // Uma enxurrada de avisos de aplicativos não deve sumir com o aviso de bateria acabando.
+                let oldest = l.iter().rposition(|o| !o.must_see).unwrap_or(l.len() - 1);
+                dropped.push(l.remove(oldest));
             }
         }
         for old in dropped {
@@ -386,7 +403,7 @@ impl Notices {
             self.unread.set(true);
             // Jogo em tela cheia, ou painel aberto no mesmo canto: o aviso vai direto para a lista.
             let fits = !self.dock.fullscreen() && !ui::corner_busy() && (n.urgent || !self.config.get().quiet);
-            if fits || n.must_see {
+            if (fits || n.must_see) && self.list.borrow().iter().any(|o| Rc::ptr_eq(o, &n)) {
                 self.show_toast(&n);
             }
         }
@@ -410,14 +427,14 @@ impl Notices {
     }
 
     fn signal_closed(&self, n: &Notice, reason: u32) {
-        if n.own.is_none() {
-            self.emit("NotificationClosed", (n.id, reason).to_variant());
+        if let Some(sender) = &n.sender {
+            self.emit(sender, "NotificationClosed", (n.id, reason).to_variant());
         }
     }
 
-    fn emit(&self, signal: &str, args: Variant) {
+    fn emit(&self, recipient: &str, signal: &str, args: Variant) {
         if let Some(c) = &*self.bus.borrow() {
-            let _ = c.emit_signal(None, PATH, NAME, signal, Some(&args));
+            let _ = c.emit_signal(Some(recipient), PATH, NAME, signal, Some(&args));
         }
     }
 
@@ -434,16 +451,21 @@ impl Notices {
 
     /// Clique no aviso: faz o que o aplicativo pediu ou, sem pedido, traz o aplicativo para a frente.
     fn open(self: &Rc<Self>, n: &Rc<Notice>, action: Option<&str>) {
+        if !self.list.borrow().iter().any(|o| Rc::ptr_eq(o, n)) {
+            return; // a versão do cartão clicada já foi substituída
+        }
         self.popup.close();
         if let Some(f) = &n.own {
             f(action.or(n.actions.first().map(|(k, _)| k.as_str())).unwrap_or_default());
-        } else if let Some(key) = action.or_else(|| n.actions.iter().any(|(k, _)| k == "default").then_some("default")) {
+        } else if let (Some(sender), Some(key)) =
+            (&n.sender, action.or_else(|| n.actions.iter().any(|(k, _)| k == "default").then_some("default")))
+        {
             // Licença para o aplicativo trazer a janela dele para a frente.
             let token = gdk::Display::default().and_then(|d| d.app_launch_context().startup_notify_id(None::<&gio::AppInfo>, &[]));
             if let Some(t) = token {
-                self.emit("ActivationToken", (n.id, t.as_str()).to_variant());
+                self.emit(sender, "ActivationToken", (n.id, t.as_str()).to_variant());
             }
-            self.emit("ActionInvoked", (n.id, key).to_variant());
+            self.emit(sender, "ActionInvoked", (n.id, key).to_variant());
         } else if let Some(app) = &n.app {
             self.dock.show_app(app);
         }
@@ -551,7 +573,8 @@ impl Notices {
     fn show_toast(self: &Rc<Self>, n: &Rc<Notice>) {
         self.hide_toast(n.id);
         while self.toasts.borrow().len() >= TOASTS {
-            let oldest = self.toasts.borrow()[0].id;
+            let oldest = self.toasts.borrow().iter().find(|t| !t.must_see || n.must_see).map(|t| t.id);
+            let Some(oldest) = oldest else { return };
             self.leave(oldest);
         }
         let card = ui::Rise::new(&self.card(n, true));
