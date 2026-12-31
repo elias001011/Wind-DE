@@ -459,7 +459,7 @@ fn parse() -> Data {
         menu: Menu {
             show_favorites: flag("menu", "mostrar_favoritos", true),
             clock: flag("menu", "relogio", true),
-            sky: pick(&Style::ALL, text("clima", "estilo")),
+            sky: weather_style(&kf),
             place: text("clima", "cidade").and_then(|name| {
                 Some(Place { name, lat: kf.double("clima", "latitude").ok()?, lon: kf.double("clima", "longitude").ok()? })
             }),
@@ -557,6 +557,14 @@ fn parse() -> Data {
     }
 }
 
+/// Clima compacto quando ainda não há preferência. Sem cidade, a previsão continua sem acesso à internet.
+fn weather_style(kf: &glib::KeyFile) -> Style {
+    match kf.string("clima", "estilo") {
+        Ok(value) => pick(&Style::ALL, Some(value.to_string())),
+        Err(_) => Style::Pill,
+    }
+}
+
 /// Troca as chaves de versões antigas pelas de agora, sem mudar o que a pessoa vê. Diz se mexeu em algo.
 fn upgrade(kf: &glib::KeyFile) -> bool {
     // Até a 0.5, "só a lista" escondia também o relógio e o clima.
@@ -565,8 +573,12 @@ fn upgrade(kf: &glib::KeyFile) -> bool {
         kf.set_string("menu", "mostrar_favoritos", "false");
         kf.set_string("menu", "relogio", "false");
     }
-    if kf.boolean("clima", "mostrar") == Ok(true) && !only_list && !kf.has_key("clima", "estilo").unwrap_or(false) {
-        kf.set_string("clima", "estilo", "quadro");
+    if !kf.has_key("clima", "estilo").unwrap_or(false) {
+        if only_list {
+            kf.set_string("clima", "estilo", "nao");
+        } else if let Ok(on) = kf.boolean("clima", "mostrar") {
+            kf.set_string("clima", "estilo", if on { "quadro" } else { "nao" });
+        }
     }
     // As duas saem, uma sem depender da outra.
     let gone = [kf.remove_key("menu", "painel_favoritos").is_ok(), kf.remove_key("clima", "mostrar").is_ok()];
@@ -671,6 +683,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn weather_defaults_to_compact_but_keeps_explicit_choices() {
+        let style = |text: &str| {
+            let kf = glib::KeyFile::new();
+            kf.load_from_data(text, glib::KeyFileFlags::NONE).unwrap();
+            upgrade(&kf);
+            weather_style(&kf)
+        };
+        assert_eq!(style("[clima]\n"), Style::Pill);
+        assert_eq!(style("[clima]\nestilo=nao\n"), Style::Off);
+        assert_eq!(style("[clima]\nestilo=quadro\n"), Style::Card);
+        assert_eq!(style("[clima]\nestilo=compacto\n"), Style::Pill);
+        assert_eq!(style("[clima]\nmostrar=false\n"), Style::Off);
+        assert_eq!(style("[clima]\nmostrar=true\n"), Style::Card);
+    }
+
+    #[test]
     fn old_menu_keys_keep_the_same_look() {
         let after = |text: &str| {
             let kf = glib::KeyFile::new();
@@ -685,7 +713,7 @@ mod tests {
         };
         let is = |c, f: &str, r: &str, e: &str| (c, f.to_string(), r.to_string(), e.to_string());
         assert_eq!(after("[menu]\nrelogio=true\n"), is(false, "", "true", ""));
-        assert_eq!(after("[menu]\npainel_favoritos=false\nrelogio=true\n[clima]\nmostrar=true\n"), is(true, "false", "false", ""));
+        assert_eq!(after("[menu]\npainel_favoritos=false\nrelogio=true\n[clima]\nmostrar=true\n"), is(true, "false", "false", "nao"));
         assert_eq!(after("[menu]\npainel_favoritos=true\nrelogio=false\n[clima]\nmostrar=true\n"), is(true, "", "false", "quadro"));
         assert_eq!(after("[clima]\nmostrar=false\nestilo=compacto\n"), is(true, "", "", "compacto"));
     }
