@@ -152,8 +152,6 @@ impl App {
 
         let title = ui::label("", "set-title");
         let stack = gtk::Stack::builder().vexpand(true).hexpand(true).build();
-        stack.set_transition_type(gtk::StackTransitionType::Crossfade);
-        stack.set_transition_duration(140);
         let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         main.append(&window::handle(&title));
         main.append(&stack);

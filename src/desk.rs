@@ -249,24 +249,6 @@ impl Desk {
         self.refresh();
     }
 
-    /// O monitor e o lugar de cada ícone na tela.
-    pub fn places(&self) -> Vec<(Option<String>, (i32, i32, i32, i32))> {
-        let open = self.open.borrow();
-        let Some(o) = &*open else { return Vec::new() };
-        let Some(m) = ui::monitor_of(o.window.upcast_ref()) else { return Vec::new() };
-        let (x, y) = ui::corner_of(o.window.upcast_ref(), (m.geometry().width(), m.geometry().height()));
-        let mut out = Vec::new();
-        let mut next = o.grid.first_child();
-        while let Some(w) = next {
-            next = w.next_sibling();
-            if let Some(b) = w.compute_bounds(&o.window) {
-                let place = (x + b.x() as i32, y + b.y() as i32, b.width() as i32 + 1, b.height() as i32 + 1);
-                out.push((m.connector().map(|c| c.to_string()), place));
-            }
-        }
-        out
-    }
-
     pub fn refresh(self: &Rc<Self>) {
         let me = self.clone();
         glib::spawn_future_local(async move {

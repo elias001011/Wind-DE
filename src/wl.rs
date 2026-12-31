@@ -751,17 +751,6 @@ fn open(path: &Path) -> Result<cairo::ImageSurface, Box<dyn std::error::Error>> 
     Ok(cairo::ImageSurface::create_for_data(data, cairo::Format::Rgb24, iw, ih, iw * 4)?)
 }
 
-/// O papel de parede exatamente como está na tela, ponto por ponto.
-pub fn wallpaper(path: &Path, w: i32, h: i32, out: &mut [u32]) -> Result<(), Box<dyn std::error::Error>> {
-    let src = open(path).or_else(|_| open(&crate::config::default_wallpaper()))?;
-    if out.len() != w.max(0) as usize * h.max(0) as usize {
-        return Err("tamanho errado".into());
-    }
-    // Seguro: `out` tem exatamente w * h pontos.
-    unsafe { paint(&src, out.as_mut_ptr().cast(), w, h, 0.0)? };
-    Ok(())
-}
-
 /// Abre a imagem, corta para preencher a tela e grava em memória compartilhada.
 fn render(path: &Path, w: i32, h: i32) -> Result<OwnedFd, Box<dyn std::error::Error>> {
     let src = open(path)?;

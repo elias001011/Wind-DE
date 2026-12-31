@@ -9,10 +9,8 @@ use gtk::{glib, graphene};
 use std::cell::{Cell, RefCell};
 
 /// Quanto dura cada lado, em microssegundos.
-const IN: i64 = 260_000;
-const OUT: i64 = 160_000;
-/// O máximo que um quadro anda. Montar uma janela pode demorar, e o começo do movimento não pode se perder nisso.
-const STEP: i64 = 24_000;
+const IN: i64 = 120_000;
+const OUT: i64 = 80_000;
 
 /// Nos testes, `WIND_LENTO=10` deixa tudo dez vezes mais lento, para olhar quadro a quadro.
 fn slow() -> i64 {
@@ -30,11 +28,12 @@ mod imp {
         pub at: Cell<f64>,
         /// Muda a cada movimento, para o anterior parar.
         pub round: Cell<u32>,
+        pub tick: RefCell<Option<gtk::TickCallbackId>>,
     }
 
     impl Default for Rise {
         fn default() -> Self {
-            Rise { child: RefCell::default(), from: Cell::new((0.0, 0.0)), at: Cell::new(1.0), round: Cell::default() }
+            Rise { child: RefCell::default(), from: Cell::new((0.0, 0.0)), at: Cell::new(1.0), round: Cell::default(), tick: RefCell::default() }
         }
     }
 
@@ -51,6 +50,9 @@ mod imp {
 
     impl ObjectImpl for Rise {
         fn dispose(&self) {
+            if let Some(t) = self.tick.take() {
+                t.remove();
+            }
             if let Some(c) = self.child.take() {
                 c.unparent();
             }
@@ -58,6 +60,11 @@ mod imp {
     }
 
     impl WidgetImpl for Rise {
+        fn unmap(&self) {
+            self.obj().settle();
+            self.parent_unmap();
+        }
+
         fn snapshot(&self, s: &gtk::Snapshot) {
             let child = self.child.borrow();
             let Some(c) = &*child else { return };
@@ -111,6 +118,9 @@ impl Rise {
     pub fn settle(&self) {
         let i = self.imp();
         i.round.set(i.round.get().wrapping_add(1));
+        if let Some(t) = i.tick.take() {
+            t.remove();
+        }
         i.at.set(1.0);
         self.queue_draw();
     }
@@ -119,6 +129,9 @@ impl Rise {
         let i = self.imp();
         let mine = i.round.get().wrapping_add(1);
         i.round.set(mine);
+        if let Some(t) = i.tick.take() {
+            t.remove();
+        }
         let moves = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
         if !moves || !self.is_mapped() && !up {
             i.at.set(f64::from(u8::from(up)));
@@ -126,28 +139,28 @@ impl Rise {
             return f();
         }
         let whole = if up { IN } else { OUT } * slow();
-        let (start, last, gone, f) = (i.at.get(), Cell::new(0), Cell::new(0i64), Cell::new(Some(f)));
-        self.add_tick_callback(move |me, _| {
+        let (start, began, f) = (i.at.get(), glib::monotonic_time(), Cell::new(Some(f)));
+        let tick = self.add_tick_callback(move |me, _| {
             let i = me.imp();
             if i.round.get() != mine {
                 return glib::ControlFlow::Break;
             }
-            let now = glib::monotonic_time();
-            let passed = if last.get() == 0 { 0 } else { (now - last.get()).min(STEP) };
-            last.set(now);
-            gone.set(gone.get() + passed);
-            let t = curve(gone.get() as f64 / whole as f64);
+            // Um quadro atrasado salta para o tempo certo, em vez de esticar a animação.
+            let moves = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
+            let t = if moves { curve((glib::monotonic_time() - began) as f64 / whole.max(1) as f64) } else { 1.0 };
             i.at.set(if up { start + (1.0 - start) * t } else { start * (1.0 - t) });
             me.queue_draw();
             if t < 1.0 {
                 return glib::ControlFlow::Continue;
             }
+            i.tick.take();
             if let Some(f) = f.take() {
                 // Fora do quadro, porque costuma fechar a própria janela.
                 glib::idle_add_local_once(f);
             }
             glib::ControlFlow::Break
         });
+        i.tick.replace(Some(tick));
     }
 }
 

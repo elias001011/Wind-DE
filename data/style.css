@@ -12,7 +12,6 @@
 .wind-bar button, .wind-popup button, .wind-menu button {
   all: unset;
   color: inherit;
-  transition: background-color 90ms ease-out;
 }
 .wind-bar button:focus-visible, .wind-popup button:focus-visible, .wind-menu button:focus-visible {
   outline: 2px solid var(--w-accent);
@@ -32,7 +31,7 @@
 .wind-border { background-color: rgba(0, 0, 0, 0.004); }
 .bar-full { background-color: var(--w-bar); }
 .bar-full .pill { background: none; }
-.bar-loose, .bar-full { transition: transform 160ms ease-out; }
+.bar-loose, .bar-full { transition: transform 100ms ease-out; }
 .away.to-bottom { transform: translateY(90Bx); }
 .away.to-top { transform: translateY(-90Bx); }
 .away.to-left { transform: translateX(-90Bx); }
@@ -42,15 +41,13 @@
 .dock.vertical, .island.vertical { padding: 10Bx 0; }
 .wind-bar .dock-item { border-radius: 18Bx; }
 .wind-bar .dock-item image { margin: 4Bx; }
-.wind-bar .dock-item > * { transition: transform 140ms ease-out; }
-.wind-bar .dock-item:active > * { transform: scale(0.88); }
 .wind-bar .dock-item:hover { background-color: var(--w-touch); }
 .wind-bar .dock-item:active { background-color: var(--w-hover); }
 .wind-bar .start { min-width: 56Bx; min-height: 56Bx; }
 .wind-bar .horizontal > .start { margin-right: 4Bx; }
 .wind-bar .vertical > .start { margin-bottom: 4Bx; }
 .wind-bar .start:checked { background-color: var(--w-open); }
-.dot { min-width: 5px; min-height: 4px; border-radius: 9px; background-color: var(--w-dim); transition: min-width 120ms ease-out, min-height 120ms ease-out; }
+.dot { min-width: 5px; min-height: 4px; border-radius: 9px; background-color: var(--w-dim); }
 .vertical .dot { min-width: 4px; min-height: 5px; }
 .to-bottom .dot { margin-bottom: -4px; }
 .to-top .dot { margin-top: -4px; }
@@ -185,7 +182,6 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .level-dot { min-width: 8px; min-height: 8px; border-radius: 99px; background-color: var(--w-track); }
 .level-dot.on { min-width: 22px; background-color: var(--w-accent); }
 .set-progress.level-bar { margin: 0; }
-.level-bar > trough > progress { transition: min-width 90ms ease-out; }
 .panel-date { font-size: 16px; font-weight: 600; }
 .panel-battery { font-size: 14.5px; font-weight: 400; color: var(--w-dim); }
 .wind-popup .slider-icon, .wind-popup .slider-more, .wind-popup .round { min-width: 35px; min-height: 35px; border-radius: 99px; }
@@ -202,7 +198,7 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .slider-row scale > trough > slider { all: unset; margin: 0 -4.5px; min-width: 9px; min-height: 9px; border-radius: 99px; background-color: var(--w-accent); }
 .slider-row scale:focus-visible > trough { outline: 2px solid var(--w-accent); outline-offset: 3px; }
 
-.tile { border-radius: 99px; min-height: 48px; background-color: var(--w-up); transition: background-color 120ms ease-out; }
+.tile { border-radius: 99px; min-height: 48px; background-color: var(--w-up); }
 .tile.on { background-color: var(--w-accent); color: var(--w-on-accent); }
 .wind-popup .tile-main { padding: 0 4px 0 16px; border-radius: 99px; }
 .wind-popup .tile-main:last-child { padding-right: 16px; }
@@ -220,7 +216,6 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .drawer .group { margin: 6px 12px 0; }
 .wind-popup .drawer .choice { padding: 6px 12px; }
 .drawer .dim { margin: 4px 12px 8px; }
-.turns > * { transition: transform 180ms ease-out; }
 .turns.open > * { transform: rotate(90deg); }
 .tile-title { font-size: 15px; }
 
@@ -237,18 +232,6 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .player-artist { font-size: 14px; font-weight: 400; color: var(--w-dim); margin-top: 3px; }
 .player-keys { margin: 9px -13px 1px; }
 .player .round { min-width: 42px; min-height: 42px; margin: 0; }
-.player .round > * { transition: transform 110ms ease-out; }
-.player .round:active > * { transform: scale(0.84); }
-.player .to-left > * { animation: to-left 280ms ease-out; }
-.player .to-right > * { animation: to-right 280ms ease-out; }
-.player .pop > * { animation: pop 280ms ease-out; }
-.player .turn > * { animation: turn 300ms ease-out; }
-.player .fresh { animation: fresh 280ms ease-out; }
-@keyframes to-left { 35% { transform: translateX(-5px); } 70% { transform: translateX(1px); } }
-@keyframes to-right { 35% { transform: translateX(5px); } 70% { transform: translateX(-1px); } }
-@keyframes pop { 40% { transform: scale(1.22); } }
-@keyframes turn { from { transform: rotate(0deg); } to { transform: rotate(180deg); } }
-@keyframes fresh { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; } }
 /* Ligado: a cor de destaque e um ponto embaixo. */
 .player .mode { color: var(--w-dim); }
 .player .mode.on { color: var(--w-accent); background-image: radial-gradient(circle, var(--w-accent) 60%, transparent 70%); background-size: 4px 4px; background-repeat: no-repeat; background-position: 50% 34px; }
@@ -310,7 +293,7 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .wind-popup .note .pill-button:hover { background-color: alpha(var(--w-fg), 0.17); }
 .empty { color: var(--w-dim); font-weight: 400; margin: 34px 0; }
 
-switch { all: unset; min-width: 42px; min-height: 24px; border-radius: 99px; background-color: var(--w-track); transition: background-color 120ms ease-out; }
+switch { all: unset; min-width: 42px; min-height: 24px; border-radius: 99px; background-color: var(--w-track); }
 switch:checked { background-color: var(--w-accent); }
 switch > slider { all: unset; min-width: 18px; min-height: 18px; margin: 3px; border-radius: 99px; background-color: #ffffff; }
 switch:checked > slider { background-color: var(--w-on-accent); }
@@ -344,13 +327,6 @@ switch:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; 
 .wind-lock .lock-pick:hover, .wind-lock .lock-corner:hover { background-color: rgba(255, 255, 255, 0.14); }
 
 .wind-popup.dimmed { background-color: rgba(0, 0, 0, 0.5); }
-.wind-popup.dimmed { animation: dim 180ms ease-out; }
-.wind-popup.dimmed .ask { animation: rise 220ms ease-out; }
-.wind-popup.dimmed.leaving { background-color: transparent; animation: undim 150ms ease-out; }
-.wind-popup.dimmed.leaving .ask { opacity: 0; animation: sink 150ms ease-out; }
-@keyframes undim { from { background-color: rgba(0, 0, 0, 0.5); } }
-@keyframes sink { from { opacity: 1; } to { opacity: 0; transform: translateY(12px); } }
-@keyframes dim { from { background-color: transparent; } }
 .ask { border-radius: 28px; padding: 26px 24px 24px; }
 .ask-badge { min-width: 46px; min-height: 46px; border-radius: 99px; background-color: var(--w-up); }
 .ask-title { font-size: 18px; font-weight: 600; }
@@ -391,7 +367,7 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 /* Avisa que a lista continua, em telas pequenas. */
 .set-side undershoot.top { background: linear-gradient(to bottom, var(--w-bg), alpha(var(--w-bg), 0) 28px); }
 .set-side undershoot.bottom { background: linear-gradient(to top, var(--w-bg), alpha(var(--w-bg), 0) 28px); }
-.set-nav > row { all: unset; min-height: 39px; margin-bottom: 3px; padding: 0 12px 0 16px; border-radius: 99px; color: var(--w-dim); transition: background-color 90ms ease-out; }
+.set-nav > row { all: unset; min-height: 39px; margin-bottom: 3px; padding: 0 12px 0 16px; border-radius: 99px; color: var(--w-dim); }
 .set-nav > row:last-child { margin-bottom: 0; }
 .set-nav > row:hover { background-color: var(--w-list); }
 .set-nav > row:selected { background-color: var(--w-up); color: var(--w-fg); }
@@ -498,8 +474,6 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 
 /* Menus do botão direito */
 .wind-menu > contents { background-color: var(--w-float); color: var(--w-fg); border: 1px solid var(--w-edge); border-radius: 16px; padding: 6px; box-shadow: none; }
-.wind-menu > contents { animation: rise 170ms ease-out; }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 .wind-menu .menu-row { padding: 8px 14px; border-radius: 10px; }
 .wind-menu .menu-row:hover { background-color: var(--w-hover); }
 .wind-menu .menu-row:disabled { opacity: 0.4; }
@@ -584,7 +558,6 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
   border-radius: 999px;
   background-color: var(--w-bg);
   box-shadow: inset 0 0 0 1px var(--w-edge), 0 3px 14px rgba(0, 0, 0, 0.26);
-  transition: opacity 90ms ease-out;
 }
 .capture-kinds { padding: 3px; border-radius: 99px; background-color: var(--w-list); }
 .wind-popup button.capture-kind { min-width: 46px; min-height: 38px; border-radius: 99px; color: var(--w-dim); }

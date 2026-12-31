@@ -55,7 +55,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         app,
         "play",
         tr("Abrir com animação ao entrar"),
-        tr("A dock se abre do centro. Já acontece na primeira vez."),
+        tr("A dock e a ilha aparecem juntas, depois de um instante."),
         always,
         "dock",
         "abrir_sempre",

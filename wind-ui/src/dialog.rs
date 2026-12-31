@@ -15,8 +15,6 @@ const MODS: gdk::ModifierType = gdk::ModifierType::SUPER_MASK
     .union(gdk::ModifierType::ALT_MASK)
     .union(gdk::ModifierType::SHIFT_MASK);
 
-/// Quanto dura a saída (style.css, `.leaving`).
-const LEAVE: u64 = 150;
 
 /// Onde começam os textos, contando da margem: a largura do círculo do ícone (`.ask-badge`) e o vão depois dele.
 pub const TEXT: i32 = 46 + 16;
@@ -142,19 +140,15 @@ impl Dialog {
     }
 }
 
-/// Fecha: o teclado e o mouse já voltam para as outras janelas, e o desenho some em seguida.
+/// Fecha fora da entrega do evento que o pediu, sem animar.
 pub fn leave(w: &gtk::Window) {
-    let moves = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
-    if !moves || !w.is_mapped() {
-        return w.destroy();
-    }
-    w.set_keyboard_mode(KeyboardMode::None);
-    if let Some(s) = w.surface() {
-        s.set_input_region(Some(&gtk::cairo::Region::create()));
+    if w.has_css_class("leaving") {
+        return;
     }
     w.add_css_class("leaving");
+    w.set_visible(false);
     let w = w.clone();
-    glib::timeout_add_local_once(std::time::Duration::from_millis(LEAVE), move || w.destroy());
+    glib::idle_add_local_once(move || w.destroy());
 }
 
 /// Lista do que vai mudar, que rola quando é comprida.

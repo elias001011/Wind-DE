@@ -1,44 +1,24 @@
-//! A barra se abre do centro até o tamanho dela, uma vez, quando a sessão começa.
-//!
-//! A janela já nasce do tamanho final e nada é medido de novo: cada quadro só recorta mais do mesmo desenho.
-//! Terminou, não sobra nada rodando.
+//! Ao entrar, o papel de parede fica sozinho um instante. As barras vêm inteiras da borda,
+//! sem a antiga abertura pelo centro e sem desenhar quadro algum durante a espera.
 
-use crate::ui::{self, px};
+use crate::config::Side;
+use crate::ui;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use gtk::{glib, graphene, gsk};
+use gtk::{glib, graphene};
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
+use std::time::Duration;
 
-/// Quanto dura, em microssegundos, e quanto a cápsula do começo espera parada, para a pessoa ver de onde a barra sai.
-const TIME: i64 = 1_000_000;
-const HOLD: i64 = 250_000;
-/// Os dois juntos, em milissegundos, para quem espera a barra terminar.
-pub const WHOLE: u64 = (TIME + HOLD) as u64 / 1000;
+const HOLD: u64 = 800;
+const TIME: u64 = 120;
+pub const WHOLE: u64 = HOLD + TIME;
 
-/// O arquivo que diz que a pessoa já viu a barra abrir.
-fn seen() -> PathBuf {
-    glib::user_data_dir().join("wind/barra-aberta")
-}
-
-/// Toca agora? Na primeira vez, ou sempre se a pessoa quiser. Nunca com as animações reduzidas.
 pub fn wanted(always: bool, still: bool) -> bool {
-    let first = !seen().exists();
-    if first {
-        let _ = std::fs::create_dir_all(seen().parent().unwrap_or(&seen())).and_then(|_| std::fs::write(seen(), ""));
-    }
-    let moves = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
-    (first || always) && !still && moves
+    always && !still && moves()
 }
 
-/// Nos testes, `WIND_LENTO=20` deixa a abertura 20 vezes mais lenta, para olhar quadro a quadro.
-fn slow() -> i64 {
-    std::env::var("WIND_LENTO").ok().filter(|_| cfg!(debug_assertions)).and_then(|n| n.parse().ok()).unwrap_or(1)
-}
-
-/// Quanto da barra aparece, de 0 a 1: rápido no começo e macio no fim.
-fn curve(t: f64) -> f64 {
-    1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
+fn moves() -> bool {
+    gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations())
 }
 
 mod imp {
@@ -47,8 +27,9 @@ mod imp {
     #[derive(Default)]
     pub struct Opening {
         pub child: RefCell<Option<gtk::Widget>>,
-        /// `None` é o estado normal: o desenho passa direto.
+        /// None é a barra parada, sem recorte nem deslocamento.
         pub at: Cell<Option<f64>>,
+        pub round: Cell<u32>,
     }
 
     #[glib::object_subclass]
@@ -75,11 +56,29 @@ mod imp {
             let child = self.child.borrow();
             let Some(c) = &*child else { return };
             let Some(at) = self.at.get() else { return self.obj().snapshot_child(c, s) };
-            if let Some(clip) = self.obj().clip(at) {
-                s.push_rounded_clip(&clip);
-                self.obj().snapshot_child(c, s);
-                s.pop();
+            if at <= 0.0 {
+                return;
             }
+            let w = self.obj();
+            let (width, height) = (w.width() as f32, w.height() as f32);
+            let left = 1.0 - at as f32;
+            let (x, y) = match ui::look().side {
+                Side::Bottom => (0.0, height * left),
+                Side::Top => (0.0, -height * left),
+                Side::Left => (-width * left, 0.0),
+                Side::Right => (width * left, 0.0),
+            };
+            s.push_clip(&graphene::Rect::new(0.0, 0.0, width, height));
+            s.save();
+            s.translate(&graphene::Point::new(x, y));
+            w.snapshot_child(c, s);
+            s.restore();
+            s.pop();
+        }
+
+        fn unmap(&self) {
+            self.obj().settle();
+            self.parent_unmap();
         }
     }
 }
@@ -98,51 +97,44 @@ impl Opening {
         o
     }
 
-    /// O pedaço que aparece: uma cápsula no meio, que cresce até a barra toda.
-    fn clip(&self, at: f64) -> Option<gsk::RoundedRect> {
-        let bar = ui::look();
-        // Flutuando, em volta da barra há o espaço da sombra.
-        let shade = if bar.full { 0.0 } else { ui::SHADE as f32 };
-        let (w, h) = (self.width() as f32 - 2.0 * shade, self.height() as f32 - 2.0 * shade);
-        let (long, thick) = if bar.side.vertical() { (h, w) } else { (w, h) };
-        if thick <= 0.0 || long <= 0.0 {
-            return None;
-        }
-        let now = thick.min(long) + (long - thick).max(0.0) * at as f32;
-        let off = (long - now) / 2.0;
-        let rect = if bar.side.vertical() {
-            graphene::Rect::new(shade, shade + off, thick, now)
-        } else {
-            graphene::Rect::new(shade + off, shade, now, thick)
-        };
-        // De ponta a ponta, a barra termina reta: os cantos somem junto com o caminho.
-        let radius = if bar.full { thick / 2.0 * (1.0 - at as f32) } else { px(bar.size) as f32 / 2.0 };
-        Some(gsk::RoundedRect::from_rect(rect, radius))
+    fn settle(&self) {
+        let i = self.imp();
+        i.round.set(i.round.get().wrapping_add(1));
+        i.at.set(None);
+        self.set_can_target(true);
+        self.queue_draw();
     }
 
     pub fn play(&self) {
-        self.imp().at.set(Some(0.0));
-        let (start, time, hold) = (Cell::new(None), TIME * slow(), HOLD * slow());
-        self.add_tick_callback(move |me, _| {
-            // Não usa a hora do quadro, que recomeça se a janela for refeita no meio, como quando um monitor muda.
-            let now = glib::monotonic_time();
-            let from = start.get().unwrap_or(now);
-            start.set(Some(from));
-            let t = (now - from - hold).max(0) as f64 / time as f64;
-            me.imp().at.set((t < 1.0).then(|| curve(t)));
-            me.queue_draw();
-            if t < 1.0 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        if !moves() {
+            return self.settle();
+        }
+        let i = self.imp();
+        let mine = i.round.get().wrapping_add(1);
+        i.round.set(mine);
+        i.at.set(Some(0.0));
+        self.set_can_target(false);
+        self.queue_draw();
+        let me = self.downgrade();
+        glib::timeout_add_local_once(Duration::from_millis(HOLD), move || {
+            let Some(me) = me.upgrade().filter(|w| w.imp().round.get() == mine) else { return };
+            if !moves() || !me.is_mapped() {
+                return me.settle();
+            }
+            let start = glib::monotonic_time();
+            me.add_tick_callback(move |w, _| {
+                if w.imp().round.get() != mine {
+                    return glib::ControlFlow::Break;
+                }
+                let t = (glib::monotonic_time() - start) as f64 / (TIME * 1000) as f64;
+                if t >= 1.0 || !moves() {
+                    w.settle();
+                    return glib::ControlFlow::Break;
+                }
+                w.imp().at.set(Some(1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)));
+                w.queue_draw();
+                glib::ControlFlow::Continue
+            });
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn starts_fast_and_ends_whole() {
-        assert_eq!((curve(0.0), curve(1.0), curve(2.0)), (0.0, 1.0, 1.0));
-        assert!(curve(0.2) > 0.45 && curve(0.6) > 0.9);
     }
 }

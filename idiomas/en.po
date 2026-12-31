@@ -2483,8 +2483,8 @@ msgstr "The folder wasn't created"
 msgid "Abrir com animação ao entrar"
 msgstr "Open with an animation at sign-in"
 
-msgid "A dock se abre do centro. Já acontece na primeira vez."
-msgstr "The dock opens from the center. It already happens the first time."
+msgid "A dock e a ilha aparecem juntas, depois de um instante."
+msgstr "The dock and the island appear together, after a short moment."
 
 msgid "Foto da tela inteira, na hora"
 msgstr "Picture of the whole screen, right away"

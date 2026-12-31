@@ -515,7 +515,7 @@ fn parse() -> Data {
         keys: Keys::read(&kf),
         check_updates: flag("atualizacoes", "procurar", false),
         quiet: flag("notificacoes", "nao_perturbe", false),
-        open_always: flag("dock", "abrir_sempre", false),
+        open_always: flag("dock", "abrir_sempre", true),
         bar: Bar {
             full: text("dock", "estilo").as_deref() == Some("largura"),
             side: pick(&Side::ALL, text("dock", "posicao")),

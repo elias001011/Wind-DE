@@ -48,15 +48,14 @@ mod imp {
 
     #[derive(Default)]
     pub struct Seek {
-        /// De 0 a 1: engrossada e acesa. O segundo número é para onde cada uma vai.
-        pub thick: Cell<(f32, f32)>,
-        pub lit: Cell<(f32, f32)>,
+        /// De 0 a 1: engrossada e acesa, sem animação.
+        pub thick: Cell<f32>,
+        pub lit: Cell<f32>,
         pub held: Cell<bool>,
         pub hand_round: Cell<u32>,
         pub hand_changed: RefCell<Option<Box<dyn Fn(Hand)>>>,
         pub over: Cell<bool>,
         pub on: Cell<bool>,
-        pub tick: RefCell<Option<gtk::TickCallbackId>>,
         /// A imagem da luz, com a cor e a escala em que foi feita.
         pub glow: RefCell<Option<(gdk::RGBA, f32, gdk::Texture)>>,
     }
@@ -105,7 +104,7 @@ mod imp {
     impl WidgetImpl for Seek {
         fn snapshot(&self, s: &gtk::Snapshot) {
             let w = self.obj();
-            let (thick, lit) = (self.thick.get().0, self.lit.get().0);
+            let (thick, lit) = (self.thick.get(), self.lit.get());
             let half = pxf(THIN + (THICK - THIN) * thick);
             let (width, middle) = (w.width() as f32, (w.height() as f32 / 2.0).round());
             let accent = w.color();
@@ -158,7 +157,6 @@ mod imp {
 
         fn unmap(&self) {
             self.obj().hand(Hand::Cancel);
-            self.obj().still();
             self.parent_unmap();
         }
 
@@ -241,7 +239,7 @@ impl Seek {
         }
     }
 
-    /// Acende enquanto toca, e apaga aos poucos quando para.
+    /// Acende enquanto toca.
     pub fn set_on(&self, on: bool) {
         if self.imp().on.replace(on) != on {
             self.aim();
@@ -260,53 +258,9 @@ impl Seek {
             0.0
         };
         let lit = f32::from(u8::from(i.on.get() && !(held && usable)));
-        i.thick.set((i.thick.get().0, thick));
-        i.lit.set((i.lit.get().0, lit));
-        let moves = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
-        if !(moves && self.is_mapped()) {
-            self.still();
-            i.thick.set((thick, thick));
-            i.lit.set((lit, lit));
-            return self.queue_draw();
-        }
-        if i.tick.borrow().is_some() {
-            return;
-        }
-        let last = Cell::new(None);
-        let id = self.add_tick_callback(move |w, clock| {
-            let i = w.imp();
-            let now = clock.frame_time();
-            let gone = (now - last.replace(Some(now)).unwrap_or(now)) as f32 / 1e6;
-            let step = |c: &Cell<(f32, f32)>, slow: f32| {
-                let (at, to) = c.get();
-                let at = at + (to - at) * (1.0 - (-gone / slow).exp());
-                let at = if (to - at).abs() < 0.01 { to } else { at };
-                c.set((at, to));
-                at == to
-            };
-            let slow = if i.lit.get().1 > 0.0 {
-                0.12
-            } else if i.held.get() {
-                0.05
-            } else {
-                0.18
-            };
-            let done = [step(&i.thick, 0.055), step(&i.lit, slow)];
-            w.queue_draw();
-            if done == [true, true] {
-                i.tick.take();
-                return glib::ControlFlow::Break;
-            }
-            glib::ControlFlow::Continue
-        });
-        i.tick.replace(Some(id));
-    }
-
-    /// Nada mais se mexe sozinho.
-    fn still(&self) {
-        if let Some(t) = self.imp().tick.take() {
-            t.remove();
-        }
+        i.thick.set(thick);
+        i.lit.set(lit);
+        self.queue_draw();
     }
 }
 

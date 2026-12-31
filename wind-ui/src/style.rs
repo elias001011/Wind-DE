@@ -131,14 +131,15 @@ pub fn recolor(look: &Look) {
                 }
             }
             css.load_from_string(&format!(
-                "{}{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; --w-font: \"{}\"; }}\n{shapes}{}{}",
+                "{}{}:root {{ --w-bar: alpha(var(--w-bg), {:.2}); --w-accent-dark: {}; --w-font: \"{}\"; }}\n{shapes}{}{}{}",
                 colors::css(look.theme, look.accent),
                 if look.contrast { colors::stronger(look.theme) } else { "" },
                 BARS.get().1,
                 colors::hex(look.accent.rgb(true)),
                 if look.font.is_empty() { FONT } else { &look.font },
                 colors::dots(),
-                if look.shadows { "" } else { ".wind-settings.csd { --w-shadow: transparent; }" }
+                if look.shadows { "" } else { ".wind-settings.csd { --w-shadow: transparent; }" },
+                if look.still { "* { transition-duration: 0s; animation-duration: 0s; }" } else { "" }
             ));
         }
     });

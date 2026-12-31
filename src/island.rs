@@ -162,7 +162,7 @@ impl Page {
         let root = gtk::Revealer::builder()
             .child(&inside)
             .transition_type(gtk::RevealerTransitionType::SlideDown)
-            .transition_duration(200)
+            .transition_duration(100)
             .visible(false)
             .build();
         root.connect_child_revealed_notify(|r| r.set_visible(r.reveals_child()));

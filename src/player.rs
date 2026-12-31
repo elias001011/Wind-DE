@@ -57,24 +57,6 @@ thread_local! {
     static WEB: RefCell<Vec<(Rc<str>, gdk::Texture)>> = const { RefCell::new(Vec::new()) };
 }
 
-fn moves() -> bool {
-    gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations())
-}
-
-/// Põe uma classe que tem uma animação e a tira quando ela acaba, para poder repetir.
-fn play(w: &impl IsA<gtk::Widget>, class: &'static str) {
-    if !moves() || w.has_css_class(class) {
-        return;
-    }
-    w.add_css_class(class);
-    let w = w.as_ref().downgrade();
-    glib::timeout_add_local_once(Duration::from_millis(300), move || {
-        if let Some(w) = w.upgrade() {
-            w.remove_css_class(class);
-        }
-    });
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Drag {
     #[default]
@@ -92,7 +74,6 @@ pub struct Card {
     art: gtk::Stack,
     /// A capa não veio: vale tentar de novo quando o painel abrir outra vez.
     missing: Cell<bool>,
-    texts: gtk::Box,
     title: gtk::Label,
     artist: gtk::Label,
     morph: Morph,
@@ -126,8 +107,6 @@ impl Card {
             .css_classes(["player-art"])
             .overflow(gtk::Overflow::Hidden)
             .valign(gtk::Align::Center)
-            .transition_type(gtk::StackTransitionType::Crossfade)
-            .transition_duration(240)
             .build();
         let side = px(if full { 60 } else { 42 });
         art.set_size_request(side, side);
@@ -142,19 +121,16 @@ impl Card {
         top.append(&texts);
         root.append(&top);
 
-        let button = |icon: &str, size, tip: &str, method: &'static str, class: &'static str| {
+        let button = |icon: &str, size, tip: &str, method: &'static str| {
             let b = ui::icon_button(icon, px(size), tip, "round");
             // A dica taparia a barra do tempo, e o desenho já diz tudo.
             b.set_tooltip_text(None);
             let ask = ask.clone();
-            b.connect_clicked(move |b| {
-                play(b, class);
-                ask.call(method);
-            });
+            b.connect_clicked(move |_| ask.call(method));
             b
         };
-        let back = button("skip-back", 26, tr("Anterior"), "Previous", "to-left");
-        let next = button("skip", 26, tr("Próxima"), "Next", "to-right");
+        let back = button("skip-back", 26, tr("Anterior"), "Previous");
+        let next = button("skip", 26, tr("Próxima"), "Next");
         let morph = Morph::new(px(if full { 34 } else { 26 }));
         let b = gtk::Button::builder().child(&morph).css_classes(["round", "play"]).valign(gtk::Align::Center).build();
         let a = ask.clone();
@@ -194,7 +170,6 @@ impl Card {
             ask,
             art,
             missing: Cell::default(),
-            texts,
             title,
             artist,
             morph,
@@ -222,16 +197,14 @@ impl Card {
 
     fn wire(&self) {
         let me = self.me.clone();
-        self.mix.connect_clicked(move |b| {
+        self.mix.connect_clicked(move |_| {
             if let Some(me) = me.upgrade() {
-                play(b, "pop");
                 me.ask.set("Shuffle", (!me.now.borrow().shuffle.unwrap_or(false)).to_variant());
             }
         });
         let me = self.me.clone();
-        self.again.connect_clicked(move |b| {
+        self.again.connect_clicked(move |_| {
             if let Some(me) = me.upgrade() {
-                play(b, "turn");
                 let to = me.now.borrow().repeat.unwrap_or(Loop::None).after();
                 me.ask.set("LoopStatus", to.name().to_variant());
             }
@@ -313,16 +286,13 @@ impl Card {
         if first || (&old.title, &old.artist) != (&p.title, &p.artist) {
             self.title.set_label(&p.title);
             self.artist.set_label(&p.artist);
-            if !first {
-                play(&self.texts, "fresh");
-            }
         }
         if first || old.art != p.art {
             self.cover();
         }
         self.back.set_sensitive(p.back);
         self.next.set_sensitive(p.next);
-        self.morph.set(p.on, !first);
+        self.morph.set(p.on);
         let tip = if p.on { tr("Pausar") } else { tr("Tocar") };
         self.play.update_property(&[gtk::accessible::Property::Label(tip)]);
         // Quem não oferece deixa o lugar vazio, para os outros não mudarem de lugar.
@@ -473,14 +443,8 @@ impl Card {
                 }
             }
         };
-        // A que está saindo some aos poucos. As mais velhas já podem ir.
-        let now = self.art.visible_child();
-        let mut next = self.art.first_child();
-        while let Some(old) = next {
-            next = old.next_sibling();
-            if Some(&old) != now.as_ref() {
-                self.art.remove(&old);
-            }
+        while let Some(old) = self.art.first_child() {
+            self.art.remove(&old);
         }
         self.art.add_child(&w);
         self.art.set_visible_child(&w);
@@ -510,7 +474,6 @@ const PLAY: [[(f32, f32); 4]; 2] =
     [[(7.3, 5.0), (12.95, 8.5), (12.95, 15.5), (7.3, 19.0)], [(12.95, 8.5), (18.6, 12.0), (18.6, 12.0), (12.95, 15.5)]];
 const PAUSE: [[(f32, f32); 4]; 2] =
     [[(6.25, 5.1), (8.4, 5.1), (8.4, 18.9), (6.25, 18.9)], [(15.6, 5.1), (17.75, 5.1), (17.75, 18.9), (15.6, 18.9)]];
-const TURN: f64 = 190_000.0;
 
 mod imp {
     use super::*;
@@ -522,8 +485,6 @@ mod imp {
         pub size: Cell<i32>,
         /// 0 é tocar e 1 é pausar.
         pub at: Cell<f32>,
-        pub to: Cell<f32>,
-        pub tick: RefCell<Option<gtk::TickCallbackId>>,
     }
 
     #[glib::object_subclass]
@@ -582,35 +543,12 @@ impl Morph {
         o
     }
 
-    fn set(&self, on: bool, slowly: bool) {
+    fn set(&self, on: bool) {
         use gtk::subclass::prelude::ObjectSubclassIsExt;
-        let to = f32::from(u8::from(on));
-        if self.imp().to.replace(to) == to && slowly {
-            return;
+        let at = f32::from(u8::from(on));
+        if self.imp().at.replace(at) != at {
+            self.queue_draw();
         }
-        if let Some(t) = self.imp().tick.take() {
-            t.remove();
-        }
-        if !(slowly && moves() && self.is_mapped()) {
-            self.imp().at.set(to);
-            return self.queue_draw();
-        }
-        let (from, begin) = (self.imp().at.get(), Cell::new(None));
-        let id = self.add_tick_callback(move |w, clock| {
-            let now = clock.frame_time();
-            let start = begin.get().unwrap_or(now);
-            begin.set(Some(start));
-            let t = (((now - start) as f64 / TURN).min(1.0)) as f32;
-            // Rápido no começo, macio no fim.
-            w.imp().at.set(from + (to - from) * (1.0 - (1.0 - t).powi(3)));
-            w.queue_draw();
-            if t < 1.0 {
-                return glib::ControlFlow::Continue;
-            }
-            w.imp().tick.take();
-            glib::ControlFlow::Break
-        });
-        *self.imp().tick.borrow_mut() = Some(id);
     }
 }
 

@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 /// Tempo da animação de esconder (style.css, `.away`) e espera depois que o mouse sai.
-const SLIDE: Duration = Duration::from_millis(170);
+const SLIDE: Duration = Duration::from_millis(100);
 const LEAVE: Duration = Duration::from_millis(450);
 /// A mesma espera quando quem chega é uma janela.
 const REACHED: Duration = Duration::from_millis(60);
@@ -419,11 +419,15 @@ impl Bars {
             shell.add_css_class("away");
         }
         self.windows().iter().for_each(|w| w.present());
-        let shells = self.shells().map(Clone::clone);
-        // No quadro seguinte, para o deslize começar de fora da tela.
-        glib::timeout_add_local_once(Duration::from_millis(16), move || {
-            shells.iter().for_each(|s| s.remove_css_class("away"));
-        });
+        if gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations()) {
+            self.shells().iter().for_each(|s| s.remove_css_class("away"));
+        } else {
+            let shells = self.shells().map(Clone::clone);
+            // No quadro seguinte, para o deslize começar de fora da tela.
+            glib::timeout_add_local_once(Duration::from_millis(16), move || {
+                shells.iter().for_each(|s| s.remove_css_class("away"));
+            });
+        }
     }
 
     /// O mouse saiu ou um menu fechou: esconde, se nada mais estiver usando as barras.
@@ -446,7 +450,8 @@ impl Bars {
             for shell in me.shells() {
                 shell.add_css_class("away");
             }
-            glib::timeout_add_local_once(SLIDE, move || {
+            let delay = if gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations()) { Duration::ZERO } else { SLIDE };
+            glib::timeout_add_local_once(delay, move || {
                 if !me.shown.get() {
                     me.windows().iter().for_each(|w| w.set_visible(false));
                 }
