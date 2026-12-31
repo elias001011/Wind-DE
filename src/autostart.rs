@@ -227,6 +227,18 @@ mod tests {
     }
 
     #[test]
+    fn saved_script_does_not_follow_a_replaced_link() {
+        let dir = std::env::temp_dir().join(format!("wind-inicio-link-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("real");
+        let link = dir.join("link");
+        std::fs::write(&file, "echo test").unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        assert!(check_saved(&link).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_script_must_be_only_mine() {
         use std::os::unix::fs::PermissionsExt;
         let dir = glib::home_dir().join(format!(".cache/wind-inicio-{}", std::process::id()));
