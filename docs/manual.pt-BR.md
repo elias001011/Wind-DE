@@ -338,3 +338,10 @@ rm -r ~/.config/wind    # só as suas preferências da Wind
 - Aplicativos antigos que só conhecem a bandeja do X11 (sem StatusNotifier) não aparecem na setinha.
 - O Google Drive não aparece nos arquivos: a peça do GNOME que fazia isso saiu e a nova ainda não foi lançada.
 - Wi-Fi de empresa (com usuário e senha) ainda precisa ser configurado por fora.
+
+
+## Preferências portáteis
+
+Em Configurações, **Sobre**, exporte as preferências portáteis para um arquivo JSON e importe-o na outra Wind. A cópia inclui dock, tema, atalhos e ordem dos botões do painel; não inclui monitores, contas, senhas, imagens, programas de início ou serviços. Se quiser levar atalhos de comando, marque a opção de incluí-los e não use comandos com senhas, chaves ou dados pessoais. Importar não executa comandos. O arquivo deve ser de uma fonte confiável.
+
+Depois de mudar preferências locais em uma página das Configurações, aparece a opção **Desfazer** no alto. Ela volta somente as mudanças reversíveis daquela página nesta abertura das Configurações, sem mexer no que mudou em outra página ou desfazer instalação, conta, disco ou outras operações do sistema. Se a mesma preferência foi alterada de outro lugar, a Wind avisa e não desfaz nada.

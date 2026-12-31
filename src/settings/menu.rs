@@ -149,9 +149,13 @@ fn sky(app: &Rc<App>, m: &config::Menu) -> gtk::Box {
                         let b = gtk::Button::builder().child(&row(None, &p.name, "", None)).css_classes(["set-choice"]).build();
                         let (a, list, e) = (a.clone(), r.clone(), e.clone());
                         b.connect_clicked(move |_| {
-                            config::save("clima", "cidade", &p.name);
-                            config::save("clima", "latitude", &p.lat.to_string());
-                            a.save("clima", "longitude", &p.lon.to_string());
+                            if !a.edit_local("menu", |file| {
+                                file.set_string("clima", "cidade", &p.name);
+                                file.set_string("clima", "latitude", &p.lat.to_string());
+                                file.set_string("clima", "longitude", &p.lon.to_string());
+                            }) {
+                                return;
+                            }
                             e.set_text(&p.name);
                             e.grab_focus();
                             let r = list.clone();

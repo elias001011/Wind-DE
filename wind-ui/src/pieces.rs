@@ -427,9 +427,11 @@ pub fn slider(title: &str, value: f64, f: impl Fn(f64) + 'static) -> gtk::Box {
     let f = Rc::new(f);
     s.connect_value_changed(move |s| {
         round.set(round.get() + 1);
-        let (mine, round, f, v) = (round.get(), round.clone(), f.clone(), s.value());
+        let (mine, round, f, v, slider) = (round.get(), round.clone(), f.clone(), s.value(), s.downgrade());
         glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
-            if round.get() == mine {
+            // Se a página foi desmontada (por exemplo, por Desfazer), não grava
+            // de novo o valor que acabou de ser restaurado.
+            if round.get() == mine && slider.upgrade().is_some_and(|s| s.root().is_some()) {
                 f((v * 20.0).round() / 20.0);
             }
         });
@@ -507,9 +509,9 @@ pub fn range(
         let v = (s.value() / step as f64).round() as i32 * step;
         value.set_label(&show(v));
         round.set(round.get() + 1);
-        let (mine, round, saved, save) = (round.get(), round.clone(), saved.clone(), save.clone());
+        let (mine, round, saved, save, slider) = (round.get(), round.clone(), saved.clone(), save.clone(), s.downgrade());
         glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
-            if round.get() == mine && saved.replace(v) != v {
+            if round.get() == mine && slider.upgrade().is_some_and(|s| s.root().is_some()) && saved.replace(v) != v {
                 save(v);
             }
         });
@@ -598,9 +600,7 @@ pub fn close_menu() {
 
 /// Fecha o menu antes de esconder a janela que o possui, sem afetar outra janela.
 pub fn close_menu_in(root: &impl IsA<gtk::Root>) {
-    let ours = MENU.with_borrow(|m| {
-        m.as_ref().and_then(|m| m.upgrade()).and_then(|p| p.root()).is_some_and(|r| &r == root.as_ref())
-    });
+    let ours = MENU.with_borrow(|m| m.as_ref().and_then(|m| m.upgrade()).and_then(|p| p.root()).is_some_and(|r| &r == root.as_ref()));
     if ours {
         close_menu();
     }

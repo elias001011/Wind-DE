@@ -6,7 +6,7 @@ use crate::gpu;
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::ui::{self, px};
-use crate::{apps, config, dialog, system};
+use crate::{apps, dialog, system};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::RefCell;
@@ -360,9 +360,9 @@ fn hud(app: &Rc<App>, root: &gtk::Box) {
     // O arquivo da pessoa já diz o lugar e o tamanho: as outras linhas dariam uma resposta diferente.
     let rest = page();
     let save = |key: &'static str| {
-        let (s, r) = (sample.clone(), rest.clone());
+        let (s, r, app) = (sample.clone(), rest.clone(), app.clone());
         move |v: &'static str| {
-            config::save(games::HUD, key, v);
+            app.save(games::HUD, key, v);
             let now = Hud::read();
             r.set_visible(now.show != Show::File);
             s.set(&now);

@@ -51,10 +51,12 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         b.set_visible(!on);
         // Grava a escolha do preto antes: ela só vale no escuro e não pode se perder no claro.
         let black = !matches!(a.config.get().look.theme, Theme::Dark { black: false });
-        if on {
-            config::save("aparencia", "preto_absoluto", if black { "true" } else { "false" });
-        }
-        a.save("aparencia", "tema", if on { "claro" } else { "escuro" });
+        a.edit_local("aparencia", |file| {
+            if on {
+                file.set_string("aparencia", "preto_absoluto", if black { "true" } else { "false" });
+            }
+            file.set_string("aparencia", "tema", if on { "claro" } else { "escuro" });
+        });
     });
 
     let accents = gtk::Box::builder().spacing(px(5)).valign(gtk::Align::Center).build();

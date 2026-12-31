@@ -2,7 +2,7 @@
 
 use super::{App, Card, choice, choice_with, head, page};
 use crate::capture::usual_folder;
-use crate::config::{self, Night};
+use crate::config::Night;
 use crate::dialog::Dialog;
 use crate::i18n::tr;
 use crate::outputs::{self, Mode, Monitor, Turn, Wish};
@@ -257,15 +257,19 @@ fn shots(root: &gtk::Box, app: &Rc<App>) {
         value,
         move || does.iter().map(|(v, t)| (t.to_string(), Some(*v) == n.get())).collect(),
         move |i| {
-            let plan = a.config.get().keys.print_plan(does[i].0);
-            for (group, key, value) in plan {
-                match value {
-                    Some(v) => config::save(&group, key, v),
-                    None => config::forget(&group, Some(key)),
+            if a.edit_local("tela", |file| {
+                let plan = crate::keys::Keys::read(file).print_plan(does[i].0);
+                for (group, key, value) in plan {
+                    match value {
+                        Some(v) => file.set_string(&group, key, v),
+                        None => {
+                            let _ = file.remove_key(&group, key);
+                        }
+                    }
                 }
+            }) {
+                now.set(Some(does[i].0));
             }
-            now.set(Some(does[i].0));
-            a.reload();
         },
     ));
 

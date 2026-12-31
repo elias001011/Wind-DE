@@ -57,7 +57,10 @@ const WORDS: [(&str, &str); 20] = [
     ),
     ("restauracao", "ponto de restauração, cópia do sistema, voltar, recuperar, backup, restore, snapshot, recovery"),
     ("atualizacoes", "atualizar, firmware, versão nova, updates, upgrade"),
-    ("sobre", "versão, computador, processador, memória, placa de vídeo, relato de erro, licença, about, version, hardware, report"),
+    (
+        "sobre",
+        "versão, computador, processador, memória, placa de vídeo, relato de erro, licença, importar preferências, exportar preferências, about, version, hardware, report, import preferences, export preferences",
+    ),
 ];
 
 /// 0 quando o nome da página começa assim, 1 quando uma palavra dele começa assim e 2 quando é algo que há nela.

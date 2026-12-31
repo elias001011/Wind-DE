@@ -40,10 +40,12 @@ use crate::config::{self, Config};
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::icons;
+use crate::preferences::{self, Change, Journal};
 use crate::ui::{self, px};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 const ID: &str = "io.github.elias001011.Wind.Configuracoes";
@@ -82,6 +84,10 @@ pub struct App {
     pub config: Config,
     pub window: gtk::ApplicationWindow,
     title: gtk::Label,
+    undo_button: gtk::Button,
+    undo_note: gtk::Label,
+    history: RefCell<BTreeMap<String, Journal>>,
+    notes: RefCell<BTreeMap<String, String>>,
     titlebar: Titlebar,
     nav: gtk::ListBox,
     stack: gtk::Stack,
@@ -151,16 +157,54 @@ impl App {
         root.append(&gtk::Box::builder().css_classes(["set-divider"]).build());
 
         let title = ui::label("", "set-page-title");
+        title.set_hexpand(true);
+        let undo_tip = tr("Desfazer alterações desta página");
+        let undo_button = gtk::Button::builder()
+            .label(tr("Desfazer"))
+            .tooltip_text(undo_tip)
+            .css_classes(["pill-button"])
+            .valign(gtk::Align::Center)
+            .visible(false)
+            .build();
+        undo_button.update_property(&[gtk::accessible::Property::Label(undo_tip)]);
+        let heading = gtk::Box::builder().spacing(px(8)).build();
+        heading.append(&title);
+        heading.append(&undo_button);
+        let undo_note = pieces::wrapped("", "set-note");
+        undo_note.set_visible(false);
+        let header = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        header.append(&heading);
+        header.append(&undo_note);
         let stack = gtk::Stack::builder().vexpand(true).hexpand(true).build();
         let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        main.append(&Clamp::new(&title, px(window::COLUMN)));
+        main.append(&Clamp::new(&header, px(window::COLUMN)));
         main.append(&stack);
         main.set_hexpand(true);
         root.append(&main);
         let titlebar = Titlebar::new(&window, Controls::All);
         window.set_child(Some(&root));
 
-        let me = Rc::new(App { config, window, title, titlebar, nav, stack, badge, to_keys: Cell::new(false), icons });
+        let me = Rc::new(App {
+            config,
+            window,
+            title,
+            undo_button,
+            undo_note,
+            history: RefCell::default(),
+            notes: RefCell::default(),
+            titlebar,
+            nav,
+            stack,
+            badge,
+            to_keys: Cell::new(false),
+            icons,
+        });
+        let weak = Rc::downgrade(&me);
+        me.undo_button.connect_clicked(move |_| {
+            if let Some(me) = weak.upgrade() {
+                me.undo_current();
+            }
+        });
         me.place_buttons();
         let weak = Rc::downgrade(&me);
         me.nav.connect_row_selected(move |_, row| {
@@ -233,6 +277,7 @@ impl App {
         }
         self.stack.set_visible_child_name(p.id);
         self.title.set_label(tr(p.title));
+        self.show_undo();
     }
 
     pub fn set_badge(&self, n: usize) {
@@ -253,10 +298,91 @@ impl App {
         }
     }
 
-    /// Grava uma preferência e aplica na hora.
-    pub fn save(&self, group: &str, key: &str, value: &str) {
-        config::save(group, key, value);
-        self.reload();
+    /// Grava uma preferência e aplica na hora. Só as preferências locais
+    /// reversíveis entram no histórico desta abertura das Configurações.
+    pub fn save(self: &Rc<Self>, group: &str, key: &str, value: &str) {
+        if let Some(page) = preferences::page_of(group, key) {
+            self.edit_local(page, |file| file.set_string(group, key, value));
+        } else {
+            config::save(group, key, value);
+            self.reload();
+        }
+    }
+
+    /// Uma mudança composta (atalho, tema, cidade…) é um só pedido.
+    pub fn edit_local(self: &Rc<Self>, page: &str, edit: impl FnOnce(&glib::KeyFile)) -> bool {
+        match preferences::edit(&config::path(), |file| {
+            edit(file);
+            Ok(())
+        }) {
+            Ok(changes) => {
+                self.record(page, changes);
+                self.reload();
+                true
+            }
+            Err(error) => {
+                self.notes.borrow_mut().insert(page.into(), error);
+                self.show_undo();
+                self.reload();
+                // O controle pode ter mostrado um valor que não foi aceito.
+                let me = self.clone();
+                let page = page.to_string();
+                glib::idle_add_local_once(move || me.rebuild_current(&page));
+                false
+            }
+        }
+    }
+
+    pub fn record_import(&self, changes: Vec<Change>) {
+        self.record("sobre", changes);
+        self.refresh();
+    }
+
+    fn record(&self, page: &str, changes: Vec<Change>) {
+        if !changes.is_empty() {
+            self.history.borrow_mut().entry(page.to_string()).or_default().record(changes);
+            self.notes.borrow_mut().remove(page);
+        }
+        self.show_undo();
+    }
+
+    fn show_undo(&self) {
+        let page = self.stack.visible_child_name().unwrap_or_default();
+        self.undo_button.set_visible(self.history.borrow().get(page.as_str()).is_some_and(|j| !j.is_empty()));
+        let notes = self.notes.borrow();
+        let note = notes.get(page.as_str()).map(String::as_str).unwrap_or("");
+        self.undo_note.set_label(note);
+        self.undo_note.set_visible(!note.is_empty());
+    }
+
+    fn rebuild_current(self: &Rc<Self>, page: &str) {
+        if self.stack.visible_child_name().as_deref() != Some(page) {
+            return;
+        }
+        if let Some(p) = PAGES.iter().find(|p| p.id == page) {
+            if let Some(old) = self.stack.child_by_name(page) {
+                self.stack.remove(&old);
+            }
+            self.show(p);
+        }
+    }
+
+    fn undo_current(self: &Rc<Self>) {
+        let Some(page) = self.stack.visible_child_name().map(|p| p.to_string()) else { return };
+        let Some(journal) = self.history.borrow().get(&page).cloned() else { return };
+        match journal.undo(&config::path()) {
+            Ok(()) => {
+                self.history.borrow_mut().remove(&page);
+                self.notes.borrow_mut().insert(page.clone(), tr("Alterações desta página desfeitas.").into());
+                self.refresh();
+                self.rebuild_current(&page);
+                self.stack.child_focus(gtk::DirectionType::TabForward);
+            }
+            Err(error) => {
+                self.notes.borrow_mut().insert(page, error);
+                self.show_undo();
+            }
+        }
     }
 
     pub fn reload(&self) {
@@ -289,14 +415,18 @@ fn shortcuts(app: &Rc<App>) -> gtk::ShortcutController {
         all.add_shortcut(gtk::Shortcut::new(gtk::ShortcutTrigger::parse_string(keys), Some(action)));
     };
     add("<Control>w|<Control>q", Box::new(|a| a.window.close()));
-    add("F6", Box::new(|a| {
-        let in_list = GtkWindowExt::focus(&a.window).is_some_and(|f| f == a.nav.clone().upcast::<gtk::Widget>() || f.is_ancestor(&a.nav));
-        if in_list {
-            a.stack.child_focus(gtk::DirectionType::TabForward);
-        } else if let Some(row) = a.nav.selected_row() {
-            row.grab_focus();
-        }
-    }));
+    add(
+        "F6",
+        Box::new(|a| {
+            let in_list =
+                GtkWindowExt::focus(&a.window).is_some_and(|f| f == a.nav.clone().upcast::<gtk::Widget>() || f.is_ancestor(&a.nav));
+            if in_list {
+                a.stack.child_focus(gtk::DirectionType::TabForward);
+            } else if let Some(row) = a.nav.selected_row() {
+                row.grab_focus();
+            }
+        }),
+    );
     for (i, p) in PAGES.iter().enumerate().take(9) {
         add(&format!("<Control>{}", i + 1), Box::new(|a| a.go(p.id)));
     }

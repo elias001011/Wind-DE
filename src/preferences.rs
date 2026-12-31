@@ -389,7 +389,12 @@ impl Portable {
         let mut entries = Vec::new();
         for (group, key) in PORTABLE.iter().copied().chain(keys::all().map(|k| (keys::GROUP, k.id))) {
             let value = match (group, key) {
-                ("dock", "fixados") => Some(config::join(pins)),
+                ("dock", "fixados") => Some(
+                    file.string_list(group, key)
+                        .ok()
+                        .map(|v| config::join(&v.iter().map(ToString::to_string).collect::<Vec<_>>()))
+                        .unwrap_or_else(|| config::join(pins)),
+                ),
                 ("painel", "botoes") => {
                     file.string_list(group, key).ok().map(|v| config::join(&v.iter().map(ToString::to_string).collect::<Vec<_>>()))
                 }
@@ -532,6 +537,26 @@ mod tests {
         p.entries.pop();
         p.entries.push(Entry { group: "atalho 1".into(), key: "comando".into(), value: "echo x\n[teclado]".into() });
         assert!(p.validate().is_err());
+    }
+
+    #[test]
+    fn commands_are_opt_in_and_conflicting_import_does_not_write() {
+        let source = file("[atalho 1]\nteclas=W-j\ncomando=echo example\n");
+        let with_commands = Portable::from_file(&source, true, &[]).unwrap();
+        assert_eq!(with_commands.commands(), ["echo example"]);
+        let target = file("[atalho 8]\nteclas=W-k\ncomando=echo local\n");
+        with_commands.apply_to(&target).unwrap();
+        assert_eq!(Keys::read(&target).own.len(), 1);
+        assert_eq!(target.string("atalho 1", "comando").unwrap(), "echo example");
+
+        let source = file("[atalho 1]\nteclas=W-j\naplicativo=app.desktop\n");
+        let copy = Portable::from_file(&source, false, &[]).unwrap();
+        let path = std::env::temp_dir().join(format!("wind-pref-conflict-{}", glib::uuid_string_random()));
+        let original = "[atalho 8]\nteclas=W-j\ncomando=echo local\n";
+        fs::write(&path, original).unwrap();
+        assert!(copy.import(&path).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

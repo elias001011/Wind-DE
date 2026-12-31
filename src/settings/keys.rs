@@ -130,9 +130,13 @@ fn fill(app: &Rc<App>, root: &gtk::Box) {
         b.set_margin_top(px(20));
         let (a, r) = (app.clone(), root.clone());
         b.connect_clicked(move |_| {
-            config::forget(keys::GROUP, None);
-            a.reload();
-            fill(&a, &r);
+            if a.edit_local("teclado", |file| {
+                for k in keys::all() {
+                    let _ = file.remove_key(keys::GROUP, k.id);
+                }
+            }) {
+                fill(&a, &r);
+            }
         });
         root.append(&b);
     }
@@ -315,61 +319,75 @@ async fn change(app: &Rc<App>, target: &Target) -> bool {
     let answer = capture(app, target).await;
     tell("atalhos-voltar");
     let Some(answer) = answer else { return false };
-    let now = app.config.get().keys.clone();
-    match (&answer, target) {
-        (Answer::Set(c), Target::Wind(k)) => {
-            take(&now, &[c], target);
-            config::save(keys::GROUP, k.id, c);
-        }
-        (Answer::Set(c), Target::Own(o)) => {
-            take(&now, &[c], target);
-            config::save(&o.group, "teclas", c);
-        }
-        (Answer::Set(c), Target::New(new)) => {
-            take(&now, &[c], target);
-            let group = now.free_group();
-            config::save(&group, "teclas", c);
-            match &new.run {
-                Run::App(id) => config::save(&group, "aplicativo", id),
-                Run::Command(c) => config::save(&group, "comando", c),
+    let edited = if answer == Answer::Edit {
+        let Target::Own(o) = target else { return false };
+        let Run::Command(text) = &o.run else { return false };
+        let before = Command { text: text.clone(), name: o.name.clone().unwrap_or_default(), icon: o.icon().into() };
+        let Some(c) = edit(&before, tr("Salvar")).await else { return false };
+        Some(c)
+    } else {
+        None
+    };
+    let quick = app.config.get().quick;
+    app.edit_local("teclado", |file| {
+        let now = Keys::read(file);
+        match (&answer, target) {
+            (Answer::Set(c), Target::Wind(k)) => {
+                take(file, &now, &[c], target);
+                file.set_string(keys::GROUP, k.id, c);
             }
-            for (key, value) in [("nome", &new.name), ("icone", &new.icon)] {
-                value.iter().for_each(|v| config::save(&group, key, v));
+            (Answer::Set(c), Target::Own(o)) => {
+                take(file, &now, &[c], target);
+                file.set_string(&o.group, "teclas", c);
             }
-            if app.config.get().quick != Quick::Off {
-                config::save(&group, "no_botao", "true");
+            (Answer::Set(c), Target::New(new)) => {
+                take(file, &now, &[c], target);
+                let group = now.free_group();
+                file.set_string(&group, "teclas", c);
+                match &new.run {
+                    Run::App(id) => file.set_string(&group, "aplicativo", id),
+                    Run::Command(c) => file.set_string(&group, "comando", c),
+                }
+                for (key, value) in [("nome", &new.name), ("icone", &new.icon)] {
+                    value.iter().for_each(|v| file.set_string(&group, key, v));
+                }
+                if quick != Quick::Off {
+                    file.set_string(&group, "no_botao", "true");
+                }
             }
+            (Answer::Edit, Target::Own(o)) => {
+                let Some(c) = &edited else { return };
+                file.set_string(&o.group, "comando", &c.text);
+                file.set_string(&o.group, "icone", &c.icon);
+                if c.name.is_empty() {
+                    let _ = file.remove_key(&o.group, "nome");
+                } else {
+                    file.set_string(&o.group, "nome", &c.name);
+                }
+            }
+            (Answer::Normal, Target::Wind(k)) => {
+                take(file, &now, k.normal, target);
+                let _ = file.remove_key(keys::GROUP, k.id);
+            }
+            (Answer::Delete, Target::Own(o)) => {
+                let _ = file.remove_group(&o.group);
+            }
+            _ => {}
         }
-        (Answer::Edit, Target::Own(o)) => {
-            let Run::Command(text) = &o.run else { return false };
-            let before = Command { text: text.clone(), name: o.name.clone().unwrap_or_default(), icon: o.icon().into() };
-            let Some(c) = edit(&before, tr("Salvar")).await else { return false };
-            config::save(&o.group, "comando", &c.text);
-            config::save(&o.group, "icone", &c.icon);
-            if c.name.is_empty() { config::forget(&o.group, Some("nome")) } else { config::save(&o.group, "nome", &c.name) }
-        }
-        (Answer::Normal, Target::Wind(k)) => {
-            take(&now, k.normal, target);
-            config::forget(keys::GROUP, Some(k.id));
-        }
-        (Answer::Delete, Target::Own(o)) => config::forget(&o.group, None),
-        _ => return false,
-    }
-    app.reload();
-    true
+    })
 }
 
 /// Tira as combinações de quem as tinha escolhido. Quem as tinha por padrão perde sozinho.
-fn take(now: &Keys, combos: &[&str], target: &Target) {
+fn take(file: &glib::KeyFile, now: &Keys, combos: &[&str], target: &Target) {
     for c in combos.iter().filter(|c| **c != NONE) {
         for (id, _) in now.changed.iter().filter(|(_, k)| keys::same(k, c)) {
             if !matches!(target, Target::Wind(k) if k.id == id) {
-                config::save(keys::GROUP, id, NONE);
+                file.set_string(keys::GROUP, id, NONE);
             }
         }
         for o in now.own.iter().filter(|o| keys::same(&o.keys, c)) {
             if !matches!(target, Target::Own(t) if t.group == o.group) {
-                config::save(&o.group, "teclas", NONE);
+                file.set_string(&o.group, "teclas", NONE);
             }
         }
     }

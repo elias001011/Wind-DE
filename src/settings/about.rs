@@ -3,6 +3,7 @@
 use super::{App, Card, head, page, row, say};
 use crate::i18n::tr;
 use crate::icon::Icon;
+use crate::preferences::Portable;
 use crate::ui::{self, px};
 use crate::{apps, config, dialog, report};
 use gtk::prelude::*;
@@ -29,6 +30,8 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     copy.set_tooltip_text(Some(tr("Copia esta lista, para mandar a alguém que esteja ajudando")));
     brand.append(&copy);
     root.append(&brand);
+    root.append(&head(tr("Preferências portáteis")));
+    root.append(&portable(app));
 
     let parts = page();
     root.append(&parts);
@@ -86,6 +89,108 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 
 fn action(text: &str) -> gtk::Button {
     gtk::Button::builder().label(text).css_classes(["pill-button"]).valign(gtk::Align::Center).build()
+}
+
+/// A cópia é local e contém só o que serve em outro computador.
+fn portable(app: &Rc<App>) -> gtk::Box {
+    let card = Card::new();
+    let export = action(tr("Exportar"));
+    let import = action(tr("Importar"));
+    card.add(&row(
+        Some("upload"),
+        tr("Exportar preferências"),
+        tr("Dock, tema, atalhos e botões do painel em um arquivo para usar em outra Wind."),
+        Some(export.upcast_ref()),
+    ));
+    let commands = gtk::CheckButton::builder().label(tr("Incluir atalhos de comando personalizados")).build();
+    commands.set_margin_start(px(20));
+    commands.set_margin_end(px(20));
+    commands.set_margin_bottom(px(12));
+    card.add(&commands);
+    card.add(&row(
+        Some("download"),
+        tr("Importar preferências"),
+        tr("Traz essas escolhas de outro computador sem alterar contas, monitores, imagens ou serviços."),
+        Some(import.upcast_ref()),
+    ));
+    let note = super::pieces::wrapped("", "set-note");
+    note.set_visible(false);
+    note.set_margin_bottom(px(12));
+    card.add(&note);
+    let line = super::pieces::wrapped(
+        tr("Não inclua comandos com senhas, chaves ou dados pessoais. Só importe os de confiança. O arquivo fica com você."),
+        "set-note",
+    );
+    line.set_margin_bottom(px(12));
+    card.add(&line);
+
+    let show = |note: &gtk::Label, message: &str| {
+        note.set_label(message);
+        note.set_visible(!message.is_empty());
+    };
+    let (a, e, i, n, commands) = (app.clone(), export.clone(), import.clone(), note.clone(), commands.clone());
+    export.connect_clicked(move |_| {
+        let (a, e, i, n, commands) = (a.clone(), e.clone(), i.clone(), n.clone(), commands.is_active());
+        e.set_sensitive(false);
+        i.set_sensitive(false);
+        glib::spawn_future_local(async move {
+            let picker = gtk::FileDialog::builder()
+                .title(tr("Exportar preferências"))
+                .initial_name("wind-preferencias.json")
+                .accept_label(tr("Exportar"))
+                .modal(true)
+                .build();
+            if let Some(path) = picker.save_future(Some(&a.window)).await.ok().and_then(|f| f.path()) {
+                let pins = a.config.get().pinned.clone();
+                let result = gio::spawn_blocking(move || Portable::export(&path, commands, &pins)).await;
+                match result {
+                    Ok(Ok(())) => show(&n, tr("Preferências exportadas.")),
+                    Ok(Err(error)) => show(&n, &error),
+                    Err(_) => show(&n, tr("Não consegui salvar o arquivo.")),
+                }
+            }
+            e.set_sensitive(true);
+            i.set_sensitive(true);
+        });
+    });
+
+    let (a, e, i, n) = (app.clone(), export.clone(), import.clone(), note.clone());
+    import.connect_clicked(move |_| {
+        let (a, e, i, n) = (a.clone(), e.clone(), i.clone(), n.clone());
+        e.set_sensitive(false);
+        i.set_sensitive(false);
+        glib::spawn_future_local(async move {
+            let picker = gtk::FileDialog::builder().title(tr("Importar preferências")).accept_label(tr("Importar")).modal(true).build();
+            if let Some(path) = picker.open_future(Some(&a.window)).await.ok().and_then(|f| f.path()) {
+                match gio::spawn_blocking(move || Portable::load(&path)).await {
+                    Ok(Ok(copy)) => {
+                        let all = copy.commands();
+                        let mut lines = vec![tr("Substitui apenas as preferências portáteis. Dá para desfazer nesta abertura das Configurações.").into()];
+                        if !all.is_empty() {
+                            lines.push(tr("Este arquivo traz comandos que podem rodar quando você usar os atalhos. Importe apenas de uma fonte confiável.").into());
+                        }
+                        if crate::session::own_labwc().is_some() {
+                            lines.push(tr("Seu rc.xml personalizado continua tendo prioridade sobre os atalhos da Wind.").into());
+                        }
+                        if dialog::ask("wind-preferencias", "download", tr("Importar estas preferências?"), &lines, &all, tr("Importar")).await {
+                            match copy.import(&config::path()) {
+                                Ok(changes) => {
+                                    a.record_import(changes);
+                                    show(&n, tr("Preferências importadas."));
+                                }
+                                Err(error) => show(&n, &error),
+                            }
+                        }
+                    }
+                    Ok(Err(error)) => show(&n, &error),
+                    Err(_) => show(&n, tr("O arquivo de preferências é inválido ou contém uma opção não suportada.")),
+                }
+            }
+            e.set_sensitive(true);
+            i.set_sensitive(true);
+        });
+    });
+    card.0
 }
 
 /// Junta o que ajuda a entender um problema em um arquivo, que a pessoa manda se quiser.

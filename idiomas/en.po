@@ -4015,3 +4015,69 @@ msgstr "The document portal did not respond: {}"
 
 msgid "Resposta do portal de documentos não reconhecida."
 msgstr "Unrecognized response from the document portal."
+
+msgid "Não consegui gravar ou ler as preferências: {}"
+msgstr "Couldn't save or read the preferences: {}"
+
+msgid "As preferências mudaram em outro lugar. Nada foi desfeito."
+msgstr "Preferences changed elsewhere. Nothing was undone."
+
+msgid "As preferências mudaram em outro lugar. Nada foi gravado."
+msgstr "Preferences changed elsewhere. Nothing was saved."
+
+msgid "Existem atalhos em conflito. Revise as combinações antes de importar."
+msgstr "Some shortcuts conflict. Review their key combinations before importing."
+
+msgid "O arquivo de preferências é inválido ou contém uma opção não suportada."
+msgstr "The preferences file is invalid or contains an unsupported option."
+
+msgid "Preferências portáteis"
+msgstr "Portable preferences"
+
+msgid "Exportar"
+msgstr "Export"
+
+msgid "Importar"
+msgstr "Import"
+
+msgid "Exportar preferências"
+msgstr "Export preferences"
+
+msgid "Importar preferências"
+msgstr "Import preferences"
+
+msgid "Dock, tema, atalhos e botões do painel em um arquivo para usar em outra Wind."
+msgstr "Dock, theme, shortcuts and panel buttons in one file for another Wind desktop."
+
+msgid "Incluir atalhos de comando personalizados"
+msgstr "Include custom command shortcuts"
+
+msgid "Traz essas escolhas de outro computador sem alterar contas, monitores, imagens ou serviços."
+msgstr "Bring those choices from another computer without changing accounts, displays, images or services."
+
+msgid "Não inclua comandos com senhas, chaves ou dados pessoais. Só importe os de confiança. O arquivo fica com você."
+msgstr "Do not include commands with passwords, keys or personal data. Only import ones you trust. The file stays with you."
+
+msgid "Preferências exportadas."
+msgstr "Preferences exported."
+
+msgid "Preferências importadas."
+msgstr "Preferences imported."
+
+msgid "Substitui apenas as preferências portáteis. Dá para desfazer nesta abertura das Configurações."
+msgstr "Only replaces portable preferences. You can undo this while Settings remains open."
+
+msgid "Este arquivo traz comandos que podem rodar quando você usar os atalhos. Importe apenas de uma fonte confiável."
+msgstr "This file contains commands that can run when you use the shortcuts. Only import from a trusted source."
+
+msgid "Seu rc.xml personalizado continua tendo prioridade sobre os atalhos da Wind."
+msgstr "Your custom rc.xml still takes precedence over Wind's shortcuts."
+
+msgid "Importar estas preferências?"
+msgstr "Import these preferences?"
+
+msgid "Desfazer alterações desta página"
+msgstr "Undo changes on this page"
+
+msgid "Alterações desta página desfeitas."
+msgstr "Changes on this page were undone."

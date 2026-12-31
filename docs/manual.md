@@ -338,3 +338,10 @@ rm -r ~/.config/wind    # only your Wind preferences
 - Old apps that only know the X11 tray (without StatusNotifier) don't show up in the little arrow.
 - Google Drive doesn't appear in files: the GNOME piece that did that is gone and the new one hasn't been released yet.
 - Company Wi-Fi (with user name and password) still needs to be set up from outside.
+
+
+## Portable preferences
+
+In Settings, **About**, export portable preferences to a JSON file and import it on another Wind desktop. The copy contains the dock, theme, shortcuts and panel button order; it excludes displays, accounts, passwords, images, startup programs and services. If you want to transfer command shortcuts, select the option to include them and do not use commands containing passwords, keys or personal data. Importing does not execute commands; only import a file from a trusted source.
+
+After changing local preferences on a Settings page, an **Undo** button appears at the top. It reverts only reversible changes made on that page while Settings remains open, without touching other pages or undoing package installation, accounts, disks or other system operations. If the same preference changed elsewhere, Wind warns you and leaves it untouched.
