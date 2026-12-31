@@ -12,7 +12,7 @@ use gtk::glib::{Variant, VariantDict, VariantTy};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::collections::HashMap;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -277,6 +277,14 @@ async fn find(c: &gio::DBusConnection, saved: &str) -> Option<Vpn> {
     all(c).await.into_iter().find(|v| v.saved == saved)
 }
 
+/// A configuração WireGuard contém chaves. Retire a cópia também se escrever/importar falhar.
+struct TempVpn(PathBuf);
+impl Drop for TempVpn {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Devolve o identificador da conexão nova.
 async fn import(file: &Path, kind: Kind, text: String, name: &str) -> Result<String, String> {
     let (file, name) = (file.to_path_buf(), device(name));
@@ -286,10 +294,10 @@ async fn import(file: &Path, kind: Kind, text: String, name: &str) -> Result<Str
             // O de OpenVPN pode citar certificados que estão na mesma pasta: vai o próprio arquivo.
             Kind::OpenVpn => ("openvpn", file),
             Kind::WireGuard => {
-                let dir = glib::user_runtime_dir().join(format!("wind-vpn-{}", std::process::id()));
-                std::fs::create_dir_all(&dir).ok()?;
+                let dir = glib::user_runtime_dir().join(format!("wind-vpn-{}", glib::uuid_string_random()));
+                std::fs::DirBuilder::new().mode(0o700).create(&dir).ok()?;
                 let f = dir.join(format!("{name}.conf"));
-                copy = Some(dir);
+                copy = Some(TempVpn(dir));
                 // Tem a chave dentro: só o dono lê.
                 let mut o = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&f).ok()?;
                 std::io::Write::write_all(&mut o, text.as_bytes()).ok()?;
@@ -302,12 +310,11 @@ async fn import(file: &Path, kind: Kind, text: String, name: &str) -> Result<Str
             .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .output();
-        if let Some(dir) = copy {
-            let _ = std::fs::remove_dir_all(dir);
-        }
+        drop(copy);
         let o = o.ok()?;
         if !o.status.success() {
-            eprintln!("wind-shell: vpn: {}", String::from_utf8_lossy(&o.stderr).trim());
+            // A saída do importador pode incluir a linha da configuração que contém uma chave.
+            eprintln!("wind-shell: vpn: importador saiu com {:?}", o.status.code());
             return None;
         }
         uuid(&String::from_utf8_lossy(&o.stdout))
