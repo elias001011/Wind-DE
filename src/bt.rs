@@ -320,8 +320,14 @@ pub fn remember_power(c: &gio::DBusConnection) -> Vec<bus::Watch> {
         Some(BLUEZ), Some("org.freedesktop.DBus.Properties"), Some("PropertiesChanged"), None, Some("org.bluez.Adapter1"),
         gio::DBusSignalFlags::NONE, move |s| {
             let changed = s.parameters.child_value(1).get::<Props>().unwrap_or_default();
-            if changed.contains_key("Powered") {
+            if let Some(on) = changed.get("Powered").and_then(|v| v.get::<bool>()) {
                 m.newer_paths.borrow_mut().insert(s.object_path.to_string());
+                // O aviso de Powered é a confirmação real do BlueZ. Guarde já: o cabo pode sair
+                // antes de a próxima resposta a GetManagedObjects chegar.
+                let id = m.current.borrow().values().find(|r| r.path == s.object_path).map(|r| r.id.clone());
+                if let Some(id) = id {
+                    remember(&id, &m.boot, on && !rfkill_blocked(s.object_path));
+                }
             }
             if changed.contains_key("Powered") || changed.contains_key("PowerState") {
                 {
