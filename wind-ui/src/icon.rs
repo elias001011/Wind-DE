@@ -354,6 +354,54 @@ pub fn battery(percent: f64, charging: bool) -> Shape {
     shape(outline, &format!("M4.75 9.25 H{x} V14.75 H4.75 Z", x = 4.75 + w))
 }
 
+/// Marca do modo de energia, distinta do raio de carregamento.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum BatteryMode {
+    #[default]
+    Normal,
+    Economy,
+    Performance,
+}
+
+/// A bateria guarda o nível no miolo. Acima dele cabem, sem outro ícone na ilha,
+/// o raio (carregando) e a folha (economia) ou as duas setas (desempenho).
+pub fn battery_indicator(percent: f64, charging: bool, mode: BatteryMode) -> Shape {
+    if !charging && mode == BatteryMode::Normal {
+        return battery(percent, false);
+    }
+    let w = 13.0 * (percent / 100.0).clamp(0.04, 1.0);
+    let outline = "M4.5 10 H18 A1.5 1.5 0 0 1 19.5 11.5 V17.5 A1.5 1.5 0 0 1 18 19 H4.5 A1.5 1.5 0 0 1 3 17.5 V11.5 A1.5 1.5 0 0 1 4.5 10 Z M22 13.3 V15.7";
+    let mark = match mode {
+        BatteryMode::Normal => "",
+        BatteryMode::Economy => "M11.5 7.2 C11.5 3.3 15.6 1.3 20.5 1.8 C20.5 6.3 16.4 8.8 11.5 7.2 Z M11.5 7.2 L17 4.5",
+        BatteryMode::Performance => "M11.7 5 L15.9 1.5 L20.1 5 M11.7 8 L15.9 4.5 L20.1 8",
+    };
+    let bolt = match (charging, mode) {
+        (false, _) => "",
+        (true, BatteryMode::Normal) => "M13.1 1.3 L8.5 5.3 H11.6 L10.7 8.6 L15.5 4.5 H12.4 Z",
+        (true, _) => "M6.1 1.3 L1.5 5.3 H4.6 L3.7 8.6 L8.5 4.5 H5.4 Z",
+    };
+    shape(&format!("{outline} {mark}"), &format!("M4.75 11.75 H{x} V17.25 H4.75 Z {bolt}", x = 4.75 + w))
+}
+
+#[cfg(test)]
+mod battery_tests {
+    use super::*;
+
+    #[test]
+    fn battery_keeps_charge_level_and_distinguishes_modes() {
+        let plain = battery_indicator(40.0, false, BatteryMode::Normal);
+        let eco = battery_indicator(40.0, false, BatteryMode::Economy);
+        let fast = battery_indicator(40.0, false, BatteryMode::Performance);
+        let charging = battery_indicator(40.0, true, BatteryMode::Economy);
+        assert_eq!(plain.stroke, battery(40.0, false).stroke);
+        assert_ne!(eco.stroke, fast.stroke);
+        assert_eq!(eco.stroke, charging.stroke);
+        assert!(charging.fill.starts_with(eco.fill.trim_end()));
+        assert_ne!(eco.fill, battery_indicator(90.0, false, BatteryMode::Economy).fill);
+    }
+}
+
 mod imp {
     use super::*;
 

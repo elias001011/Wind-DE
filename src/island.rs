@@ -263,6 +263,9 @@ pub struct Island {
     sound_icon: Icon,
     battery: Icon,
     battery_round: Cell<u32>,
+    battery_now: Cell<Option<(f64, bool)>>,
+    profile_round: Cell<u32>,
+    energy_mode: Cell<Option<icon::BatteryMode>>,
     battery_group: gtk::Box,
     battery_text: gtk::Label,
     profile: Icon,
@@ -632,6 +635,9 @@ impl Island {
             sound_icon,
             battery,
             battery_round: Cell::default(),
+            battery_now: Cell::default(),
+            profile_round: Cell::default(),
+            energy_mode: Cell::default(),
             battery_group,
             battery_text,
             profile,
@@ -796,17 +802,49 @@ impl Island {
         if self.battery_round.get() != mine {
             return;
         }
+        self.battery_now.set(b);
+        self.draw_energy_indicator();
+    }
+
+    /// Um único indicador com a bateria. Sem bateria, só Economia ou Desempenho precisam de ícone.
+    fn draw_energy_indicator(&self) {
+        let b = self.battery_now.get();
+        let mode = self.energy_mode.get();
+        let before = (self.battery_group.get_visible(), self.profile.get_visible());
+        let profile = mode.map(power::indicator_profile);
+        let detail = profile.map(|id| tf!("Modo atual: {}", power::profile_name(id)));
+        let separate = b.is_none() && matches!(mode, Some(icon::BatteryMode::Economy | icon::BatteryMode::Performance));
+        self.profile.set_visible(separate);
         self.battery_group.set_visible(b.is_some());
         self.charge.set_visible(b.is_some());
+        if separate {
+            self.profile.set(power::profile_icon(profile.unwrap_or("balanced")));
+            self.profile.set_can_target(true);
+            self.profile.set_tooltip_text(detail.as_deref());
+            if let Some(text) = &detail {
+                self.profile.update_property(&[gtk::accessible::Property::Label(text)]);
+            }
+        }
         if let Some((pct, charging)) = b {
+            let shape = icon::battery_indicator(pct, charging, mode.unwrap_or_default());
             for i in [&self.battery, &self.charge_icon] {
-                i.set_shape(&icon::battery(pct, charging));
+                i.set_shape(&shape);
             }
             let percent = format!("{pct:.0}%");
             self.charge_text.set_label(&percent);
             self.battery_text.set_label(&percent);
-            let text = format!("{}{pct:.0}%", if charging { tr("Carregando, ") } else { tr("Bateria ") });
+            let mut text = format!("{}{pct:.0}%", if charging { tr("Carregando, ") } else { tr("Bateria ") });
+            if let Some(detail) = detail {
+                text.push_str(&format!(". {detail}"));
+            }
             self.charge_text.update_property(&[gtk::accessible::Property::Label(&text)]);
+            self.battery_group.update_property(&[gtk::accessible::Property::Label(&text)]);
+            self.battery_group.set_tooltip_text(Some(&text));
+        }
+        if before != (self.battery_group.get_visible(), self.profile.get_visible()) {
+            if let Some(window) = self.pill.root().and_downcast::<gtk::ApplicationWindow>() {
+                ui::fit_bar(&window);
+            }
         }
     }
 
@@ -1587,16 +1625,22 @@ impl Island {
     // Energia.
 
     async fn refresh_energy(self: &Rc<Self>, c: &gio::DBusConnection) {
-        let Some(p) = power::profiles(c).await else {
-            self.profile.set_visible(false);
+        let mine = self.profile_round.get().wrapping_add(1);
+        self.profile_round.set(mine);
+        let profiles = power::profiles(c).await;
+        if self.profile_round.get() != mine {
+            return;
+        }
+        let Some(p) = profiles else {
+            self.energy_mode.set(None);
+            self.draw_energy_indicator();
             self.t_energy.works.set(false);
             self.leave("energy");
             return self.layout();
         };
         let detail = tf!("Modo atual: {}", power::profile_name(&p.active));
-        self.profile.set(power::profile_icon(&p.active));
-        self.profile.set_tooltip_text(Some(&detail));
-        self.profile.set_visible(matches!(p.active.as_str(), "performance" | "power-saver"));
+        self.energy_mode.set(power::indicator_mode(&p));
+        self.draw_energy_indicator();
         self.t_energy.icon.set(power::profile_icon(&p.active));
         self.t_energy.set(p.active != "power-saver", &detail);
         self.layout();

@@ -17,7 +17,7 @@ pub async fn battery(c: &gio::DBusConnection) -> Option<(f64, bool)> {
     if !p.flag("IsPresent") || p.uint("Type") != 2 {
         return None;
     }
-    let pct = p.get("Percentage").and_then(|v| v.get::<f64>())?;
+    let pct = p.get("Percentage").and_then(|v| v.get::<f64>()).filter(|v| v.is_finite())?.clamp(0.0, 100.0);
     Some((pct, matches!(p.uint("State"), 1 | 4)))
 }
 
@@ -174,6 +174,29 @@ pub fn profile_icon(id: &str) -> &'static str {
         "performance" => "energy",
         "power-saver" => "leaf",
         _ => "gauge",
+    }
+}
+
+/// Só mostra uma marca de modo quando o serviço confirma que ele existe.
+pub fn indicator_mode(p: &Profiles) -> Option<crate::icon::BatteryMode> {
+    use crate::icon::BatteryMode;
+    if !p.all.contains(&p.active) {
+        return None;
+    }
+    match p.active.as_str() {
+        "balanced" => Some(BatteryMode::Normal),
+        "power-saver" => Some(BatteryMode::Economy),
+        "performance" => Some(BatteryMode::Performance),
+        _ => None,
+    }
+}
+
+pub fn indicator_profile(mode: crate::icon::BatteryMode) -> &'static str {
+    use crate::icon::BatteryMode;
+    match mode {
+        BatteryMode::Normal => "balanced",
+        BatteryMode::Economy => "power-saver",
+        BatteryMode::Performance => "performance",
     }
 }
 
@@ -460,5 +483,21 @@ mod profile_toggle_tests {
         p.active = "balanced".into();
         p.all.retain(|id| id != "power-saver");
         assert_eq!(toggle_profile(&p, None), None);
+    }
+}
+
+#[cfg(test)]
+mod indicator_tests {
+    use super::*;
+    use crate::icon::BatteryMode;
+
+    #[test]
+    fn indicator_shows_only_supported_power_profiles() {
+        let p = |active: &str, all: &[&str]| Profiles { active: active.into(), all: all.iter().map(|s| s.to_string()).collect() };
+        assert_eq!(indicator_mode(&p("balanced", &["balanced", "power-saver"])), Some(BatteryMode::Normal));
+        assert_eq!(indicator_mode(&p("power-saver", &["balanced", "power-saver"])), Some(BatteryMode::Economy));
+        assert_eq!(indicator_mode(&p("performance", &["balanced", "performance"])), Some(BatteryMode::Performance));
+        assert_eq!(indicator_mode(&p("performance", &["balanced", "power-saver"])), None);
+        assert_eq!(indicator_mode(&p("custom", &["custom"])), None);
     }
 }
