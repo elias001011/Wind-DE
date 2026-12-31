@@ -490,6 +490,11 @@ conta)
     fi
     case "$2" in
     criar | senha)
+        # Redefinir uma senha não pode reativar uma conta cujo acesso por senha foi bloqueado.
+        if [ "$2" = senha ]; then
+            estado=$(passwd -S "$login") || recusar "conta protegida"
+            case "$(printf %s "$estado" | awk '{print $2}')" in P | NP) ;; *) recusar "conta protegida" ;; esac
+        fi
         # Evita campos extras para chpasswd. A senha nunca entra em argv.
         IFS= read -r senha || recusar "senha inválida"
         case "$senha" in "" | *[[:cntrl:]]*) recusar "senha inválida" ;; esac

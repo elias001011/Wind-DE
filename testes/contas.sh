@@ -21,7 +21,13 @@ export LC_ALL=C.UTF-8 PKEXEC_UID=1000
 getent() { [ "$2" = outra ]; }
 useradd() { printf 'useradd %s\n' "$*" >> "$TRACE"; }
 usermod() { printf 'usermod %s\n' "$*" >> "$TRACE"; }
-passwd() { printf 'passwd %s\n' "$*" >> "$TRACE"; }
+passwd() {
+    if [ "$1" = -S ]; then
+        printf '%s %s 2026-12-31 0 99999 7 -1\n' "$2" "${ESTADO-P}"
+    else
+        printf 'passwd %s\n' "$*" >> "$TRACE"
+    fi
+}
 userdel() { printf 'userdel %s\n' "$*" >> "$TRACE"; }
 chpasswd() {
     IFS= read -r line
@@ -61,6 +67,7 @@ refuses nome propria 'Novo Nome'
 refuses nome root 'Novo Nome'
 refuses nome servico 'Novo Nome'
 refuses nome outra 'Nome:ruim'
+ESTADO=L SENHA=12345678 refuses senha outra
 SENHA=12345678 run criar nova
 grep -q '^useradd .* -- nova$' "$TRACE"
 grep -q '^chpasswd nova$' "$TRACE"
