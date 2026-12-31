@@ -4,7 +4,7 @@
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::pieces::{check, label};
-use crate::style::px;
+use crate::style::{px, screen};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
@@ -48,22 +48,24 @@ impl Dialog {
             .valign(gtk::Align::Center)
             .width_request(px(496))
             .build();
+        let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         let head = gtk::Box::builder().spacing(px(16)).build();
-        let badge = gtk::Box::builder().css_classes(["ask-badge"]).halign(gtk::Align::Center).valign(gtk::Align::Start).build();
+        let badge = gtk::Box::builder().css_classes(["ask-badge"]).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
         let image = Icon::new(icon, px(22));
         image.set_hexpand(true);
         badge.append(&image);
         badge.set_hexpand(false);
         head.append(&badge);
         let texts =
-            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).valign(gtk::Align::Center).hexpand(true).build();
-        // Um título comprido, como o comando de um atalho, quebra em duas linhas.
+            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(8)).valign(gtk::Align::Center).hexpand(true).build();
+        // O título e os detalhes podem quebrar linhas, mas não ficam cortados. Isso é
+        // importante para saber qual programa está pedindo autorização.
         let title = label(title, "ask-title");
         title.set_wrap(true);
         title.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         title.set_max_width_chars(1);
         title.set_hexpand(true);
-        title.set_lines(2);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::None);
         texts.append(&title);
         let mut labels = Vec::new();
         for text in lines {
@@ -72,23 +74,34 @@ impl Dialog {
             l.set_wrap_mode(gtk::pango::WrapMode::WordChar);
             l.set_max_width_chars(1);
             l.set_hexpand(true);
-            l.set_lines(4);
+            l.set_ellipsize(gtk::pango::EllipsizeMode::None);
             texts.append(&l);
             labels.push(l);
         }
         head.append(&texts);
-        panel.append(&head);
+        body.append(&head);
         if let Some(m) = middle {
             m.set_margin_top(px(20));
-            panel.append(m);
+            body.append(m);
         }
-        let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(8)).visible(false).build();
+        let note = gtk::Label::builder().css_classes(["ask-note"]).margin_top(px(12)).visible(false).build();
         // Um recado comprido quebra a linha em vez de alargar a janela.
         note.set_wrap(true);
         note.set_justify(gtk::Justification::Center);
         note.set_max_width_chars(1);
         note.set_hexpand(true);
-        panel.append(&note);
+        body.append(&note);
+        // Em telas baixas, os detalhes podem rolar, mas Cancelar e Autorizar
+        // ficam à vista e a janela continua modal, sem cliques por trás dela.
+        let room = (screen().map_or(1080, |s| s.1) - px(150)).max(px(100));
+        let scroll = gtk::ScrolledWindow::builder()
+            .child(&body)
+            .overlay_scrolling(false)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(room)
+            .build();
+        panel.append(&scroll);
         // Sem recado, o vão antes dos botões é o mesmo das laterais. Um recado que aparece fica no meio dele.
         note.connect_label_notify(|n| {
             if !n.label().is_empty() {
@@ -97,7 +110,7 @@ impl Dialog {
         });
         let buttons = gtk::Box::builder().spacing(px(12)).homogeneous(true).margin_top(px(24)).build();
         let b = buttons.clone();
-        note.connect_visible_notify(move |n| b.set_margin_top(px(if n.get_visible() { 8 } else { 24 })));
+        note.connect_visible_notify(move |n| b.set_margin_top(px(if n.get_visible() { 12 } else { 24 })));
         let no = gtk::Button::builder().label(tr("Cancelar")).css_classes(["pill-button"]).build();
         let yes = gtk::Button::builder().label(yes).css_classes(["pill-button", "strong"]).build();
         buttons.append(&no);
