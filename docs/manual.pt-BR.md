@@ -76,6 +76,12 @@ Na dock: clique abre, minimiza ou traz de volta; botão do meio abre outra janel
 
 Um programa baixado entra no "Abrir local do arquivo" e no "Desinstalar" se o atalho dele em `~/.local/share/applications` tiver `X-Wind-Caminho` (o arquivo ou a pasta), `X-Wind-Remover` (o comando que tira sem perguntar) e, se houver, `X-Wind-Dados` (as pastas que são só dele, separadas por `;`, apagadas quando o comando recebe `--dados`).
 
+## Projetos recentes
+
+No botão direito de uma pasta encontrada pela busca ou na área de trabalho, **Abrir projeto no VS Code** abre a pasta no editor já instalado; **Abrir projeto no terminal** abre o terminal nessa pasta. Não instala software por conta própria. Quem usa Nemo no Wind OS encontra as mesmas duas opções no botão direito de uma pasta.
+
+Depois de abrir um projeto, aparece **Projetos recentes** na lista de aplicativos do menu iniciar. Guarda até oito pastas locais e o último programa escolhido (VS Code ou terminal). O botão de esquecer e **Limpar lista** só tiram esses atalhos, sem apagar arquivos. A lista é particular, fica na pasta de preferências da Wind e não entra no relato de erro; não procura projetos sozinha e não acessa a rede.
+
 ## O que é baixado só quando você usa
 
 | Onde | O que baixa |

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Recebe a URI local do gerenciador de arquivos como argumento; nunca como comando.
+exec wind-shell projeto "$@"

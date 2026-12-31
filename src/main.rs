@@ -60,6 +60,7 @@ mod portal;
 mod power;
 mod printers;
 mod programs;
+mod projects;
 mod proxy;
 mod quick;
 mod record;
@@ -194,6 +195,8 @@ Funciona mesmo com a interface fechada:
   configuracoes [página]
                  abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, hora, teclado,
                  acessibilidade, inicio, contas, impressoras, celular, armazenamento, restauracao, atualizacoes, sobre
+  projeto codigo|terminal PASTA
+                 abre uma pasta como projeto no VS Code ou no terminal
   vpn [ARQUIVO]  adiciona uma VPN de WireGuard ou de OpenVPN
   bloquear       bloqueia a tela até a senha da conta ser digitada
   entrada        tela de entrada do computador, chamada pelo greetd (veja wind-entrada)";
@@ -228,6 +231,7 @@ fn main() -> glib::ExitCode {
         }
         Some("preparar") => return session::prepare(),
         Some(vpn::COMMAND) => return vpn::run(std::env::args().skip(2).collect()),
+        Some(projects::COMMAND) => return projects::cli(std::env::args_os().skip(2).collect()),
         Some("bloquear") => return lock::supervise(),
         Some(greeter::COMMAND) => {
             greeter::adopt_locale();
@@ -279,7 +283,9 @@ fn send(command: &str) -> glib::ExitCode {
                     "terminal" => apps::terminal().map(|a| a.launch(&[], gio::AppLaunchContext::NONE)),
                     "monitor" => apps::monitor().map(|a| a.launch(&[], gio::AppLaunchContext::NONE)),
                     "arquivos" => Some(gio::AppInfo::launch_default_for_uri(
-                        &gio::File::for_path(glib::home_dir()).uri(), gio::AppLaunchContext::NONE)),
+                        &gio::File::for_path(glib::home_dir()).uri(),
+                        gio::AppLaunchContext::NONE,
+                    )),
                     _ => None,
                 };
                 if let Some(result) = opened {

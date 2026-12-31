@@ -8,10 +8,11 @@ use crate::settings::find;
 use crate::ui::{self, Popup, px};
 use crate::weather::Style;
 use crate::weather_view::{Shape, Sky};
-use crate::{accounts, apps, bus, desk, dialog, dock, files, notices, power, programs, uninstall};
+use crate::{accounts, apps, bus, desk, dialog, dock, files, notices, power, programs, projects, uninstall};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -134,6 +135,8 @@ pub struct Menu {
     plan: Cell<Option<Plan>>,
     sky: Rc<Sky>,
     order_text: gtk::Label,
+    projects_button: gtk::Button,
+    projects_list: gtk::Box,
     hint: gtk::Label,
     list: gio::ListStore,
     list_view: gtk::ListView,
@@ -225,6 +228,14 @@ impl Menu {
             .focus_on_click(false)
             .build();
         all.append(&order);
+        let projects_line = gtk::Box::builder().spacing(px(9)).build();
+        projects_line.append(&Icon::new("folder", px(16)));
+        let projects_name = ui::label(tr("Projetos recentes"), "order-text");
+        projects_name.set_hexpand(true);
+        projects_line.append(&projects_name);
+        projects_line.append(&Icon::new("next", px(16)));
+        let projects_button = gtk::Button::builder().child(&projects_line).css_classes(["order"]).visible(false).build();
+        all.append(&projects_button);
         let list = gio::ListStore::new::<glib::BoxedAnyObject>();
         let list_view = gtk::ListView::builder()
             .model(&gtk::NoSelection::new(Some(list.clone())))
@@ -250,6 +261,26 @@ impl Menu {
             Some("results"),
         );
         stack.add_named(&sky.page, Some("weather"));
+        // A lista de projetos só aparece quando a pessoa pede. Sem examinar as pastas.
+        let projects_page =
+            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(8)).css_classes(["projects-page"]).build();
+        let project_head = gtk::Box::builder().spacing(px(10)).build();
+        let projects_back = ui::icon_button("back", px(18), tr("Voltar"), "round");
+        let projects_title = ui::label(tr("Projetos recentes"), "section");
+        projects_title.set_hexpand(true);
+        let projects_clear = gtk::Button::builder()
+            .label(tr("Limpar lista"))
+            .css_classes(["order"])
+            .tooltip_text(tr("Só esquece os projetos recentes, sem apagar arquivos."))
+            .build();
+        project_head.append(&projects_back);
+        project_head.append(&projects_title);
+        project_head.append(&projects_clear);
+        projects_page.append(&project_head);
+        let projects_list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).build();
+        projects_page
+            .append(&gtk::ScrolledWindow::builder().child(&projects_list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+        stack.add_named(&projects_page, Some("projects"));
 
         let me = Rc::new(Menu {
             popup,
@@ -275,6 +306,8 @@ impl Menu {
             plan: Cell::default(),
             sky,
             order_text,
+            projects_button,
+            projects_list,
             hint,
             list,
             list_view,
@@ -283,6 +316,28 @@ impl Menu {
             results_view,
             ticket: Arc::default(),
             found: RefCell::default(),
+        });
+        let m = Rc::downgrade(&me);
+        me.projects_button.connect_clicked(move |_| {
+            if let Some(me) = m.upgrade() {
+                me.fill_projects();
+            }
+        });
+        let m = Rc::downgrade(&me);
+        projects_back.connect_clicked(move |_| {
+            if let Some(me) = m.upgrade() {
+                me.stack.set_visible_child_name("home");
+                me.projects_button.grab_focus();
+            }
+        });
+        let m = Rc::downgrade(&me);
+        projects_clear.connect_clicked(move |_| {
+            if let Some(me) = m.upgrade() {
+                if projects::clear().is_err() {
+                    me.notices.say("alert", tr("Projetos"), tr("Não consegui alterar a lista de projetos."), None);
+                }
+                me.fill_projects();
+            }
         });
         me.list_view.set_factory(Some(&me.factory(px(30))));
         me.results_view.set_factory(Some(&me.factory(px(34))));
@@ -424,6 +479,7 @@ impl Menu {
                     me.fill_favorites();
                 }
                 me.entry.set_text("");
+                me.projects_button.set_visible(!projects::recent().is_empty());
                 me.stack.set_visible_child_name("home");
                 me.set_width(me.plan.get().map_or(WIDTH, |p| p.width));
                 me.list_view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
@@ -599,10 +655,10 @@ impl Menu {
             item.set_child(Some(&row));
             if let Some(me) = me.upgrade() {
                 let it = item.downgrade();
-                me.app_options(row.upcast_ref(), move || {
+                me.row_options(row.upcast_ref(), move || {
                     let obj = it.upgrade()?.item()?.downcast::<glib::BoxedAnyObject>().ok()?;
                     let row = obj.borrow::<Row>().clone();
-                    if let Row::App(a) = row { Some(a) } else { None }
+                    Some(row)
                 });
             }
         });
@@ -768,11 +824,21 @@ impl Menu {
 
     /// Botão direito em um aplicativo.
     fn app_options(self: &Rc<Self>, widget: &gtk::Widget, app: impl Fn() -> Option<apps::App> + 'static) {
+        self.row_options(widget, move || app().map(Row::App));
+    }
+
+    /// Botão direito em aplicativo ou pasta da busca local.
+    fn row_options(self: &Rc<Self>, widget: &gtk::Widget, row: impl Fn() -> Option<Row> + 'static) {
         let me = Rc::downgrade(self);
         let anchor = widget.downgrade();
         let show = Rc::new(move |x: f64, y: f64| {
-            let (Some(me), Some(w), Some(a)) = (me.upgrade(), anchor.upgrade(), app()) else { return };
-            ui::menu_at(&w, (x, y), me.entries(&a));
+            let (Some(me), Some(w), Some(row)) = (me.upgrade(), anchor.upgrade(), row()) else { return };
+            let entries = match row {
+                Row::App(a) => me.entries(&a),
+                Row::File(f) if f.is_dir => me.project_entries(&f.path),
+                _ => return,
+            };
+            ui::menu_at(&w, (x, y), entries);
         });
         let click = gtk::GestureClick::builder().button(3).build();
         let f = show.clone();
@@ -792,6 +858,92 @@ impl Menu {
                 let _ = w.activate_action("opcoes.abrir", None);
             }
         });
+    }
+
+    fn start_project(&self, folder: &Path, tool: projects::Tool) {
+        self.popup.close();
+        projects::open_in_ui(&self.notices, folder, tool);
+    }
+
+    fn project_entries(self: &Rc<Self>, folder: &Path) -> Vec<ui::Entry> {
+        [projects::Tool::Code, projects::Tool::Terminal]
+            .into_iter()
+            .map(|tool| {
+                let (me, folder) = (Rc::downgrade(self), folder.to_path_buf());
+                let click: Box<dyn Fn()> = Box::new(move || {
+                    if let Some(me) = me.upgrade() {
+                        me.start_project(&folder, tool);
+                    }
+                });
+                (tool.title().into(), click)
+            })
+            .collect()
+    }
+
+    fn fill_projects(self: &Rc<Self>) {
+        let projects = projects::recent();
+        self.projects_button.set_visible(!projects.is_empty());
+        // Se esqueceu o último, volta ao menu. Nunca apaga a pasta do projeto.
+        if projects.is_empty() {
+            self.stack.set_visible_child_name("home");
+            self.entry.grab_focus();
+            return;
+        }
+        ui::clear(&self.projects_list);
+        for recent in projects {
+            let folder = recent.path();
+            let name = folder.file_name().unwrap_or(folder.as_os_str()).to_string_lossy();
+            let row = gtk::Box::builder().spacing(px(6)).build();
+            let inner = gtk::Box::builder().spacing(px(10)).build();
+            inner.append(&Icon::new("folder", px(22)));
+            let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
+            let heading = ui::label(&name, "row-name");
+            let parent = folder.parent().unwrap_or(&folder);
+            let detail = match parent.strip_prefix(glib::home_dir()) {
+                Ok(relative) => PathBuf::from("~").join(relative).display().to_string(),
+                Err(_) => parent.display().to_string(),
+            };
+            let detail = ui::label(&format!("{} · {}", recent.tool.name(), detail), "row-detail");
+            for l in [&heading, &detail] {
+                l.set_max_width_chars(1);
+                labels.append(l);
+            }
+            inner.append(&labels);
+            let button = gtk::Button::builder().child(&inner).hexpand(true).css_classes(["project-item"]).build();
+            button.update_property(&[gtk::accessible::Property::Label(&name), gtk::accessible::Property::Description(recent.tool.title())]);
+            let (me, path, tool) = (Rc::downgrade(self), folder.clone(), recent.tool);
+            button.connect_clicked(move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.start_project(&path, tool);
+                }
+            });
+            let (me, path, b) = (Rc::downgrade(self), folder.clone(), button.downgrade());
+            let context = Rc::new(move || {
+                if let (Some(me), Some(b)) = (me.upgrade(), b.upgrade()) {
+                    ui::menu(&b, gtk::PositionType::Right, me.project_entries(&path));
+                }
+            });
+            let click = context.clone();
+            ui::on_right_click(&button, move || click());
+            ui::on_menu_key(&button, move || context());
+            row.append(&button);
+            let forget = ui::icon_button("close", px(16), &tf!("Esquecer projeto {}", name), "round");
+            let (me, folder) = (Rc::downgrade(self), folder.clone());
+            forget.connect_clicked(move |_| {
+                if let Some(me) = me.upgrade() {
+                    if projects::remove(&folder).is_err() {
+                        me.notices.say("alert", tr("Projetos"), tr("Não consegui alterar a lista de projetos."), None);
+                    }
+                    glib::idle_add_local_once(move || me.fill_projects());
+                }
+            });
+            row.append(&forget);
+            self.projects_list.append(&row);
+        }
+        self.stack.set_visible_child_name("projects");
+        if let Some(first) = self.projects_list.first_child().and_then(|r| r.first_child()) {
+            first.grab_focus();
+        }
     }
 
     // Busca.

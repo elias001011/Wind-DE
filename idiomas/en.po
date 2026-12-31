@@ -3805,3 +3805,42 @@ msgstr "Check again to see what remains."
 
 msgid "Atualização incompleta"
 msgstr "Incomplete update"
+
+msgid "Projetos"
+msgstr "Projects"
+
+msgid "Projetos recentes"
+msgstr "Recent projects"
+
+msgid "Abrir projeto no VS Code"
+msgstr "Open project in VS Code"
+
+msgid "Abrir projeto no terminal"
+msgstr "Open project in terminal"
+
+msgid "Limpar lista"
+msgstr "Clear list"
+
+msgid "Só esquece os projetos recentes, sem apagar arquivos."
+msgstr "Only forgets recent projects, without deleting files."
+
+msgid "Esquecer projeto {}"
+msgstr "Forget project {}"
+
+msgid "Não consegui alterar a lista de projetos."
+msgstr "Could not change the project list."
+
+msgid "A pasta do projeto não está disponível."
+msgstr "The project folder is unavailable."
+
+msgid "O VS Code não está instalado."
+msgstr "VS Code is not installed."
+
+msgid "Não consegui abrir o projeto."
+msgstr "Could not open the project."
+
+msgid "Escolha uma pasta local para abrir o projeto."
+msgstr "Choose a local folder to open as a project."
+
+msgid "O projeto abriu, mas não consegui guardar a lista."
+msgstr "The project opened, but the recent list could not be saved."

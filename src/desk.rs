@@ -330,6 +330,12 @@ impl Desk {
             let mut entries: Vec<ui::Entry> = vec![(tr("Abrir").into(), Box::new(move || i.open()))];
             if let Target::File(p) | Target::App(p) = &it.target {
                 let p = p.clone();
+                if matches!(&it.target, Target::File(_)) && p.is_dir() {
+                    for tool in [crate::projects::Tool::Code, crate::projects::Tool::Terminal] {
+                        let (notices, folder) = (me.notices.clone(), p.clone());
+                        entries.push((tool.title().into(), Box::new(move || crate::projects::open_in_ui(&notices, &folder, tool))));
+                    }
+                }
                 let (m, at, now) = (me.clone(), p.clone(), it.name.clone());
                 entries.push((tr("Renomear").into(), Box::new(move || m.clone().rename(at.clone(), now.clone()))));
                 entries.push((
