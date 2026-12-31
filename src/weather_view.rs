@@ -94,7 +94,14 @@ impl Sky {
         let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(8)).build();
         // A previsão normal cabe sem rolar. Em telas baixas, com texto maior ou alertas adicionais,
         // mantém-se a rolagem para não esconder informações.
-        page.append(&gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&body).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+        page.append(
+            &gtk::ScrolledWindow::builder()
+                .overlay_scrolling(false)
+                .child(&body)
+                .vexpand(true)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .build(),
+        );
 
         let me = Rc::new(Sky {
             root,
@@ -480,7 +487,12 @@ impl Sky {
                 col.append(&centered(&format!("{:.0}", h.wind), "weather-dim"));
                 line.append(&col);
             }
-            let scroll = gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&line).vscrollbar_policy(gtk::PolicyType::Never).focusable(true).build();
+            let scroll = gtk::ScrolledWindow::builder()
+                .overlay_scrolling(false)
+                .child(&line)
+                .vscrollbar_policy(gtk::PolicyType::Never)
+                .focusable(true)
+                .build();
             scroll.update_property(&[gtk::accessible::Property::Label(tr("Próximas horas"))]);
             scroll.add_controller(sideways(&scroll));
             card.append(&scroll);

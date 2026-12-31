@@ -7,7 +7,7 @@ Everything the front page leaves out: shortcuts, preferences, what each function
 ## What's in it
 
 - **Dock** centered at the bottom: start button and apps, exactly as wide as what's inside. It can move to another side of the screen, span the full width, go transparent and hide itself.
-- **Start menu**: search, favorites, clock, app list (A to Z or by category) and session. Weather, if you turn it on, sits in a card next to the clock or in a pill by the buttons, with forecast and alerts on click.
+- **Start menu**: search, favorites, clock, app list (A to Z or by category) and session. Once you choose a city, weather appears in a pill by the buttons by default. You can also show it in a card next to the clock, with forecast and alerts on click.
 - **Workspaces** with window thumbnails and search. It starts with one; when you use the last one, a new empty one appears after it, up to nine, and one that becomes empty disappears when you leave it. Dragging a window onto a thumbnail moves it there. Thumbnails need labwc 0.20 or newer; on older versions the icon shows instead.
 - **System island** in the right corner, with icons on one side and the time on the other. The little arrow opens the tray, the bell opens notifications, and the rest opens the panel for sound, brightness, keyboard backlight, network, VPN, Bluetooth and power. The music player sits in a loose card next to the panel, and the note icon on the island opens just it.
 - **Notifications**: a toast above the island, a list with "Clear" and "Do not disturb". Nothing appears over a fullscreen game or video.
@@ -221,8 +221,8 @@ teclas=W-Return
 aplicativo=org.gnome.Ptyxis.desktop
 
 [clima]
-# nao (no), quadro (card) or compacto (compact)
-estilo=nao
+# nao (off), quadro (card) or compacto (default; requires a city)
+estilo=compacto
 mostrar_cidade=true
 mostrar_maxima_minima=true
 
@@ -272,7 +272,7 @@ With a single account, it asks for the password right away. With more than one, 
 
 Nothing beyond the interface. It sleeps until an event arrives and wakes once a minute for the clock. Sound reports when it changes, with nobody asking; Bluetooth is only queried with the panel open and only looks for devices on its page, and file search reads the disk only while you type, with no index. Notifications live in memory and disappear when you log out. App passwords live in the system keyring (gnome-keyring), which only opens if an app asks. The interface is drawn by the CPU, so it doesn't take up the graphics card.
 
-Whatever ships off doesn't exist for the system until you turn it on: clipboard history, night light, weather, cloud search, restore points, the on-screen keyboard, the screen reader and update checking. Weather only asks the internet when the menu opens and the saved answer is more than 30 minutes old.
+Whatever ships off doesn't exist for the system until you turn it on: clipboard history, night light, cloud search, restore points, the on-screen keyboard, the screen reader and update checking. Without a chosen city, weather never accesses the internet. Once configured, it only asks the internet when the menu opens and the saved answer is more than 30 minutes old.
 
 ## What depends on the computer
 

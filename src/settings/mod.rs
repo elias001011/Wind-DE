@@ -27,12 +27,12 @@ mod storage;
 mod updates;
 mod windows;
 
+use wind_ui::clamp::Clamp;
 use wind_ui::pieces;
 pub use wind_ui::pieces::{
     Card, Options, action, card_choice, choice, choice_with, find, head, more, page, parts, parts_from, row, say, slider, switch,
     switch_with, walk,
 };
-use wind_ui::clamp::Clamp;
 use wind_ui::window::{self, Controls, Titlebar};
 
 use crate::config::{self, Config};

@@ -7,7 +7,7 @@ Tudo o que a página principal deixa de fora: atalhos, preferências, o que cada
 ## O que tem
 
 - **Dock** no centro, embaixo: botão iniciar e aplicativos, do tamanho exato do que tem dentro. Pode ir para outro lado da tela, ocupar a largura toda, ficar transparente e se ocultar.
-- **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. O clima, se você ligar, fica em um quadro ao lado do relógio ou em uma pílula junto dos botões, com previsão e alertas ao clicar.
+- **Menu iniciar**: busca, favoritos, relógio, lista de aplicativos (A a Z ou por categoria) e sessão. Depois que você escolher uma cidade, o clima aparece por padrão em uma pílula junto dos botões. Também pode ficar em um quadro ao lado do relógio, com previsão e alertas ao clicar.
 - **Áreas de trabalho** com miniatura das janelas e busca. Começa com uma; ao usar a última nasce outra vazia depois dela, até nove, e a que fica vazia some quando se sai dela. Arrastar uma janela até uma miniatura leva ela para lá. As miniaturas precisam do labwc 0.20 ou mais novo; nos anteriores aparece o ícone.
 - **Ilha do sistema** no canto direito, com os ícones de um lado e a hora do outro. A setinha abre a bandeja, o sino abre as notificações e o resto abre o painel de som, brilho, luz do teclado, rede, VPN, Bluetooth e energia. O tocador de música fica num cartão solto, junto do painel, e a nota da ilha abre só ele.
 - **Notificações**: aviso em cima da ilha, lista com "Limpar" e "Não perturbe". Nada aparece sobre jogo ou vídeo em tela cheia.
@@ -221,8 +221,8 @@ teclas=W-Return
 aplicativo=org.gnome.Ptyxis.desktop
 
 [clima]
-# nao, quadro ou compacto
-estilo=nao
+# nao, quadro ou compacto (padrão; exige uma cidade)
+estilo=compacto
 mostrar_cidade=true
 mostrar_maxima_minima=true
 
@@ -272,7 +272,7 @@ Com uma conta só, ela pede direto a senha. Com mais de uma, começa pela últim
 
 Nada além da interface. Ela dorme até chegar um evento e acorda uma vez por minuto para o relógio. O som avisa quando muda, sem ninguém perguntar; o Bluetooth só é consultado com o painel aberto e só procura aparelhos na página dele, e a busca de arquivos lê o disco só enquanto você digita, sem índice. As notificações ficam na memória e somem ao sair da sessão. As senhas dos aplicativos ficam no chaveiro do sistema (gnome-keyring), que só abre se um aplicativo pedir. O desenho da interface é feito pelo processador, então ela não ocupa a placa de vídeo.
 
-O que vem desligado não existe para o sistema até você ligar: o histórico de cópias, a luz noturna, o clima, a busca na nuvem, os pontos de restauração, o teclado na tela, o leitor de tela e a procura por atualizações. O clima só pergunta à internet quando o menu abre e a resposta guardada passou de 30 minutos.
+O que vem desligado não existe para o sistema até você ligar: o histórico de cópias, a luz noturna, a busca na nuvem, os pontos de restauração, o teclado na tela, o leitor de tela e a procura por atualizações. Sem cidade escolhida, o clima não consulta a internet. Com a cidade configurada, só pergunta à internet quando o menu abre e a resposta guardada passou de 30 minutos.
 
 ## O que depende do computador
 

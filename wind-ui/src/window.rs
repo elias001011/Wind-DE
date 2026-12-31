@@ -43,7 +43,11 @@ pub fn handle(title: &gtk::Label) -> gtk::WindowHandle {
 pub fn scroll(content: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     content.add_css_class("set-page");
     content.set_valign(gtk::Align::Start);
-    gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&Clamp::new(content, px(COLUMN))).hscrollbar_policy(gtk::PolicyType::Never).build()
+    gtk::ScrolledWindow::builder()
+        .overlay_scrolling(false)
+        .child(&Clamp::new(content, px(COLUMN)))
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build()
 }
 
 /// Instala a barra de título, sem cobrir o conteúdo. O retorno conserva o tipo

@@ -199,7 +199,14 @@ impl Menu {
             .single_click_activate(true)
             .css_classes(["apps"])
             .build();
-        all.append(&gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&list_view).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build());
+        all.append(
+            &gtk::ScrolledWindow::builder()
+                .overlay_scrolling(false)
+                .child(&list_view)
+                .vexpand(true)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .build(),
+        );
         stack.add_named(&home, Some("home"));
 
         // Resultados da busca.
