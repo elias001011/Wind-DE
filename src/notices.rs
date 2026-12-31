@@ -592,7 +592,7 @@ impl Notices {
         });
         card.add_controller(hover);
         self.toast_box.append(&card);
-        self.toasts.borrow_mut().push(Toast { id, card: card.clone(), round });
+        self.toasts.borrow_mut().push(Toast { id, must_see: n.must_see, card: card.clone(), round });
         self.toast_window.set_default_size(-1, -1);
         ui::place_corner(&self.toast_window);
         card.show_up();
