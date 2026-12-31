@@ -360,7 +360,8 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .wind-popup .pill-button.strong:focus-visible { outline-offset: 2px; }
 .set-side { padding: 0 14px 14px; }
 /* Faixa própria da janela, com altura e botões como os do instalador. */
-.wind-titlebar { min-height: 38px; padding: 0 12px; border-bottom: 1px solid var(--w-line); }
+.wind-titlebar { min-height: 38px; padding: 0 12px; border-bottom: 1px solid var(--w-line); background-color: var(--w-bg); border-radius: 24px 24px 0 0; }
+.wind-settings.csd.maximized .wind-titlebar, .wind-settings.csd.fullscreen .wind-titlebar, .wind-settings.csd.tiled .wind-titlebar { border-radius: 0; }
 .wind-titlebar-text { font-size: 14px; font-weight: 500; }
 .wind-titlebar .set-buttons { margin: 0; }
 .set-page-title { font-size: 21.5px; font-weight: 600; padding: 14px 4px 12px; }

@@ -80,6 +80,7 @@ impl Titlebar {
         let root = gtk::CenterBox::builder().center_widget(&title).build();
         let handle = gtk::WindowHandle::builder().css_classes(["wind-titlebar"]).child(&root).build();
         let buttons = Buttons::with_controls(window, controls);
+        buttons.0.set_valign(gtk::Align::Center);
         window.set_titlebar(Some(&handle));
         let bar = Self { root, buttons };
         bar.place(crate::config::left_buttons());
