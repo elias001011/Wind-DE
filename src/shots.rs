@@ -25,6 +25,10 @@ use wayland_protocols::ext::image_copy_capture::v1::client::{
 };
 
 /// O tempo todo que a captura pode levar, para uma janela travada não segurar as outras.
+// A prévia é opcional. Não aloca centenas de MB por janela, nem
+// multiplica esse custo quando muitas janelas estão abertas.
+const CAPTURE_ONE: i64 = 96 << 20;
+const CAPTURE_ALL: i64 = 128 << 20;
 const PATIENCE: Duration = Duration::from_millis(1500);
 
 pub struct Shot {
@@ -53,6 +57,7 @@ struct State {
     /// Maior lado da imagem entregue.
     most: i32,
     tx: async_channel::Sender<Shot>,
+    reserved: i64,
 }
 
 /// Entrega as imagens uma a uma, conforme ficam prontas. Demora: chame fora da interface.
@@ -71,11 +76,11 @@ fn run(most: i32, tx: async_channel::Sender<Shot>) -> Result<(), Box<dyn std::er
     else {
         return Ok(());
     };
-    let mut st = State { shm: globals.bind(&qh, 1..=1, ())?, windows: Vec::new(), most, tx };
+    let mut st = State { shm: globals.bind(&qh, 1..=1, ())?, windows: Vec::new(), most, tx, reserved: 0 };
     let _list: ExtForeignToplevelListV1 = globals.bind(&qh, 1..=1, ())?;
     queue.roundtrip(&mut st)?;
     for (i, w) in st.windows.iter_mut().enumerate() {
-        if let Some(h) = &w.handle {
+        if let Some(h) = &w.handle && !w.done {
             let source = sources.create_source(h, &qh, ());
             w.session = Some(captures.create_session(&source, Options::empty(), &qh, i));
             source.destroy();
@@ -101,6 +106,10 @@ fn wait(queue: &mut EventQueue<State>, st: &mut State, end: Instant) -> Result<b
     Ok(true)
 }
 
+fn fits_capture(bytes: i64, reserved: i64) -> bool {
+    bytes > 0 && bytes <= CAPTURE_ONE && bytes <= CAPTURE_ALL.saturating_sub(reserved)
+}
+
 impl State {
     /// O compositor disse o tamanho: reserva a memória e pede a imagem.
     fn ask(&mut self, i: usize, qh: &QueueHandle<Self>) {
@@ -109,10 +118,14 @@ impl State {
             w.done = true;
             return;
         };
-        if w.memory.is_some() {
+        if w.done || w.memory.is_some() {
             return;
         }
         let bytes = i64::from(width) * i64::from(height) * 4;
+        if !fits_capture(bytes, self.reserved) {
+            w.done = true;
+            return;
+        }
         let fd = unsafe { libc::memfd_create(c"wind-janela".as_ptr(), libc::MFD_CLOEXEC) };
         if fd < 0 {
             w.done = true;
@@ -132,6 +145,7 @@ impl State {
         f.damage_buffer(0, 0, width, height);
         f.capture();
         w.memory = Some(fd);
+        self.reserved += bytes;
     }
 
     /// Reduz a imagem que chegou e já solta a memória da original.
@@ -221,3 +235,15 @@ delegate_noop!(State: wl_shm_pool::WlShmPool);
 delegate_noop!(State: Sources);
 delegate_noop!(State: ExtImageCaptureSourceV1);
 delegate_noop!(State: ExtImageCopyCaptureManagerV1);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn preview_has_a_shared_memory_budget() {
+        assert!(fits_capture(3840 * 2160 * 4, 0));
+        assert!(!fits_capture(16384 * 16384 * 4, 0));
+        assert!(!fits_capture(64 << 20, 96 << 20));
+        assert!(fits_capture(32 << 20, 96 << 20));
+    }
+}

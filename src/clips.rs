@@ -316,6 +316,7 @@ pub struct Clips {
     inbox: RefCell<Option<Inbox<Ask>>>,
     window: RefCell<Option<Window>>,
     round: Cell<u32>,
+    generation: Cell<u32>,
 }
 
 #[derive(Clone)]
@@ -336,6 +337,7 @@ impl Clips {
             inbox: RefCell::default(),
             window: RefCell::default(),
             round: Cell::default(),
+            generation: Cell::default(),
         });
         me.apply();
         me
@@ -347,13 +349,15 @@ impl Clips {
         if on == self.inbox.borrow().is_some() {
             return;
         }
+        self.generation.set(self.generation.get().wrapping_add(1));
+        let generation = self.generation.get();
         if let Some(i) = self.inbox.take() {
             i.send(Ask::Stop);
             self.list.borrow_mut().clear();
             return self.fill();
         }
         let Ok(inbox) = Inbox::new() else { return };
-        let (tx, rx) = async_channel::unbounded();
+        let (tx, rx) = async_channel::bounded(4);
         let i = inbox.clone();
         std::thread::spawn(move || {
             if let Err(e) = run(tx, i) {
@@ -365,10 +369,15 @@ impl Clips {
         glib::spawn_future_local(async move {
             while let Ok(clip) = rx.recv().await {
                 let Some(me) = me.upgrade() else { break };
-                if me.inbox.borrow().is_some() {
+                if me.generation.get() == generation && me.inbox.borrow().is_some() {
                     add(&mut me.list.borrow_mut(), clip);
                     me.fill();
                 }
+            }
+            if let Some(me) = me.upgrade() && me.generation.get() == generation {
+                me.inbox.take();
+                me.list.borrow_mut().clear();
+                me.fill();
             }
         });
     }
@@ -385,6 +394,10 @@ impl Clips {
 
     fn put(self: &Rc<Self>, clip: Clip) {
         if let Some(i) = &*self.inbox.borrow() {
+            if clip.size() > ONE {
+                i.send(Ask::Use(Arc::new(clip)));
+                return;
+            }
             let list = &mut *self.list.borrow_mut();
             add(list, clip);
             i.send(Ask::Use(list[0].clone()));
