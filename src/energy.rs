@@ -25,6 +25,7 @@ pub struct Rules {
     on_battery: Cell<bool>,
     lid_closed: Cell<bool>,
     applied: RefCell<Option<Energy>>,
+    applying: Cell<bool>,
     /// Enquanto existem, o logind deixa a tampa e o botão com a Wind.
     lid_hold: RefCell<Option<OwnedFd>>,
     button_hold: RefCell<Option<OwnedFd>>,
@@ -47,6 +48,7 @@ impl Rules {
             on_battery: Cell::new(false),
             lid_closed: Cell::new(false),
             applied: RefCell::default(),
+            applying: Cell::new(false),
             lid_hold: RefCell::default(),
             button_hold: RefCell::default(),
             warned: Cell::new(f64::MAX),
@@ -80,6 +82,16 @@ impl Rules {
             power::watch_battery(&c, charge),
             power::watch_wake(&c, wake),
         ]);
+        let (me, connection) = (Rc::downgrade(&self), c.clone());
+        self.watches.borrow_mut().push(bus::watch_owner(&c, UPOWER, move |present| {
+            if present && let Some(me) = me.upgrade() {
+                let connection = connection.clone();
+                glib::spawn_future_local(async move {
+                    me.read_source(&connection).await;
+                    me.read_charge(&connection).await;
+                });
+            }
+        }));
         self.read_source(&c).await;
         self.read_charge(&c).await;
         self.apply().await;
@@ -92,19 +104,23 @@ impl Rules {
     }
 
     async fn apply(&self) {
-        let new = self.config.get().energy.clone();
-        let old = self.applied.replace(Some(new.clone()));
-        if old.as_ref() == Some(&new) {
-            return;
+        // Dois pedidos de Inhibit simultâneos poderiam entregar a resposta antiga
+        // depois da nova. Apenas um ajuste por vez, sempre conferindo o último pedido.
+        if self.applying.replace(true) { return; }
+        loop {
+            let new = self.config.get().energy.clone();
+            if self.applied.borrow().as_ref() == Some(&new) { break; }
+            self.count();
+            if !nested() {
+                // Suspender ao fechar a tampa é o que o sistema já faz, inclusive cuidando de monitor externo.
+                hold(&self.lid_hold, new.lid != Lid::Suspend, "handle-lid-switch", tr("Tampa do notebook")).await;
+                hold(&self.button_hold, new.button != PowerButton::PowerOff, "handle-power-key", tr("Botão de ligar")).await;
+                self.lid();
+            }
+            self.applied.replace(Some(new));
+            // Se as preferências mudaram durante o D-Bus, a próxima volta corrige o estado.
         }
-        self.count();
-        if nested() {
-            return;
-        }
-        // Suspender ao fechar a tampa é o que o sistema já faz, inclusive cuidando de monitor externo.
-        hold(&self.lid_hold, new.lid != Lid::Suspend, "handle-lid-switch", tr("Tampa do notebook")).await;
-        hold(&self.button_hold, new.button != PowerButton::PowerOff, "handle-power-key", tr("Botão de ligar")).await;
-        self.lid();
+        self.applying.set(false);
     }
 
     /// Começa a contar o tempo parado.
