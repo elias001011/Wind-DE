@@ -56,7 +56,7 @@ Needs Rust 1.93 or newer.
 
 In a disposable headless session (not on your live login):
 
-- Start the notebook mock with `WIND_UPOWER_DELAY=15 testes/iniciar.sh notebook`. The island should initially show no battery, then show 76% as soon as the mock starts UPower; no opening the panel or polling required. The desktop mock must keep the battery hidden.
+- Start the notebook mock with `WIND_TESTE_DESCARTAVEL=1 WIND_UPOWER_DELAY=15 testes/iniciar.sh notebook`. The island should initially show no battery, then show 76% as soon as the mock starts UPower; no opening the panel or polling required. The desktop mock must keep the battery hidden.
 - Run `testes/tocador.py` in that session and follow its output while using the music card. Hold the seek bar at a new point for longer than one second, continue dragging, and release. The fake player must print exactly one `foi para` on release. Repeat with a cancelled drag and keyboard adjustments.
 - Close and reopen the start menu and its right-click and ordering menus rapidly. Repeat with reduced animations enabled. Check the session log for `gdk_frame_timings_presented` and `GDK_IS_SURFACE`; neither warning is considered resolved simply because it is absent from a headless session.
 
@@ -77,3 +77,5 @@ The libraries that go inside the program have permissive licenses (MIT, Apache 2
 ## Screenshots
 
 The pictures in the README are real: Wind 0.10.0 from the published package, running in a session with no monitor on Debian Testing (`testes/iniciar.sh`), with no retouching. In that session, the battery, the Wi-Fi and the Bluetooth are simulated, and the account is an example one. The photos on screen are the ones that ship with Wind OS. The Games page comes from the 0.11.0 code: the two graphics cards in it are simulated, and the numbers in the MangoHud preview are an example drawn by the page itself.
+
+Run the headless helpers only in a disposable, unprivileged user account. Set `WIND_TESTE_DESCARTAVEL=1` and source the private `env` file printed by `testes/iniciar.sh` before running interactive helper scripts.

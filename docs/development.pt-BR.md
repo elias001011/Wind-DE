@@ -56,7 +56,7 @@ Precisa do Rust 1.93 ou mais novo.
 
 Em uma sessão de testes sem monitor e descartável (não na sessão de verdade):
 
-- Inicie o notebook simulado com `WIND_UPOWER_DELAY=15 testes/iniciar.sh notebook`. A ilha começa sem bateria e deve mostrar 76% assim que o UPower simulado entrar, sem abrir o painel nem ficar consultando. No desktop simulado, a bateria continua escondida.
+- Inicie o notebook simulado com `WIND_TESTE_DESCARTAVEL=1 WIND_UPOWER_DELAY=15 testes/iniciar.sh notebook`. A ilha começa sem bateria e deve mostrar 76% assim que o UPower simulado entrar, sem abrir o painel nem ficar consultando. No desktop simulado, a bateria continua escondida.
 - Rode `testes/tocador.py` nessa sessão e acompanhe sua saída enquanto usa o cartão da música. Segure a barra de tempo num ponto novo por mais de um segundo, arraste mais e solte. O tocador falso deve imprimir um único `foi para` ao soltar. Repita cancelando o arraste e usando o teclado.
 - Feche e reabra rapidamente o menu iniciar, seus menus do botão direito e de ordenação. Repita com as animações reduzidas. Procure no registro da sessão os avisos `gdk_frame_timings_presented` e `GDK_IS_SURFACE`; não estão resolvidos só por não aparecerem na sessão sem monitor.
 
@@ -77,3 +77,5 @@ As bibliotecas que entram dentro do programa têm licenças permissivas (MIT, Ap
 ## Capturas de tela
 
 As imagens do README são reais: a Wind 0.10.0 do pacote publicado, rodando em uma sessão sem monitor no Debian Testing (`testes/iniciar.sh`), sem retoque. Nessa sessão, a bateria, o Wi-Fi e o Bluetooth são simulados, e a conta é de exemplo. As fotos que aparecem na tela são as que vêm no Wind OS. A página Jogos é do código da 0.11.0: as duas placas de vídeo dela são simuladas, e os números do exemplo do MangoHud são desenhados pela própria página.
+
+Execute os auxiliares sem monitor apenas em uma conta descartável, sem privilégios. Defina `WIND_TESTE_DESCARTAVEL=1` e carregue com `source` o arquivo privado `env` indicado por `testes/iniciar.sh` antes dos auxiliares interativos.
