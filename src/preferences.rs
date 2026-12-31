@@ -38,6 +38,7 @@ const PORTABLE: &[(&str, &str)] = &[
     ("dock", "fixados"),
     ("dock", "atalhos"),
     ("painel", "botoes"),
+    ("energia", "porcentagem_ilha"),
 ];
 const TILES: &[&str] = &["internet", "bluetooth", "energia", "microfone", "aviao", "vpn", "captura"];
 
@@ -231,7 +232,9 @@ pub fn page_of(group: &str, key: &str) -> Option<&'static str> {
         "captura" => "tela",
         "luz_noturna" if key != "ligada" => "tela",
         "tela" if key.starts_with("apagar_minutos") => "energia",
-        "energia" if matches!(key, "suspender_minutos" | "suspender_minutos_bateria" | "tampa" | "botao_ligar") => "energia",
+        "energia" if matches!(key, "suspender_minutos" | "suspender_minutos_bateria" | "tampa" | "botao_ligar" | "porcentagem_ilha") => {
+            "energia"
+        }
         "sistema" if key == "idioma" => "hora",
         group if group == crate::games::HUD => "jogos",
         _ => return None,
@@ -503,6 +506,14 @@ mod tests {
         let f = glib::KeyFile::new();
         f.load_from_data(text, glib::KeyFileFlags::NONE).unwrap();
         f
+    }
+
+    #[test]
+    fn the_battery_percentage_is_portable_and_undoable_without_hardware_state() {
+        let p = Portable::from_file(&file("[energia]\nporcentagem_ilha=true\nsuspender_minutos=25\n"), false, &[]).unwrap();
+        assert!(p.entries.iter().any(|e| e.group == "energia" && e.key == "porcentagem_ilha"));
+        assert!(!p.entries.iter().any(|e| e.key == "suspender_minutos"));
+        assert_eq!(page_of("energia", "porcentagem_ilha"), Some("energia"));
     }
 
     #[test]
