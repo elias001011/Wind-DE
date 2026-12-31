@@ -531,7 +531,7 @@ fn parse() -> Data {
         windows: Windows {
             snap: flag("janelas", "encaixar", true),
             maximize: flag("janelas", "maximizar", true),
-            gap: number("janelas", "espaco", 8, Windows::GAP),
+            gap: number("janelas", "espaco", 0, Windows::GAP),
             use_areas: flag("areas", "usar", true),
             icons: flag("area_de_trabalho", "icones", false),
             icon_size: pick(&IconSize::ALL, text("area_de_trabalho", "tamanho")),
