@@ -29,6 +29,11 @@ pub fn watch_battery(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::Wa
     bus::watch(c, display_device().bus, Some(&display_device().path), None, f)
 }
 
+/// A bateria pode aparecer quando o serviço começa, antes de mandar qualquer mudança.
+pub fn watch_battery_owner(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::Watch {
+    bus::watch_owner(c, display_device().bus, move |_| f())
+}
+
 /// Este computador tem uma tampa que o sistema enxerga?
 pub async fn has_lid(c: &gio::DBusConnection) -> bool {
     let o = bus::object("org.freedesktop.UPower", "/org/freedesktop/UPower");

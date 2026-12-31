@@ -220,6 +220,7 @@ pub struct Island {
     net_icon: Icon,
     sound_icon: Icon,
     battery: Icon,
+    battery_round: Cell<u32>,
     charge: gtk::Box,
     charge_icon: Icon,
     charge_text: gtk::Label,
@@ -546,6 +547,7 @@ impl Island {
             net_icon,
             sound_icon,
             battery,
+            battery_round: Cell::default(),
             charge,
             charge_icon,
             charge_text,
@@ -650,7 +652,6 @@ impl Island {
         });
         self.base.borrow_mut().push(net_watch);
         self.base.borrow_mut().push(power::watch_wake(&c, move || clock.sync()));
-        self.refresh_net(&c).await;
         // Também sem bateria: ela pode chegar depois, e quem não tem não recebe aviso nenhum.
         let me = Rc::downgrade(&self);
         let w = power::watch_battery(&c, move || {
@@ -659,7 +660,16 @@ impl Island {
             }
         });
         self.base.borrow_mut().push(w);
-        self.refresh_battery(&c).await;
+        // O serviço pode entrar depois da Wind, ou reiniciar. Não o ligamos nem fazemos polling.
+        let me = Rc::downgrade(&self);
+        self.base.borrow_mut().push(power::watch_battery_owner(&c, move || {
+            if let Some(me) = me.upgrade() {
+                me.spawn(|me, c| async move { me.refresh_battery(&c).await });
+            }
+        }));
+        let me = self.clone();
+        self.spawn(|_, c| async move { me.refresh_battery(&c).await });
+        self.refresh_net(&c).await;
     }
 
     fn spawn<F: Future<Output = ()> + 'static>(self: &Rc<Self>, f: impl FnOnce(Rc<Self>, gio::DBusConnection) -> F) {
@@ -670,7 +680,13 @@ impl Island {
     }
 
     async fn refresh_battery(&self, c: &gio::DBusConnection) {
+        // Uma resposta antiga não deve sumir com a bateria depois de o serviço voltar.
+        let mine = self.battery_round.get().wrapping_add(1);
+        self.battery_round.set(mine);
         let b = power::battery(c).await;
+        if self.battery_round.get() != mine {
+            return;
+        }
         self.battery.set_visible(b.is_some());
         self.charge.set_visible(b.is_some());
         if let Some((pct, charging)) = b {
