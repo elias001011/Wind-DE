@@ -173,6 +173,7 @@ struct Screen {
     buffer: gtk::PasswordEntryBuffer,
     faces: RefCell<Vec<Face>>,
     busy: Cell<bool>,
+    greeter_available: Cell<bool>,
     /// Enter com o campo vazio pede confirmação, para contas sem senha.
     empty_once: Cell<bool>,
     login: String,
@@ -188,6 +189,7 @@ struct Face {
     monitor: gdk::Monitor,
     window: gtk::Window,
     look: Front,
+    switcher: gtk::Button,
 }
 
 pub fn screen(simple: bool) -> glib::ExitCode {
@@ -203,6 +205,7 @@ pub fn screen(simple: bool) -> glib::ExitCode {
         buffer: gtk::PasswordEntryBuffer::new(),
         faces: RefCell::default(),
         busy: Cell::new(false),
+        greeter_available: Cell::new(false),
         empty_once: Cell::new(false),
         login,
         name,
@@ -287,10 +290,35 @@ impl Screen {
             },
         );
 
+        // Só aparece se o gerenciador de entrada oferece outra sessão gráfica no mesmo assento.
+        let switcher = gtk::Button::builder().label(tr("Trocar de usuário")).css_classes(["lock-pick"])
+            .halign(gtk::Align::Center).visible(self.greeter_available.get()).sensitive(!self.busy.get()).build();
+        let (m, field) = (Rc::downgrade(self), look.field.clone());
+        switcher.connect_clicked(move |_| {
+            let Some(m) = m.upgrade().filter(|m| !m.busy.get()) else { return };
+            drop(Secret::take(&field));
+            m.empty_once.set(false);
+            m.set_busy(true);
+            glib::spawn_future_local(async move {
+                let ok = match bus::system().await {
+                    Some(c) => power::switch_to_greeter(&c).await,
+                    None => false,
+                };
+                m.set_busy(false);
+                if !ok {
+                    m.say(tr("Não consegui abrir a tela de entrada."));
+                } else {
+                    m.say("");
+                }
+                // Nunca pede a liberação deste bloqueio. Ao voltar, a senha desta conta é exigida.
+            });
+        });
+        look.form.append(&switcher);
+
         // Um monitor que sai e volta ganha uma tela nova.
         self.faces.borrow_mut().retain(|f| f.monitor.is_valid() && &f.monitor != monitor);
         self.lock.assign_window_to_monitor(&window, monitor);
-        self.faces.borrow_mut().push(Face { monitor: monitor.clone(), window, look });
+        self.faces.borrow_mut().push(Face { monitor: monitor.clone(), window, look, switcher });
         self.show_system();
     }
 
@@ -303,6 +331,7 @@ impl Screen {
         for f in self.faces.borrow().iter() {
             f.look.go.set_sensitive(!on);
             f.look.field.set_editable(!on);
+            f.switcher.set_sensitive(!on);
         }
     }
 
@@ -370,6 +399,12 @@ impl Screen {
             session_hint(true).await;
             let Some(c) = bus::system().await else { return };
             // SetLockedHint é informativo. Um sinal Unlock do logind não substitui o PAM.
+            if std::env::var_os("WIND_NESTED").is_none() && power::has_greeter(&c).await {
+                me.greeter_available.set(true);
+                for face in me.faces.borrow().iter() {
+                    face.switcher.set_visible(true);
+                }
+            }
             let (m, c2) = (me.clone(), c.clone());
             let update = move || {
                 let (m, c) = (m.clone(), c2.clone());

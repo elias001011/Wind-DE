@@ -3781,3 +3781,6 @@ msgstr "Change the name of {}"
 
 msgid "Use pelo menos 8 caracteres."
 msgstr "Use at least 8 characters."
+
+msgid "Não consegui abrir a tela de entrada."
+msgstr "Could not open the login screen."

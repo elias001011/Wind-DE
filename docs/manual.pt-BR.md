@@ -284,6 +284,12 @@ A luz do teclado usa os aparelhos `kbd_backlight` do Linux. Quando o próprio no
 
 Português e inglês, conforme o idioma do sistema. Quem usa outro idioma vê o inglês. Os textos em inglês ficam em `idiomas/en.po`, e um dos testes avisa quando falta algum.
 
+### Outras contas locais
+
+Configurações → Contas permite criar uma conta comum e mudar o nome ou redefinir a senha de outra conta local; um administrador precisa autorizar cada operação. As senhas nunca passam pelos argumentos do comando. A senha de uma conta nova deve ter pelo menos oito caracteres.
+
+A tela de bloqueio pode trocar para uma tela de entrada já aberta na mesma estação, quando o gerenciador de entrada oferece uma. A área de trabalho atual continua bloqueada, e a tela de entrada autentica o outro usuário. Na configuração de uma só sessão do greetd, salve o trabalho e saia da sessão antes de entrar em outra conta. A troca rápida para uma sessão nova depende do gerenciador de entrada.
+
 ## Se a tela de bloqueio ou a janela de senha falhar
 
 A tela de bloqueio confere a mesma senha da sua conta. Se ela cair, volta sozinha, e a área de trabalho continua escondida. Se mesmo assim algo prender você:

@@ -93,6 +93,46 @@ pub async fn session(c: &gio::DBusConnection) -> Option<Object> {
     Some(bus::object(LOGIN, v.child_value(0).str()?))
 }
 
+/// Uma tela de entrada já aberta na mesma estação. Não abre um processo nem muda a sessão de outro usuário.
+async fn seat_greeter(c: &gio::DBusConnection) -> Option<(String, String)> {
+    let own = session(c).await?;
+    let p = bus::props(c, &own, "org.freedesktop.login1.Session").await?;
+    let seat = p.get("Seat")?;
+    let name = seat.child_value(0).str()?.to_string();
+    let path = seat.child_value(1).str()?.to_string();
+    if name.is_empty() || p.flag("Remote") {
+        return None;
+    }
+    let p = bus::props(c, &bus::object(LOGIN, path), "org.freedesktop.login1.Seat").await?;
+    if !p.flag("CanMultiSession") {
+        return None;
+    }
+    for item in p.get("Sessions")?.iter() {
+        let id = item.child_value(0).str()?.to_string();
+        let path = item.child_value(1).str()?.to_string();
+        let Some(p) = bus::props(c, &bus::object(LOGIN, path), "org.freedesktop.login1.Session").await else { continue };
+        // Nunca ir direto para a área de trabalho de outra conta: somente uma tela que autentica.
+        if p.text("Class") == "greeter" && !p.flag("Remote")
+            && matches!(p.text("Type").as_str(), "wayland" | "x11")
+            && matches!(p.text("Service").as_str(), "greetd" | "gdm-launch-environment" | "lightdm-greeter" | "sddm-greeter")
+        {
+            return Some((id, name));
+        }
+    }
+    None
+}
+
+pub async fn has_greeter(c: &gio::DBusConnection) -> bool {
+    seat_greeter(c).await.is_some()
+}
+
+/// Confere novamente, pois a tela de entrada pode ter saído enquanto a máquina estava bloqueada.
+pub async fn switch_to_greeter(c: &gio::DBusConnection) -> bool {
+    let Some((id, seat)) = seat_greeter(c).await else { return false };
+    let manager = bus::object(LOGIN, "/org/freedesktop/login1");
+    bus::call(c, &manager, "org.freedesktop.login1.Manager", "ActivateSessionOnSeat", Some(&(id, seat).to_variant())).await.is_ok()
+}
+
 /// `signal` é Lock ou Unlock: pedidos feitos com `loginctl lock-session` e `loginctl unlock-session`.
 pub fn watch_session(c: &gio::DBusConnection, session: &Object, signal: &str, f: impl Fn() + 'static) -> bus::Watch {
     c.subscribe_to_signal(

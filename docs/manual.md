@@ -284,6 +284,12 @@ The keyboard backlight uses Linux's `kbd_backlight` devices. When the notebook i
 
 Portuguese and English, following the system language. Anyone using another language sees English. The English texts live in `idiomas/en.po`, and one of the tests warns when one is missing.
 
+### Other local accounts
+
+Settings → Accounts can create a standard account and change the name or reset the password of another local account; an administrator must authorize every operation. Passwords are never passed in command arguments. New user passwords must have at least eight characters.
+
+The lock screen can switch to an already running greeter on the same seat when the display manager offers one. The current desktop stays locked, and the greeter authenticates the other user. With greetd's single-session configuration, first save your work and log out to sign into a different account. Fast switching to a new session needs display-manager support.
+
 ## If the lock screen or the password window fails
 
 The lock screen checks the same password as your account. If it crashes, it comes back on its own, and the desktop stays hidden. If something still traps you:
