@@ -57,8 +57,8 @@ moldura Wind '#ffffff' '#8a8a8a'
 moldura Wind-claro '#17181b' '#8a8c92'
 install -Dm644 data/session/wind.desktop -t "$d/usr/share/wayland-sessions"
 install -Dm644 data/session/wind-janela.desktop -t "$d/usr/share/applications"
-install -Dm644 data/session/io.github.elias001011.Wind.Configuracoes.desktop -t "$d/usr/share/applications"
-install -Dm644 data/session/wind-configuracoes.svg -t "$d/usr/share/icons/hicolor/scalable/apps"
+install -Dm644 data/session/io.github.elias001011.Wind.Configuracoes.desktop data/session/io.github.elias001011.Wind.Ambientes.desktop -t "$d/usr/share/applications"
+install -Dm644 data/session/wind-configuracoes.svg data/session/wind-ambientes.svg -t "$d/usr/share/icons/hicolor/scalable/apps"
 install -Dm644 data/session/wind.svg -t "$d/usr/share/icons/hicolor/scalable/apps"
 install -Dm644 data/systemd/wind-session.target -t "$d/usr/lib/systemd/user"
 # A limpeza automática fica parada até a pessoa ligar.

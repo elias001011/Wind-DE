@@ -306,6 +306,17 @@ The lock screen can switch to an already running greeter on the same seat when t
 
 The interface tries to restart after a crash. If it does not return, **Ctrl + Alt + T** opens a terminal, **Super + E** opens your files, and **Super + I** opens Settings, even without the interface. In Settings → About you can restore defaults or save an error report; in the terminal, `wind-shell` tries to open the interface again.
 
+
+## Development environments
+
+Open **Development environments** from Start. Install Podman and Distrobox on request using the system repositories, choose Node.js, Python or Flutter and select an existing project folder. Each environment has its own Debian 13 container and private home directory; tools and versions come from Debian stable, except the Flutter stable SDK, downloaded from its official archive and checked against the published SHA-256. The Flutter SDK can require several gigabytes and prepares Linux development, not Android Studio or an Android emulator.
+
+**Distrobox is not a security sandbox.** It integrates with the host and can access your files; run only trusted code. Podman runs locally and without host root. If the system does not support rootless containers (for example, subordinate user/group IDs or user namespaces are unavailable), preparation reports the problem instead of enabling root access.
+
+Nothing runs at login. Creating and updating explicitly downloads tools. Updating requires a stopped environment; once preparation or update finishes, Wind stops the container again. **Open terminal** starts it in the chosen project folder. For Python, create a virtual environment there with `python3 -m venv .venv` and then `source .venv/bin/activate`. Flutter commands are available through the SDK in the separate home.
+
+The **Stop** and **Remove** buttons ask first: stopping ends running container processes, and removing deletes the container filesystem, including its packages and any files stored there. Your selected project folder and separate home are **never deleted by Wind**; their paths are shown before removal so you can back them up or remove them yourself later. Wind never prunes other Podman containers or images.
+
 ## If the lock screen or the password window fails
 
 The lock screen checks the same password as your account. If it crashes, it comes back on its own, and the desktop stays hidden. If something still traps you:

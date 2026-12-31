@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=Development environments
+Name[pt]=Ambientes de programação
+Comment=Node.js, Python and Flutter in separate rootless containers
+Comment[pt]=Node.js, Python e Flutter em contêineres separados sem root
+Exec=wind-shell ambientes
+Icon=wind-ambientes
+Type=Application
+Categories=Development;
+Keywords=distrobox;podman;node;python;flutter;development;container;
+Keywords[pt]=distrobox;podman;node;python;flutter;programação;contêiner;
+OnlyShowIn=Wind;
+SingleMainWindow=true

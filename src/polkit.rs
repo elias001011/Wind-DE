@@ -193,6 +193,9 @@ fn subject(args: &str) -> Option<String> {
             _ => None,
         };
     }
+    if what == "instalar" && rest == "ambientes" {
+        return Some(tr("Podman e Distrobox").into());
+    }
     if what == "idioma" {
         return match rest {
             "pt" => Some("Português (Brasil)".into()),

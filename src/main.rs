@@ -23,6 +23,7 @@ mod config;
 mod cover;
 mod datetime;
 mod desk;
+mod development;
 mod dialog;
 mod dock;
 mod drives;
@@ -195,9 +196,11 @@ Funciona mesmo com a interface fechada:
   abrir ARQUIVO  abre um aplicativo pelo nome do arquivo .desktop
   configuracoes [página]
                  abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, hora, teclado,
-                 acessibilidade, inicio, contas, impressoras, celular, armazenamento, restauracao, atualizacoes, sobre
+                 acessibilidade, aplicativos, jogos, contas, impressoras, celular, seguranca, armazenamento,
+                 restauracao, atualizacoes, sobre
   projeto codigo|terminal PASTA
                  abre uma pasta como projeto no VS Code ou no terminal
+  ambientes      abre os ambientes de programação
   vpn [ARQUIVO]  adiciona uma VPN de WireGuard ou de OpenVPN
   bloquear       bloqueia a tela até a senha da conta ser digitada
   entrada        tela de entrada do computador, chamada pelo greetd (veja wind-entrada)";
@@ -209,6 +212,8 @@ fn main() -> glib::ExitCode {
         None => None,
         Some(c) if COMMANDS.contains(&c) => Some(c),
         Some("configuracoes") => return settings::run(std::env::args().nth(2)),
+        Some(development::COMMAND) => return development::run(),
+        Some(development::TERMINAL) => return std::env::args().nth(2).map_or(glib::ExitCode::FAILURE, |id| development::terminal(&id)),
         Some(updates::INSTALL) => return updates::install_now(std::env::args().nth(2).and_then(|g| updates::Group::from_key(&g))),
         Some(updates::CHECK) => {
             return match updates::check() {

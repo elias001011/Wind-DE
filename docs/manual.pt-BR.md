@@ -306,6 +306,17 @@ A tela de bloqueio pode trocar para uma tela de entrada já aberta na mesma esta
 
 A interface tenta reabrir sozinha após uma queda. Se ela não voltar, **Ctrl + Alt + T** abre um terminal, **Super + E** abre arquivos e **Super + I** abre Configurações, mesmo sem a interface. Use Configurações → Sobre para restaurar os padrões ou guardar um relato de erro; no terminal, `wind-shell` tenta abrir a interface de novo.
 
+
+## Ambientes de programação
+
+Abra **Ambientes de programação** pelo menu iniciar. Instale Podman e Distrobox sob pedido pelos repositórios do sistema, escolha Node.js, Python ou Flutter e uma pasta de projeto que já existe. Cada ambiente tem seu contêiner Debian 13 e uma pasta pessoal separada; as ferramentas e versões são as do Debian estável, com exceção do SDK Flutter estável, baixado de seu arquivo oficial e conferido com o SHA-256 publicado. O SDK Flutter pode precisar de vários gigabytes e prepara o desenvolvimento para Linux, não o Android Studio nem um emulador Android.
+
+**O Distrobox não é uma barreira de segurança.** Ele se integra ao sistema e pode acessar seus arquivos; rode apenas código confiável. O Podman funciona localmente e sem root no sistema. Se faltarem condições para contêineres sem root (por exemplo, IDs de usuários e grupos subordinados ou namespaces de usuário), a preparação mostra o problema em vez de habilitar o acesso de administrador.
+
+Nada roda ao entrar. Criar e atualizar baixam as ferramentas sob pedido. A atualização exige o ambiente parado; terminada a preparação ou atualização, a Wind para o contêiner novamente. **Abrir terminal** inicia o ambiente na pasta do projeto escolhida. Com Python, crie um ambiente virtual ali com `python3 -m venv .venv` e depois `source .venv/bin/activate`. Os comandos do Flutter ficam no SDK da pasta pessoal separada.
+
+Os botões **Parar** e **Remover** perguntam antes: parar encerra os processos em execução no contêiner, e remover apaga o sistema de arquivos do contêiner, inclusive os pacotes e os arquivos guardados ali. A pasta do projeto escolhida e a pasta pessoal separada **nunca são apagadas pela Wind**; os caminhos aparecem antes de remover para você copiar ou apagar por conta própria depois. A Wind nunca limpa outros contêineres ou imagens do Podman.
+
 ## Se a tela de bloqueio ou a janela de senha falhar
 
 A tela de bloqueio confere a mesma senha da sua conta. Se ela cair, volta sozinha, e a área de trabalho continua escondida. Se mesmo assim algo prender você:

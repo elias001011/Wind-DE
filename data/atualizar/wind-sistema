@@ -230,6 +230,7 @@ instalar)
     luz) pacotes="wlsunset" ;;
     gravador) pacotes="wf-recorder" ;;
     contas) pacotes="gnome-online-accounts-gtk gvfs-backends gvfs-fuse" ;;
+    ambientes) pacotes="podman distrobox uidmap passt slirp4netns fuse-overlayfs" ;;
     restauracao) pacotes="timeshift" ;;
     teclado) pacotes="wvkbd" ;;
     impressora)

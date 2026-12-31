@@ -4103,6 +4103,120 @@ msgstr "Wind firewall off."
 msgid "Firewall da Wind ligado."
 msgstr "Wind firewall on."
 
+msgid "Escolha uma pasta de projeto válida."
+msgstr "Choose a valid project folder."
+
+msgid "A pasta de ambientes não é segura para o Distrobox."
+msgstr "The environment folder is not safe to use with Distrobox."
+
+msgid "Ambiente não reconhecido."
+msgstr "Environment not recognized."
+
+msgid "É necessário instalar o Podman e o Distrobox para uso sem root."
+msgstr "Install Podman and Distrobox for rootless use."
+
+msgid "Somente o Podman local e sem root é aceito."
+msgstr "Only local, rootless Podman is supported."
+
+msgid "Não consegui consultar o Podman."
+msgstr "Could not query Podman."
+
+msgid "O contêiner não pertence a este ambiente."
+msgstr "The container does not belong to this environment."
+
+msgid "Operação cancelada."
+msgstr "Operation cancelled."
+
+msgid "O comando terminou com erro: {}."
+msgstr "The command failed: {}."
+
+msgid "Pare o ambiente antes de preparar ou atualizar."
+msgstr "Stop the environment before preparing or updating it."
+
+msgid "O contêiner não existe. Prepare o ambiente de novo."
+msgstr "The container is missing. Prepare the environment again."
+
+msgid "A pasta do ambiente não é segura."
+msgstr "The environment folder is unsafe."
+
+msgid "Baixando a imagem oficial do Debian…"
+msgstr "Downloading the official Debian image…"
+
+msgid "Preparando os pacotes dentro do contêiner…"
+msgstr "Preparing packages inside the container…"
+
+msgid "Ambientes de programação"
+msgstr "Development environments"
+
+msgid "Cada ambiente tem dependências e pasta pessoal separadas. O Distrobox tem acesso aos seus arquivos e não é uma barreira de segurança."
+msgstr "Each environment has its own dependencies and home directory. Distrobox can access your files and is not a security boundary."
+
+msgid "Cancelando…"
+msgstr "Cancelling…"
+
+msgid "Aguarde o pedido ou cancele a preparação."
+msgstr "Wait for the operation or cancel preparation."
+
+msgid "Podman e Distrobox"
+msgstr "Podman and Distrobox"
+
+msgid "Instala uma vez, pelos repositórios do sistema. Nenhum contêiner abre com a sessão."
+msgstr "Install once from system repositories. No containers start at login."
+
+msgid "Novo ambiente"
+msgstr "New environment"
+
+msgid "Ferramentas"
+msgstr "Tools"
+
+msgid "Nome do projeto"
+msgstr "Project name"
+
+msgid "Escolher pasta"
+msgstr "Choose folder"
+
+msgid "Criar ambiente"
+msgstr "Create environment"
+
+msgid "Pasta do projeto"
+msgstr "Project folder"
+
+msgid "Os arquivos ficam onde já estão."
+msgstr "Files stay where they are."
+
+msgid "Seus ambientes"
+msgstr "Your environments"
+
+msgid "Nenhum ambiente criado."
+msgstr "No environments created."
+
+msgid "Preparação pendente"
+msgstr "Preparation pending"
+
+msgid "Preparar"
+msgstr "Prepare"
+
+msgid "Remover este ambiente?"
+msgstr "Remove this environment?"
+
+msgid "O contêiner e os pacotes dentro dele serão removidos. Os processos em andamento serão encerrados."
+msgstr "The container and packages inside it will be removed. Running processes will be terminated."
+
+msgid "Os arquivos do projeto e da pasta pessoal separada ficam no disco."
+msgstr "Project files and the separate home directory stay on disk."
+
+msgid "Parar este ambiente?"
+msgstr "Stop this environment?"
+
+msgid "Encerra os processos em andamento; os arquivos ficam no disco."
+msgstr "Terminates running processes; files stay on disk."
+
+msgid "Aguarde…"
+msgstr "Please wait…"
+
+msgid "Cancelar"
+msgstr "Cancel"
+
 msgid "Instalar"
 msgstr "Install"
 
@@ -4180,3 +4294,12 @@ msgstr "{} °C"
 
 msgid "{}% da vida útil estimada consumida"
 msgstr "{}% of estimated life used"
+
+msgid "Também não consegui parar o contêiner."
+msgstr "Could not stop the container either."
+
+msgid "Usa a imagem oficial do Debian 13. O SDK do Flutter pode precisar de vários gigabytes de disco."
+msgstr "Uses the official Debian 13 image. The Flutter SDK may need several gigabytes of disk space."
+
+msgid "O sistema de arquivos do contêiner será removido, inclusive os pacotes e arquivos que não estão no projeto ou na pasta pessoal. Os processos em andamento serão encerrados."
+msgstr "The container filesystem, including packages and files outside the project or separate home, will be removed. Running processes will be terminated."
