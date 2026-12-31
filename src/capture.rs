@@ -18,12 +18,15 @@ use gtk::{gdk, gio, glib, graphene};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
+use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
 
 /// Maior lado das imagens de janela: na prática, sem limite.
 const WHOLE: i32 = 16384;
+const RAW_MAX: usize = 96 << 20;
 /// Menor área que dá para escolher, e o tamanho do alvo de cada alça.
 const LEAST: f32 = 16.0;
 const GRIP: f32 = 16.0;
@@ -66,8 +69,8 @@ impl Raw {
         };
         let (kind, w, h, top) = (word()?, word()?.parse().ok()?, word()?.parse().ok()?, word()?);
         let from = at + 1;
-        let size = usize::try_from(w).ok()? * usize::try_from(h).ok()? * 3;
-        if kind != "P6" || top != "255" || w < 1 || h < 1 || all.len() < from + size {
+        let size = usize::try_from(w).ok()?.checked_mul(usize::try_from(h).ok()?)?.checked_mul(3)?;
+        if kind != "P6" || top != "255" || w < 1 || h < 1 || size > RAW_MAX || all.len() < from.checked_add(size)? {
             return None;
         }
         let all = glib::Bytes::from_owned(all);
@@ -83,9 +86,15 @@ impl Raw {
         if let Some(o) = output {
             grim.args(["-o", o]);
         }
-        let out = grim.arg("-").stdin(Stdio::null()).stderr(Stdio::null()).output();
-        let out = out.inspect_err(|e| eprintln!("wind-shell: grim: {e}")).ok()?;
-        Self::read(out.stdout).filter(|_| out.status.success())
+        let mut child = grim.arg("-").stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).spawn().ok()?;
+        let mut stdout = Vec::new();
+        let read = child.stdout.take().unwrap().take((RAW_MAX + 4097) as u64).read_to_end(&mut stdout);
+        if read.is_err() || stdout.len() > RAW_MAX + 4096 {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        child.wait().ok()?.success().then(|| Self::read(stdout)).flatten()
     }
 
     fn texture(&self) -> gdk::Texture {
@@ -129,6 +138,7 @@ fn freeze(outputs: Vec<Option<String>>) -> Vec<Frozen> {
     })
 }
 
+#[cfg(test)]
 fn free_name(dir: &Path, name: &str, end: &str) -> PathBuf {
     let first = dir.join(format!("{name}.{end}"));
     if !first.exists() {
@@ -148,14 +158,27 @@ pub fn usual_folder(kind: glib::UserDirectory, folder: &str) -> PathBuf {
 pub fn new_file(dir: &Path, name: &str, end: &str) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let name = glib::DateTime::now_local().and_then(|d| d.format(name)).map_or_else(|_| "Wind".to_string(), |n| n.to_string());
-    Ok(free_name(dir, &name, end))
+    for n in 1.. {
+        let file = if n == 1 { dir.join(format!("{name}.{end}")) } else { dir.join(format!("{name} ({n}).{end}")) };
+        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file) {
+            Ok(_) => return Ok(file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!()
 }
 
 /// Grava na pasta escolhida. Se ela sumiu, como a de um pendrive que saiu, ou não aceita arquivos, grava na de sempre.
 fn store(picture: &gdk::Texture, chosen: Option<PathBuf>) -> Option<(PathBuf, bool)> {
     let write = |dir: &Path| {
         let file = new_file(dir, tr("Captura de %Y-%m-%d %H-%M-%S"), "png").ok()?;
-        picture.save_to_png(&file).ok().map(|_| file)
+        if picture.save_to_png(&file).is_ok() {
+            Some(file)
+        } else {
+            let _ = std::fs::remove_file(&file);
+            None
+        }
     };
     // A escolhida não é criada de novo: no lugar de um disco desligado apareceria uma pasta comum.
     if let Some(file) = chosen.as_deref().filter(|d| d.is_dir()).and_then(write) {
@@ -854,6 +877,7 @@ mod tests {
         assert!(Raw::read(d).is_none());
         assert!(Raw::read(b"P5\n1 1\n255\n\0\0\0".to_vec()).is_none());
         assert!(Raw::read(Vec::new()).is_none());
+        assert!(Raw::read(b"P6\n2147483647 2147483647\n255\n".to_vec()).is_none());
     }
 
     #[test]
@@ -878,6 +902,11 @@ mod tests {
         assert_eq!(free_name(&dir, "a", "png"), dir.join("a.png"));
         std::fs::write(dir.join("a.png"), "").unwrap();
         assert_eq!(free_name(&dir, "a", "png"), dir.join("a (2).png"));
+        let one = new_file(&dir, "same", "png").unwrap();
+        let two = new_file(&dir, "same", "png").unwrap();
+        assert_ne!(one, two);
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(one.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
