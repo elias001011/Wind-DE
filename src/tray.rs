@@ -27,6 +27,7 @@ const XML: &str = r#"<node><interface name="org.kde.StatusNotifierWatcher">
 
 /// Limites contra um aplicativo com defeito.
 const MAX_ITEMS: usize = 40;
+const MAX_PER_SENDER: usize = 8;
 const MAX_ENTRIES: usize = 400;
 
 struct Item {
@@ -126,7 +127,10 @@ impl Tray {
         if !glib::Variant::is_object_path(&path) || !gio::dbus_is_name(&owner) {
             return;
         }
-        if self.items.borrow().len() >= MAX_ITEMS || self.items.borrow().iter().any(|i| i.owner == owner && i.path == path) {
+        if self.items.borrow().len() >= MAX_ITEMS
+            || self.items.borrow().iter().filter(|i| i.owner == owner).count() >= MAX_PER_SENDER
+            || self.items.borrow().iter().any(|i| i.owner == owner && i.path == path)
+        {
             return;
         }
         let Some(c) = self.bus.borrow().clone() else { return };
@@ -182,7 +186,13 @@ impl Tray {
         i.round.set(i.round.get() + 1);
         let (mine, me) = (i.round.get(), self.clone());
         glib::spawn_future_local(async move {
-            let Some(p) = get_all(&c, &i.owner, &i.path, ITEM).await else { return };
+            let Some(p) = get_all(&c, &i.owner, &i.path, ITEM).await else {
+                // Um objeto que nunca respondeu não ocupa uma vaga invisível para sempre.
+                if i.round.get() == mine && i.props.borrow().is_empty() {
+                    me.remove(&i.owner, &i.path);
+                }
+                return;
+            };
             if i.round.get() != mine {
                 return;
             }
@@ -438,7 +448,8 @@ fn place(sender: &str, service: &str) -> (String, String) {
         return (sender.into(), service.into());
     }
     match service.find('/') {
-        Some(i) => (service[..i].into(), service[i..].into()),
+        // O nome fornecido nunca autoriza invocar os métodos de outra conexão.
+        Some(i) => (sender.into(), service[i..].into()),
         // O nome próprio do aplicativo pode ser outro; quem chamou é sempre o dono certo.
         None => (sender.into(), "/StatusNotifierItem".into()),
     }
@@ -503,7 +514,7 @@ mod tests {
     fn quem_se_registrou() {
         assert_eq!(place(":1.5", "/org/ayatana/x"), (":1.5".into(), "/org/ayatana/x".into()));
         assert_eq!(place(":1.5", "org.kde.StatusNotifierItem-9-1"), (":1.5".into(), "/StatusNotifierItem".into()));
-        assert_eq!(place(":1.5", ":1.7/algo"), (":1.7".into(), "/algo".into()));
+        assert_eq!(place(":1.5", ":1.7/algo"), (":1.5".into(), "/algo".into()));
     }
 
     #[test]
