@@ -3676,3 +3676,6 @@ msgstr "After a screenshot"
 
 msgid "Escolher a pasta das fotos"
 msgstr "Choose the screenshot folder"
+
+msgid "Mostrar porcentagem na ilha"
+msgstr "Show percentage in the island"

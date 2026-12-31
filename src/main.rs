@@ -582,6 +582,7 @@ fn start(app: &gtk::Application) {
             d.apply();
             help.apply();
             isle.show_keys(help.keyboard());
+            isle.preferences_changed();
             if !config.get().mouse_keys {
                 point.close();
             }

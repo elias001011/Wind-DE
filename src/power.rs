@@ -148,6 +148,23 @@ pub fn watch_profiles(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::W
     bus::watch(c, PPD, Some(&ppd().path), None, f)
 }
 
+pub fn watch_profile_owner(c: &gio::DBusConnection, f: impl Fn() + 'static) -> bus::Watch {
+    bus::watch_owner(c, PPD, move |_| f())
+}
+
+/// Alterna economia e o modo escolhido na seta, com equilíbrio de fábrica.
+/// Um modo que saiu da lista (p. ex. desempenho) nunca é pedido ao sistema.
+pub fn toggle_profile<'a>(p: &'a Profiles, remembered: Option<&str>) -> Option<&'a str> {
+    let supported = |id: &str| p.all.iter().find(|x| x.as_str() == id).map(String::as_str);
+    if p.active != "power-saver" {
+        supported("power-saver")
+    } else {
+        remembered.filter(|&id| id != "power-saver").and_then(supported)
+            .or_else(|| supported("balanced"))
+            .or_else(|| p.all.iter().find(|x| x.as_str() != "power-saver").map(String::as_str))
+    }
+}
+
 pub async fn set_profile(c: &gio::DBusConnection, id: &str) -> Result<(), glib::Error> {
     bus::set(c, &ppd(), PPD, "ActiveProfile", id.to_variant()).await
 }
@@ -384,5 +401,24 @@ mod tests {
         let mut all = [("raw", "disabled"), ("raw", "enabled"), ("platform", ""), ("firmware\n", "")];
         all.sort_by_key(|(k, c)| panel_order(k, c));
         assert_eq!(all, [("firmware\n", ""), ("platform", ""), ("raw", "enabled"), ("raw", "disabled")]);
+    }
+}
+
+#[cfg(test)]
+mod profile_toggle_tests {
+    use super::*;
+
+    #[test]
+    fn toggle_remembers_available_profile_and_falls_back_to_balanced() {
+        let mut p = Profiles { active: "balanced".into(), all: ["balanced", "power-saver"].map(String::from).to_vec() };
+        assert_eq!(toggle_profile(&p, None), Some("power-saver"));
+        p.active = "power-saver".into();
+        assert_eq!(toggle_profile(&p, Some("performance")), Some("balanced"));
+        p.all.push("performance".into());
+        assert_eq!(toggle_profile(&p, Some("performance")), Some("performance"));
+        assert_eq!(toggle_profile(&p, Some("power-saver")), Some("balanced"));
+        p.active = "balanced".into();
+        p.all.retain(|id| id != "power-saver");
+        assert_eq!(toggle_profile(&p, None), None);
     }
 }

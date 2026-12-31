@@ -32,6 +32,7 @@ struct Tile {
     more: Option<gtk::Button>,
     icon: Icon,
     title: gtk::Label,
+    subtitle: gtk::Label,
     /// Falso quando o computador não tem o que este botão controla.
     works: Cell<bool>,
 }
@@ -43,7 +44,15 @@ impl Tile {
         let title_l = ui::label(title, "tile-title");
         let inner = gtk::Box::builder().spacing(px(9)).build();
         inner.append(&ic);
-        inner.append(&title_l);
+        let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
+        let subtitle = ui::label("", "tile-subtitle");
+        subtitle.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        subtitle.set_max_width_chars(1);
+        subtitle.set_visible(false);
+        title_l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        labels.append(&title_l);
+        labels.append(&subtitle);
+        inner.append(&labels);
         let main = gtk::Button::builder().child(&inner).css_classes(["tile-main"]).hexpand(true).build();
         root.append(&main);
         let more = more.then(|| {
@@ -53,7 +62,13 @@ impl Tile {
             root.append(&b);
             b
         });
-        Tile { root, main, more, icon: ic, title: title_l, works: Cell::new(false) }
+        Tile { root, main, more, icon: ic, title: title_l, subtitle, works: Cell::new(false) }
+    }
+
+    /// Nome curto da rede ou aparelho no próprio botão; o nome completo fica na descrição.
+    fn name(&self, name: &str) {
+        self.subtitle.set_label(name);
+        self.subtitle.set_visible(!name.is_empty());
     }
 
     /// `detail` aparece ao passar o mouse e é lido por leitores de tela.
@@ -222,6 +237,9 @@ pub struct Island {
     sound_icon: Icon,
     battery: Icon,
     battery_round: Cell<u32>,
+    battery_group: gtk::Box,
+    battery_text: gtk::Label,
+    profile: Icon,
     charge: gtk::Box,
     charge_icon: Icon,
     charge_text: gtk::Label,
@@ -404,10 +422,16 @@ impl Island {
         let sound_icon = ui::bar_icon("volume", 22);
         sound_icon.set_visible(false);
         let battery = ui::bar_icon("", 22);
-        battery.set_visible(false);
+        let battery_group = gtk::Box::builder().spacing(ui::bar_px(4)).valign(gtk::Align::Center).visible(false).build();
+        let battery_text = ui::label("", "island-battery");
+        battery_text.set_visible(false);
+        battery_group.append(&battery);
+        battery_group.append(&battery_text);
+        let profile = ui::bar_icon("", 22);
+        profile.set_visible(false);
         let time = ui::label("", "island-time");
         time.set_justify(gtk::Justification::Center);
-        for w in [net_icon.upcast_ref::<gtk::Widget>(), sound_icon.upcast_ref(), battery.upcast_ref(), time.upcast_ref()] {
+        for w in [net_icon.upcast_ref::<gtk::Widget>(), sound_icon.upcast_ref(), profile.upcast_ref(), battery_group.upcast_ref(), time.upcast_ref()] {
             line.append(w);
         }
         let button = part(line.upcast_ref(), tr("Sistema"));
@@ -557,6 +581,9 @@ impl Island {
             sound_icon,
             battery,
             battery_round: Cell::default(),
+            battery_group,
+            battery_text,
+            profile,
             charge,
             charge_icon,
             charge_text,
@@ -679,6 +706,19 @@ impl Island {
         let me = self.clone();
         self.spawn(|_, c| async move { me.refresh_battery(&c).await });
         self.refresh_net(&c).await;
+        let me = Rc::downgrade(&self);
+        self.base.borrow_mut().push(power::watch_profiles(&c, move || {
+            if let Some(me) = me.upgrade() {
+                me.spawn(|me, c| async move { me.refresh_energy(&c).await });
+            }
+        }));
+        let me = Rc::downgrade(&self);
+        self.base.borrow_mut().push(power::watch_profile_owner(&c, move || {
+            if let Some(me) = me.upgrade() {
+                me.spawn(|me, c| async move { me.refresh_energy(&c).await });
+            }
+        }));
+        self.refresh_energy(&c).await;
     }
 
     fn spawn<F: Future<Output = ()> + 'static>(self: &Rc<Self>, f: impl FnOnce(Rc<Self>, gio::DBusConnection) -> F) {
@@ -696,13 +736,15 @@ impl Island {
         if self.battery_round.get() != mine {
             return;
         }
-        self.battery.set_visible(b.is_some());
+        self.battery_group.set_visible(b.is_some());
         self.charge.set_visible(b.is_some());
         if let Some((pct, charging)) = b {
             for i in [&self.battery, &self.charge_icon] {
                 i.set_shape(&icon::battery(pct, charging));
             }
-            self.charge_text.set_label(&format!("{pct:.0}%"));
+            let percent = format!("{pct:.0}%");
+            self.charge_text.set_label(&percent);
+            self.battery_text.set_label(&percent);
             let text = format!("{}{pct:.0}%", if charging { tr("Carregando, ") } else { tr("Bateria ") });
             self.charge_text.update_property(&[gtk::accessible::Property::Label(&text)]);
         }
@@ -726,6 +768,7 @@ impl Island {
             net::Link::Wired => tf!("Conectado por cabo: {}", s.name),
             _ => tf!("Conectado a {}", s.name),
         };
+        self.t_net.name(if s.link == net::Link::Wifi { &s.name } else { "" });
         self.t_net.set(s.link != net::Link::Offline, &detail);
         if let Some(m) = &self.t_net.more {
             // Sem Wi-Fi e sem nenhuma VPN, a seta é o caminho para adicionar uma.
@@ -878,17 +921,14 @@ impl Island {
                 });
             }
         });
-        // O botão de energia liga e desliga o modo desempenho; a seta mostra todos os modos.
+        // O botão alterna a economia e o último modo escolhido; só a seta abre as opções.
         let me = Rc::downgrade(self);
         self.t_energy.main.connect_clicked(move |_| {
             let Some(me) = me.upgrade() else { return };
             me.spawn(|me, c| async move {
                 let Some(p) = power::profiles(&c).await else { return };
-                let next = if p.active == "performance" { "balanced" } else { "performance" };
-                if !p.all.iter().any(|x| x == next) {
-                    // Nem todo processador oferece os três modos: mostra os que existem.
-                    return me.show_page("energy");
-                }
+                let remembered = crate::config::text("energia", "ultimo_modo");
+                let Some(next) = power::toggle_profile(&p, remembered.as_deref()) else { return };
                 me.report(&me.t_energy, power::set_profile(&c, next).await);
                 me.refresh_energy(&c).await;
             });
@@ -1317,6 +1357,8 @@ impl Island {
         let axis = ui::axis();
         self.pill.set_orientation(axis);
         self.line.set_orientation(axis);
+        self.battery_group.set_orientation(axis);
+        self.preferences_changed();
         self.line.set_spacing(ui::bar_px(13));
         // Os ícones ficam de um lado e a hora do outro.
         let (start, top) = if axis == gtk::Orientation::Vertical { (0, 4) } else { (22, 0) };
@@ -1324,6 +1366,17 @@ impl Island {
         self.time.set_margin_top(ui::bar_px(top));
         let now = clock::time();
         self.time.set_label(&if axis == gtk::Orientation::Vertical { now.replace(':', "\n") } else { now });
+    }
+
+    /// Preferências que afetam a ilha sem precisar refazer toda a barra.
+    pub fn preferences_changed(&self) {
+        let show = crate::config::text("energia", "porcentagem_ilha").as_deref() == Some("true");
+        if self.battery_text.get_visible() != show {
+            self.battery_text.set_visible(show);
+            if let Some(window) = self.pill.root().and_downcast::<gtk::ApplicationWindow>() {
+                ui::fit_bar(&window);
+            }
+        }
     }
 
     /// As teclas de música do teclado.
@@ -1353,11 +1406,17 @@ impl Island {
 
     async fn refresh_energy(self: &Rc<Self>, c: &gio::DBusConnection) {
         let Some(p) = power::profiles(c).await else {
+            self.profile.set_visible(false);
             self.t_energy.works.set(false);
             self.leave("energy");
             return self.layout();
         };
-        self.t_energy.set(p.active == "performance", &tf!("Modo atual: {}", power::profile_name(&p.active)));
+        let detail = tf!("Modo atual: {}", power::profile_name(&p.active));
+        self.profile.set(power::profile_icon(&p.active));
+        self.profile.set_tooltip_text(Some(&detail));
+        self.profile.set_visible(matches!(p.active.as_str(), "performance" | "power-saver"));
+        self.t_energy.icon.set(power::profile_icon(&p.active));
+        self.t_energy.set(p.active != "power-saver", &detail);
         self.layout();
         ui::clear(&self.p_energy.list);
         for id in &p.all {
@@ -1372,7 +1431,11 @@ impl Island {
                 let id = id2.clone();
                 if let Some(me) = me.upgrade() {
                     me.spawn(move |me, c| async move {
-                        me.report(&me.t_energy, power::set_profile(&c, &id).await);
+                        let result = power::set_profile(&c, &id).await;
+                        if result.is_ok() && id != "power-saver" {
+                            crate::config::save("energia", "ultimo_modo", &id);
+                        }
+                        me.report(&me.t_energy, result);
                         me.refresh_energy(&c).await;
                     });
                 }
@@ -1394,7 +1457,9 @@ impl Island {
             [one] => one,
             _ => tr("Vários conectados"),
         };
-        self.t_bt.set(s.on, detail);
+        let names = linked.join(", ");
+        self.t_bt.name(&names);
+        self.t_bt.set(s.on, if names.is_empty() { detail } else { &names });
         ui::clear(&self.p_bt.list);
         let (known, near): (Vec<_>, Vec<_>) = s.devices.iter().filter(|_| s.on).partition(|d| d.paired);
         let searching = self.agent.borrow().is_some();

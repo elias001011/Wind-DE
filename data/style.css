@@ -67,6 +67,7 @@
 .wind-bar .sharing { color: var(--w-accent); }
 .wind-bar .island-part:hover { background-color: var(--w-touch); }
 .wind-bar .island-part:checked { background-color: var(--w-open); }
+.island-battery { font-size: 13Bx; font-feature-settings: "tnum"; }
 .island-time { font-size: 20Bx; font-weight: 600; font-feature-settings: "tnum"; }
 .news { min-width: 10Bx; min-height: 10Bx; border-radius: 99px; background-color: var(--w-accent); margin: 11Bx 8Bx 0 0; }
 
@@ -218,6 +219,7 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .drawer .dim { margin: 4px 12px 8px; }
 .turns.open > * { transform: rotate(90deg); }
 .tile-title { font-size: 15px; }
+.tile-subtitle { font-size: 12px; font-weight: 400; opacity: 0.85; }
 
 .media { border-radius: 18px; padding: 9px; background-color: var(--w-up); }
 .media.drive { padding: 3px 9px 3px 3px; }

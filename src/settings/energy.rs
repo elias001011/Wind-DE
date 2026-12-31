@@ -1,6 +1,6 @@
 //! Página Energia. Só mostra o que este computador tem: sem bateria ou tampa, essas linhas não aparecem.
 
-use super::{App, Card, choice, head, page, pick};
+use super::{App, Card, choice, head, page, pick, toggle};
 use crate::bus;
 use crate::config::{Lid, PowerButton};
 use crate::i18n::tr;
@@ -32,6 +32,13 @@ async fn fill(root: gtk::Box, app: Rc<App>) {
             root.append(&head(tr("Modo de desempenho")));
             root.append(&profiles(c, p));
         }
+    }
+    if battery {
+        root.append(&head(tr("Bateria")));
+        let card = Card::new();
+        let on = crate::config::text("energia", "porcentagem_ilha").as_deref() == Some("true");
+        card.add(&toggle(&app, "battery", tr("Mostrar porcentagem na ilha"), "", on, "energia", "porcentagem_ilha"));
+        root.append(&card.0);
     }
     let e = app.config.get().energy.clone();
     let sources = [(tr("Na bateria"), "battery", "_bateria", battery), (tr("Na tomada"), "plug", "", true)];
