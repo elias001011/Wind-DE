@@ -617,8 +617,8 @@ pub fn show(pop: &gtk::Popover, anchor: &impl IsA<gtk::Widget>) {
     menus_changed();
     close_menu();
     MENU.replace(Some(pop.downgrade()));
-    let closed = Cell::new(false);
-    pop.connect_closed(move |p| {
+    let closed = Rc::new(Cell::new(false));
+    let finish = Rc::new(move |p: &gtk::Popover| {
         if closed.replace(true) {
             return;
         }
@@ -637,6 +637,10 @@ pub fn show(pop: &gtk::Popover, anchor: &impl IsA<gtk::Widget>) {
             }
         });
     });
+    let f = finish.clone();
+    pop.connect_closed(move |p| f(p));
+    // O pai pode sumir antes de o menu ter recebido o aviso de fechamento.
+    pop.connect_unmap(move |p| finish(p));
     // Antes do primeiro desenho os itens ainda estão um em cima do outro, e o mouse parado acenderia o último.
     if let Some(c) = pop.child() {
         c.set_can_target(false);

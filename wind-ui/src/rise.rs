@@ -109,7 +109,7 @@ impl Rise {
         self.play(true, || {});
     }
 
-    /// Some e, no fim, chama `f`. Com as animações reduzidas, chama já.
+    /// Some e, no fim, chama `f` fora do evento. Com animações reduzidas, não há movimento.
     pub fn go_away(&self, f: impl FnOnce() + 'static) {
         self.play(false, f);
     }
@@ -136,7 +136,13 @@ impl Rise {
         if !moves || !self.is_mapped() && !up {
             i.at.set(f64::from(u8::from(up)));
             self.queue_draw();
-            return f();
+            let me = self.downgrade();
+            glib::idle_add_local_once(move || {
+                if me.upgrade().is_some_and(|me| me.imp().round.get() == mine) {
+                    f();
+                }
+            });
+            return;
         }
         let whole = if up { IN } else { OUT } * slow();
         let (start, began, f) = (i.at.get(), glib::monotonic_time(), Cell::new(Some(f)));
@@ -155,8 +161,13 @@ impl Rise {
             }
             i.tick.take();
             if let Some(f) = f.take() {
-                // Fora do quadro, porque costuma fechar a própria janela.
-                glib::idle_add_local_once(f);
+                // Fora do quadro, e só se não começou outra animação enquanto esperava.
+                let me = me.downgrade();
+                glib::idle_add_local_once(move || {
+                    if me.upgrade().is_some_and(|me| me.imp().round.get() == mine) {
+                        f();
+                    }
+                });
             }
             glib::ControlFlow::Break
         });

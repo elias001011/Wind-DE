@@ -159,7 +159,7 @@ pub fn leave(w: &gtk::Window) {
         return;
     }
     w.add_css_class("leaving");
-    w.set_visible(false);
+    w.set_sensitive(false);
     let w = w.clone();
     glib::idle_add_local_once(move || w.destroy());
 }
