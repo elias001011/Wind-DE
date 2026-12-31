@@ -898,6 +898,7 @@ fn install_apt(only: Option<Group>, share: f64) -> Result<(), String> {
         // 126 é cancelado e 127 é sem autorização (senha errada até o fim, por exemplo).
         Some(126) => Err(String::new()),
         Some(127) => Err(tr("A senha de administrador não foi confirmada.").into()),
+        Some(75) => Err(tr("Outro programa está instalando pacotes. Tente de novo quando ele terminar.").into()),
         _ => {
             let log = std::fs::read_to_string(HELPER_LOG).unwrap_or_default();
             Err(match first_error(&log) {

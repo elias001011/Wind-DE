@@ -13,7 +13,10 @@ case "$grupo" in
 tudo | wind | windos | sistema | aplicativos) ;;
 *) echo "Grupo desconhecido." >&2; exit 2 ;;
 esac
-mkdir -p /run/wind
+mkdir -p /run/wind || exit 1
+# Uma única atualização, inclusive entre contas diferentes.
+exec 9>/run/wind/atualizacao.trava
+flock -n 9 || exit 75
 exec </dev/null >/var/log/wind-atualizacao.log 2>&1 3>/run/wind/atualizacao
 
 # Se outro programa estiver instalando algo, espera até dois minutos e tenta de novo.
@@ -66,7 +69,8 @@ manter="-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
 # Um grupo só: os pacotes dele que têm versão nova, pelo rótulo que cada repositório assina.
 # É a mesma divisão de Group::of, em src/updates.rs.
 bases="debian $(sed -n 's/^ID=//p; s/^ID_LIKE=//p' /etc/os-release | tr -d '"' | tr '\n' ' ')"
-nomes=$(apt-get -s --with-new-pkgs upgrade | awk -v quero="$grupo" -v bases="$bases" '
+plano=$(apt-get -s --with-new-pkgs upgrade) || exit 1
+nomes=$(printf '%s\n' "$plano" | awk -v quero="$grupo" -v bases="$bases" '
     $1 != "Inst" || $3 !~ /^\[/ { next }
     {
         resto = substr($0, index($0, "] (") + 3)

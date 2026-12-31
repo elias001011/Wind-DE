@@ -204,7 +204,11 @@ pub fn plan(installed: &Installed, o: &Origin, file: &Path) -> Result<Plan, Stri
         }
         Origin::Apt(p) => {
             let out = Command::new(system::HELPER).args(["calcular", p]).stdin(Stdio::null()).stderr(Stdio::null()).output();
-            let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            let out = out.map_err(|_| tr("O sistema está ocupado instalando algo ou precisa de reparo. Tente de novo mais tarde.").to_string())?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            if !out.status.success() && !text.lines().any(|l| l.starts_with("E: ")) {
+                return Err(tr("O sistema está ocupado instalando algo ou precisa de reparo. Tente de novo mais tarde.").into());
+            }
             let mut plan = removal(&text, p, &installed.apt)?;
             let stem = file.file_stem().unwrap_or_default().to_string_lossy();
             (plan.folders, plan.unsure) = installed.folders(p, &stem);
@@ -238,6 +242,11 @@ fn lone_runtime(id: &str) -> Option<(String, u64)> {
     let apps = output("flatpak", &["list", "--app", "--columns=application,runtime"])?;
     let all = output("flatpak", &["list", "--runtime", "--columns=ref,size"])?;
     lone(&apps, &all, id)
+}
+
+fn runtime_used(apps: &str, runtime: &str) -> bool {
+    let bare = |s: &str| s.strip_prefix("runtime/").unwrap_or(s).to_string();
+    apps.lines().any(|l| bare(l.trim()) == bare(runtime))
 }
 
 fn lone(apps: &str, runtimes: &str, id: &str) -> Option<(String, u64)> {
@@ -371,8 +380,12 @@ pub async fn remove(o: &Origin, plan: &Plan, extra: Extra) -> Result<(), String>
                 };
                 let out = if extra.settings { run(&["--delete-data", &id]) } else { run(&[&id]) }?;
                 if let Some(r) = runtime.filter(|_| out.status.success()) {
-                    // Só depois do aplicativo: com ele, a base ainda está em uso. Se outro passou a usar, ela fica.
-                    run(&[&r])?;
+                    // Confere o uso de novo, inclusive em outras instalações.
+                    let apps = Command::new("flatpak").args(["list", "--app", "--columns=runtime"])
+                        .env("LC_ALL", "C.UTF-8").output();
+                    if apps.is_ok_and(|a| a.status.success() && !runtime_used(&String::from_utf8_lossy(&a.stdout), &r)) {
+                        run(&[&r])?;
+                    }
                 }
                 Ok::<_, std::io::Error>(out)
             });
@@ -392,6 +405,7 @@ pub async fn remove(o: &Origin, plan: &Plan, extra: Extra) -> Result<(), String>
         }
         Origin::Local(Local { remove: Some(line), .. }) => {
             let mut argv = glib::shell_parse_argv(line).map_err(|_| tr("O atalho dele está com defeito.").to_string())?;
+            if argv.is_empty() { return Err(tr("O atalho dele está com defeito.").into()); }
             if extra.settings {
                 argv.push("--dados".into());
             }
@@ -449,6 +463,8 @@ mod tests {
         let apps = "a.A\torg.gnome.Platform/x86_64/48\nb.B\torg.gnome.Platform/x86_64/48\nc.C\torg.kde.Platform/x86_64/6\n";
         let all = "org.gnome.Platform/x86_64/48\t1.0 GB\norg.kde.Platform/x86_64/6\t900 MB\n";
         assert_eq!(lone(apps, all, "a.A"), None);
+        assert!(runtime_used("runtime/org.gnome.Platform/x86_64/48\n", "org.gnome.Platform/x86_64/48"));
+        assert!(!runtime_used("org.gnome.Platform/x86_64/49\n", "org.gnome.Platform/x86_64/48"));
         assert_eq!(lone(apps, all, "c.C"), Some(("org.kde.Platform/x86_64/6".into(), 900_000_000)));
     }
 
