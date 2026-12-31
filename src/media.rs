@@ -149,7 +149,7 @@ impl Ask {
     pub fn seek(&self, track: &str, from: i64, to: i64) {
         match glib::variant::ObjectPath::try_from(track) {
             Ok(t) => self.send(PLAYER, "SetPosition", Some((t, to).to_variant()), |_| ()),
-            Err(_) => self.send(PLAYER, "Seek", Some((to - from,).to_variant()), |_| ()),
+            Err(_) => self.send(PLAYER, "Seek", Some((to.saturating_sub(from),).to_variant()), |_| ()),
         }
     }
 

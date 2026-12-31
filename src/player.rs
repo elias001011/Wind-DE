@@ -35,7 +35,7 @@ impl Point {
     /// Em microssegundos, sem passar do fim.
     fn now(&self, on: bool, length: i64) -> i64 {
         let run = if on { (self.since.elapsed().as_micros() as f64 * self.rate) as i64 } else { 0 };
-        (self.at + run).clamp(0, length.max(0))
+        self.at.saturating_add(run).clamp(0, length.max(0))
     }
 }
 
@@ -565,6 +565,14 @@ impl Morph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extreme_player_positions_do_not_overflow() {
+        let p = Point { at: i64::MAX, rate: f64::MAX, since: Instant::now() - Duration::from_secs(1) };
+        assert_eq!(p.now(true, i64::MAX), i64::MAX);
+        let p = Point { at: i64::MIN, rate: -f64::MAX, since: Instant::now() - Duration::from_secs(1) };
+        assert_eq!(p.now(true, i64::MAX), 0);
+    }
 
     #[test]
     fn pointer_seek_requires_a_changed_and_released_drag() {
