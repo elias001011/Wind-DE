@@ -214,7 +214,16 @@ fn main() -> glib::ExitCode {
         Some("configuracoes") => return settings::run(std::env::args().nth(2)),
         Some(development::COMMAND) => return development::run(),
         Some(development::TERMINAL) => return std::env::args().nth(2).map_or(glib::ExitCode::FAILURE, |id| development::terminal(&id)),
-        Some(updates::INSTALL) => return updates::install_now(std::env::args().nth(2).and_then(|g| updates::Group::from_key(&g))),
+        Some(updates::INSTALL) => {
+            let only = match std::env::args().nth(2) {
+                None => None,
+                Some(g) => match updates::Group::from_key(&g) {
+                    Some(group) => Some(group),
+                    None => return glib::ExitCode::FAILURE,
+                },
+            };
+            return updates::install_now(only);
+        }
         Some(updates::CHECK) => {
             return match updates::check() {
                 Ok(_) => glib::ExitCode::SUCCESS,

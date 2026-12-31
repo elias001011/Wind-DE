@@ -106,8 +106,15 @@ pub async fn stop() {
     {
         unsafe { libc::kill(pid as i32, libc::SIGTERM) };
     }
-    // Encerrado assim, o portal não avisa que acabou.
-    crate::tell(OFF);
+    // Só apaga o aviso se o nome realmente deixou o barramento. Um
+    // pedido de parar pode falhar, ou outro pedido pode abrir o portal.
+    glib::timeout_future(std::time::Duration::from_millis(250)).await;
+    if c.call_future(
+        Some(me.0), me.1, me.0, "NameHasOwner", Some(&name), None,
+        gtk::gio::DBusCallFlags::NO_AUTO_START, 2000,
+    ).await.ok().and_then(|v| v.get::<(bool,)>()) == Some((false,)) {
+        crate::tell(OFF);
+    }
 }
 
 #[cfg(test)]
