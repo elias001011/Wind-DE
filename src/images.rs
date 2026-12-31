@@ -140,9 +140,28 @@ pub fn drawing(path: &Path) -> Option<gio::Icon> {
     Some(gio::BytesIcon::new(&glib::Bytes::from_owned(data)).upcast())
 }
 
+/// Papel de parede pode chegar a 8K, mas não deve abrir imagens arbitrariamente
+/// grandes, formatos demais ou arquivos especiais no processo da interface.
+const WALL_FILE: u64 = 64 << 20;
+const WALL_BYTES: u64 = 128 << 20;
+
+fn wallpaper_size(w: u32, h: u32) -> bool {
+    (1..=16384).contains(&w) && (1..=16384).contains(&h) && u64::from(w) * u64::from(h) * 4 <= WALL_BYTES
+}
+
+pub fn wallpaper_texture(path: &Path) -> Option<gdk::Texture> {
+    let data = read_regular(path, WALL_FILE)?;
+    let (w, h) = raster_size(&data)?;
+    if !wallpaper_size(w, h) {
+        return None;
+    }
+    let t = gdk::Texture::from_bytes(&glib::Bytes::from_owned(data)).ok()?;
+    wallpaper_size(t.width().try_into().ok()?, t.height().try_into().ok()?).then_some(t)
+}
+
 /// Miniatura cortada para cobrir `w` por `h`. Demora com fotos grandes: chame fora da interface.
 pub fn thumbnail(path: &Path, w: i32, h: i32) -> Option<gdk::Texture> {
-    let t = gdk::Texture::from_filename(path).ok()?;
+    let t = wallpaper_texture(path)?;
     let (iw, ih) = (t.width(), t.height());
     let mut data = vec![0u8; iw as usize * ih as usize * 4];
     t.download(&mut data, iw as usize * 4);
@@ -169,6 +188,11 @@ fn draw(src: &cairo::ImageSurface, w: i32, h: i32, k: f64, at: (f64, f64)) -> Op
 
 /// Reduz uma imagem crua do compositor (BGRX) para o maior lado caber em `most`. Devolve também o tamanho original.
 pub fn reduce(data: &[u8], w: i32, h: i32, most: i32) -> Option<(gdk::Texture, (i32, i32))> {
+    if w <= 0 || h <= 0 || most <= 0 || (w as usize).checked_mul(h as usize)?.checked_mul(4)? != data.len()
+        || i64::from(w) * i64::from(h) * 4 > i64::from(i32::MAX)
+    {
+        return None;
+    }
     let (x, y, iw, ih) = without_shadow(data, w, h);
     let k = (most as f64 / iw.max(ih) as f64).min(1.0);
     let (nw, nh) = (((iw as f64 * k) as i32).max(1), ((ih as f64 * k) as i32).max(1));
@@ -241,6 +265,15 @@ mod tests {
         assert_eq!(without_shadow(&[0; 6 * 5 * 4], 6, 5), (0, 0, 6, 5));
         d[0] = 1;
         assert_eq!(without_shadow(&d, 6, 5), (0, 0, 6, 5));
+    }
+
+    #[test]
+    fn wallpaper_and_screen_capture_sizes_are_bounded() {
+        assert!(wallpaper_size(7680, 4320));
+        assert!(!wallpaper_size(16384, 16384));
+        assert!(!wallpaper_size(0, 100));
+        assert!(reduce(&[0; 4], 2, 2, 100).is_none());
+        assert!(reduce(&[], -1, 100, 100).is_none());
     }
 
     #[test]

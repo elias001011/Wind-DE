@@ -276,5 +276,7 @@ async fn ask_file(parent: &gtk::ApplicationWindow) -> Option<PathBuf> {
     if let Some(p) = glib::user_special_dir(glib::UserDirectory::Pictures) {
         d.set_initial_folder(Some(&gio::File::for_path(p)));
     }
-    d.open_future(Some(parent)).await.ok()?.path().filter(|p| gdk::Texture::from_filename(p).is_ok())
+    let path = d.open_future(Some(parent)).await.ok()?.path()?;
+    let check = path.clone();
+    gio::spawn_blocking(move || images::wallpaper_texture(&check).is_some()).await.ok()?.then_some(path)
 }
