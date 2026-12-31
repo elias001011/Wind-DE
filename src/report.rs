@@ -3,7 +3,9 @@
 
 use crate::config;
 use gtk::glib;
-use std::path::PathBuf;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Linhas mais novas guardadas de cada registro.
@@ -13,7 +15,7 @@ const LINES: usize = 150;
 pub fn write(facts: &str) -> std::io::Result<PathBuf> {
     let now = glib::DateTime::now_local().and_then(|d| d.format("%Y-%m-%d-%H%M")).map(|d| d.to_string()).unwrap_or_default();
     let dir = glib::user_special_dir(glib::UserDirectory::Documents).filter(|d| d.is_dir()).unwrap_or_else(glib::home_dir);
-    let file = dir.join(format!("wind-relato-{now}.txt"));
+    let file = dir.join(format!("wind-relato-{now}-{}.txt", glib::uuid_string_random()));
     let mut text = facts.to_string();
     let mut part = |title: &str, body: String| {
         text += &format!("\n== {title} ==\n{}\n", if body.trim().is_empty() { "(nada)" } else { body.trim_end() });
@@ -24,8 +26,15 @@ pub fn write(facts: &str) -> std::io::Result<PathBuf> {
     part("Avisos da vez anterior", ours(&journal(&["-b", "-1"])));
     part("Quedas", output("coredumpctl", &["--no-pager", "-q", "list", "labwc", "wind-shell"]));
     part("Placa de vídeo e quedas, segundo o kernel", kernel(&output("journalctl", &["-k", "-b", "--no-pager", "-q", "-o", "cat"])));
-    std::fs::write(&file, private(&text))?;
+    write_private(&file, &private(&text))?;
     Ok(file)
+}
+
+// Relatos podem trazer detalhes do sistema. Um arquivo novo, só para a pessoa, sem seguir
+// um link nem sobrescrever outro relato feito no mesmo minuto.
+fn write_private(path: &Path, content: &str) -> std::io::Result<()> {
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+    file.write_all(content.as_bytes())
 }
 
 fn output(program: &str, args: &[&str]) -> String {
@@ -53,12 +62,20 @@ fn versions() -> String {
 /// As preferências ajudam a repetir o problema. Ficam de fora a cidade do clima, os monitores, que têm número de série,
 /// e os atalhos que a pessoa criou, que podem ter um comando com algo dela.
 fn preferences(conf: &str) -> String {
-    let mut show = true;
+    let mut group = "";
+    let mut show = false;
     let keep = conf.lines().filter(|l| {
-        if let Some(group) = l.strip_prefix('[') {
-            show = !["clima", "monitor", crate::keys::OWN].iter().any(|g| group.starts_with(g));
+        if let Some(g) = l.strip_prefix('[').and_then(|g| g.strip_suffix(']')) {
+            group = g;
+            show = !["clima", "monitor", "inicio", crate::keys::OWN, crate::games::GROUP].iter().any(|prefix| g.starts_with(prefix));
+            return show;
         }
-        show && !l.trim().is_empty()
+        let key = l.split_once('=').map(|(k, _)| k.trim()).unwrap_or_default();
+        show && !key.is_empty()
+            && !matches!(
+                (group, key),
+                ("fundo", "imagem" | "bloqueio") | ("captura", "pasta") | ("busca", "web") | ("dock", "fixados") | ("menu", "favoritos")
+            )
     });
     keep.collect::<Vec<_>>().join("\n")
 }
@@ -130,6 +147,17 @@ mod tests {
         let out = ours(log);
         assert_eq!(out.lines().count(), 4, "{out}");
         assert!(!out.contains("privada") && !out.contains("outro"));
+    }
+
+    #[test]
+    fn report_is_private_and_never_overwrites() {
+        use std::os::unix::fs::PermissionsExt;
+        let p = std::env::temp_dir().join(format!("wind-report-{}", glib::uuid_string_random()));
+        write_private(&p, "first").unwrap();
+        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(write_private(&p, "second").is_err());
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "first");
+        std::fs::remove_file(&p).unwrap();
     }
 
     #[test]
