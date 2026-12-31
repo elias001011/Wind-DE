@@ -131,6 +131,16 @@ impl Ring {
     }
 }
 
+impl Drop for Ring {
+    fn drop(&mut self) {
+        // A conexão D-Bus é compartilhada entre chamadas: perder Ring não fecha a sessão do Secret Service.
+        let _ = self.bus.call_sync(
+            Some(NAME), self.session.as_str(), "org.freedesktop.Secret.Session", "Close", None, None,
+            gio::DBusCallFlags::NO_AUTO_START, 1000, gio::Cancellable::NONE,
+        );
+    }
+}
+
 fn call(bus: &gio::DBusConnection, path: &str, iface: &str, method: &str, args: &Variant) -> Result<Variant, glib::Error> {
     bus.call_sync(Some(NAME), path, iface, method, Some(args), None, gio::DBusCallFlags::NONE, 25_000, gio::Cancellable::NONE)
 }
@@ -157,7 +167,9 @@ pub fn write(name: &str, label: &str, secret: &str) -> Result<(), Problem> {
         ("org.freedesktop.Secret.Item.Attributes".to_string(), attributes(name).to_variant()),
     ]);
     let value = (ring.session.clone(), Vec::<u8>::new(), secret.as_bytes().to_vec(), "text/plain".to_string());
-    ring.call(into.as_str(), COLLECTION, "CreateItem", &(props, value, true).to_variant())?;
+    let r = ring.call(into.as_str(), COLLECTION, "CreateItem", &(props, value, true).to_variant())?;
+    let prompt: ObjectPath = r.child_value(1).get().ok_or(Problem::Other)?;
+    ring.prompt(&prompt)?;
     // Confere: guardar e não conseguir ler depois seria pior que avisar agora.
     if read(name)?.as_deref() == Some(secret) { Ok(()) } else { Err(Problem::Other) }
 }
@@ -169,7 +181,9 @@ pub fn remove(name: &str) -> Result<(), Problem> {
         ring.unlock(item, ITEM)?;
     }
     for item in open.iter().chain(&locked) {
-        ring.call(item.as_str(), ITEM, "Delete", &().to_variant())?;
+        let r = ring.call(item.as_str(), ITEM, "Delete", &().to_variant())?;
+        let prompt: ObjectPath = r.child_value(0).get().ok_or(Problem::Other)?;
+        ring.prompt(&prompt)?;
     }
     Ok(())
 }

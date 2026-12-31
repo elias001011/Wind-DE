@@ -18,28 +18,40 @@ const FILES: usize = 28;
 pub struct Proxy {
     /// Para a variável WAYLAND_DISPLAY do gravador.
     pub name: PathBuf,
+    stop: UnixStream,
+    worker: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Proxy {
     pub fn start() -> io::Result<Self> {
-        let name = glib::user_runtime_dir().join(format!("wind-gravador-{}", std::process::id()));
-        let _ = std::fs::remove_file(&name);
+        let name = glib::user_runtime_dir().join(format!("wind-gravador-{}", glib::uuid_string_random()));
         let door = UnixListener::bind(&name)?;
+        let (stop, wake) = UnixStream::pair()?;
         let display = std::env::var_os("WAYLAND_DISPLAY").unwrap_or_else(|| "wayland-0".into());
         let real = glib::user_runtime_dir().join(display);
-        std::thread::spawn(move || {
-            // Cada tentativa de gravar é uma conexão. Apagado o arquivo, uma última conexão nossa encerra a espera.
-            for client in door.incoming().flatten() {
-                let Ok(server) = UnixStream::connect(&real) else { break };
+        let worker = std::thread::spawn(move || {
+            let mut fds = [door.as_raw_fd(), wake.as_raw_fd()].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+            loop {
+                if unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) } < 0 {
+                    if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted { continue; }
+                    break;
+                }
+                // Fechar o socket de sinal acorda o vigia sem nova conexão nem polling.
+                if fds[1].revents != 0 { break; }
+                if fds[0].revents & libc::POLLIN == 0 { break; }
+                let Ok((client, _)) = door.accept() else { break };
+                let Ok(server) = UnixStream::connect(&real) else { continue };
                 std::thread::spawn(move || carry(client, server));
             }
         });
-        Ok(Proxy { name })
+        Ok(Proxy { name, stop, worker: Some(worker) })
     }
 }
 
 impl Drop for Proxy {
     fn drop(&mut self) {
+        let _ = self.stop.shutdown(std::net::Shutdown::Both);
+        if let Some(worker) = self.worker.take() { let _ = worker.join(); }
         let _ = std::fs::remove_file(&self.name);
     }
 }
@@ -114,7 +126,10 @@ fn receive(fd: RawFd) -> Option<(Vec<u8>, Files)> {
 fn send(fd: RawFd, mut data: &[u8], files: &Files) -> io::Result<()> {
     let raw: Vec<RawFd> = files.iter().map(AsRawFd::as_raw_fd).collect();
     let mut room = [0u64; 32];
-    let mut with = !raw.is_empty() && raw.len() <= FILES;
+    if raw.len() > FILES {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "muitos descritores de arquivo"));
+    }
+    let mut with = !raw.is_empty();
     while !data.is_empty() {
         let mut part = libc::iovec { iov_base: data.as_ptr().cast_mut().cast(), iov_len: data.len() };
         let mut m: libc::msghdr = unsafe { std::mem::zeroed() };
@@ -139,6 +154,9 @@ fn send(fd: RawFd, mut data: &[u8], files: &Files) -> io::Result<()> {
                 continue;
             }
             return Err(e);
+        }
+        if n == 0 {
+            return Err(io::Error::new(io::ErrorKind::WriteZero, "socket fechado"));
         }
         with = false;
         data = &data[n as usize..];
