@@ -25,3 +25,5 @@ Para só conferir se compila, sem publicar: no GitHub, Actions, Publicar, Run wo
 - O pacote é feito para o Debian Testing. Em outra distribuição, as versões das bibliotecas podem não bater.
 - O Wind OS usa o mesmo caminho: esta pasta e a ação são iguais lá, e só mudam `projeto.sh`, `montar.sh` e o endereço em `*.sources`. Cada projeto publica as releases dele, e o atualizador mostra os dois separados.
 - Para testar sem publicar, `testes/releases-falsas.py` imita os endereços do GitHub.
+
+Os pacotes da release anterior só são reaproveitados se a assinatura de `InRelease` conferir com `wind.asc`, o SHA256 de `Packages.gz` conferir com o índice assinado e cada .deb corresponder ao tamanho e SHA256 de lá. Uma release histórica incompleta, alterada ou sem assinatura válida interrompe a publicação: não é assinada de novo às cegas. Confira o histórico e corrija a release anterior por um procedimento explícito, sem desativar essa verificação.
