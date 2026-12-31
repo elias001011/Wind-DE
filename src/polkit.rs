@@ -10,7 +10,7 @@ use gtk::gio;
 use gtk::gio::prelude::*;
 use gtk::glib::{self, Variant};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::rc::Rc;
 
@@ -37,12 +37,14 @@ pub async fn serve() {
     }
     let Some(c) = bus::system().await else { return };
     let running: Running = Rc::default();
+    let pending: Rc<RefCell<HashSet<String>>> = Rc::default();
+    let (running_reset, pending_reset) = (running.clone(), pending.clone());
     // Uma pergunta por vez; as outras esperam a vez delas.
     let turn = Rc::new(async_channel::bounded::<()>(1));
     let done = c
         .register_object(PATH, &bus::interface(XML))
         .method_call(move |c, sender, _, _, method, args, call| {
-            let (running, turn) = (running.clone(), turn.clone());
+            let (running, pending, turn) = (running.clone(), pending.clone(), turn.clone());
             let sender = sender.unwrap_or_default().to_string();
             let method = method.to_string();
             glib::spawn_future_local(async move {
@@ -51,14 +53,22 @@ pub async fn serve() {
                     return bus::refuse(call, "org.freedesktop.DBus.Error.AccessDenied", "só o polkit pode pedir");
                 }
                 if method == "CancelAuthentication" {
-                    if let Some(p) = running.borrow().get(args.child_value(0).str().unwrap_or_default()) {
+                    let cookie = args.child_value(0).str().unwrap_or_default().to_string();
+                    // O pedido pode ter sido cancelado enquanto esperava outra janela.
+                    pending.borrow_mut().remove(&cookie);
+                    if let Some(p) = running.borrow().get(&cookie) {
                         p.force_exit();
                     }
                     return call.return_value(None);
                 }
                 let Some(r) = read(&args) else { return bus::refuse(call, FAILED, "pedido inválido") };
+                if running.borrow().contains_key(&r.cookie) || !pending.borrow_mut().insert(r.cookie.clone()) {
+                    return bus::refuse(call, FAILED, "pedido repetido");
+                }
                 let _ = turn.0.send(()).await;
-                let answer = ask(&running, r).await;
+                let ready = pending.borrow_mut().remove(&r.cookie);
+                // Nunca pergunta a senha para um pedido que não está mais valendo.
+                let answer = if ready { ask(&running, r).await } else { Some(false) };
                 let _ = turn.1.try_recv();
                 match answer {
                     Some(true) => call.return_value(None),
@@ -82,6 +92,13 @@ pub async fn serve() {
         Some(NAME),
         gio::DBusSignalFlags::NONE,
         move |s| {
+            if s.parameters.child_value(1).str().is_some_and(|n| !n.is_empty()) {
+                // Os cookies do processo antigo não servem ao novo.
+                pending_reset.borrow_mut().clear();
+                for p in running_reset.borrow().values() {
+                    p.force_exit();
+                }
+            }
             if s.parameters.child_value(2).str().is_some_and(|n| !n.is_empty()) {
                 let c = c2.clone();
                 glib::spawn_future_local(async move { register(&c).await });
