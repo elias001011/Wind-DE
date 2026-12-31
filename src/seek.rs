@@ -35,6 +35,14 @@ fn mix(a: &gdk::RGBA, b: &gdk::RGBA, t: f32) -> gdk::RGBA {
     gdk::RGBA::new(m(a.red(), b.red()), m(a.green(), b.green()), m(a.blue(), b.blue()), m(a.alpha(), b.alpha()))
 }
 
+/// A interação física com a barra, distinta de uma mudança de valor pelo teclado.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Hand {
+    Press,
+    Release,
+    Cancel,
+}
+
 mod imp {
     use super::*;
 
@@ -44,6 +52,8 @@ mod imp {
         pub thick: Cell<(f32, f32)>,
         pub lit: Cell<(f32, f32)>,
         pub held: Cell<bool>,
+        pub hand_round: Cell<u32>,
+        pub hand_changed: RefCell<Option<Box<dyn Fn(Hand)>>>,
         pub over: Cell<bool>,
         pub on: Cell<bool>,
         pub tick: RefCell<Option<gtk::TickCallbackId>>,
@@ -77,14 +87,14 @@ mod imp {
             let me = w.downgrade();
             hand.connect_event(move |_, e| {
                 use gdk::EventType as T;
-                let held = match e.event_type() {
-                    T::ButtonPress | T::TouchBegin => true,
-                    T::ButtonRelease | T::TouchEnd | T::TouchCancel | T::GrabBroken => false,
+                let hand = match e.event_type() {
+                    T::ButtonPress | T::TouchBegin => Hand::Press,
+                    T::ButtonRelease | T::TouchEnd => Hand::Release,
+                    T::TouchCancel | T::GrabBroken => Hand::Cancel,
                     _ => return glib::Propagation::Proceed,
                 };
                 if let Some(me) = me.upgrade() {
-                    me.imp().held.set(held);
-                    me.aim();
+                    me.hand(hand);
                 }
                 glib::Propagation::Proceed
             });
@@ -147,6 +157,7 @@ mod imp {
         }
 
         fn unmap(&self) {
+            self.obj().hand(Hand::Cancel);
             self.obj().still();
             self.parent_unmap();
         }
@@ -198,6 +209,36 @@ impl Seek {
             .build();
         o.set_height_request(px(30));
         o
+    }
+
+    pub fn on_hand(&self, f: impl Fn(Hand) + 'static) {
+        self.imp().hand_changed.replace(Some(Box::new(f)));
+    }
+
+    fn hand(&self, hand: Hand) {
+        let i = self.imp();
+        let held = hand == Hand::Press;
+        if hand != Hand::Cancel && i.held.replace(held) == held {
+            return;
+        }
+        i.held.set(held);
+        let mine = i.hand_round.get().wrapping_add(1);
+        i.hand_round.set(mine);
+        self.aim();
+        if hand == Hand::Release {
+            // Na captura, o GTK ainda vai receber a soltura e pode acertar o último valor.
+            // Só pede o ponto depois que a entrega desse evento acabar.
+            let w = self.downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(w) = w.upgrade().filter(|w| w.imp().hand_round.get() == mine) {
+                    if let Some(f) = &*w.imp().hand_changed.borrow() {
+                        f(Hand::Release);
+                    }
+                }
+            });
+        } else if let Some(f) = &*i.hand_changed.borrow() {
+            f(hand);
+        }
     }
 
     /// Acende enquanto toca, e apaga aos poucos quando para.

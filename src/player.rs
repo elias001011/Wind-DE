@@ -5,7 +5,7 @@
 use crate::i18n::tr;
 use crate::icon::Icon;
 use crate::media::{Ask, Loop, Playing};
-use crate::seek::Seek;
+use crate::seek::{Hand, Seek};
 use crate::ui::{self, px};
 use crate::{apps, cover};
 use gtk::prelude::*;
@@ -14,7 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-/// Depois que a mão para, quanto esperar para pedir o novo ponto. Arrastar não vira dezenas de pedidos.
+/// Agrupa mudanças pelo teclado. Arrastar com mouse ou toque só pede ao soltar.
 const SETTLE: Duration = Duration::from_millis(160);
 /// Um navegador que carrega o vídeo aos poucos atrasa: de tempos em tempos a posição é lida de novo.
 const RECHECK: Duration = Duration::from_secs(5);
@@ -75,6 +75,15 @@ fn play(w: &impl IsA<gtk::Widget>, class: &'static str) {
     });
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Drag {
+    #[default]
+    Idle,
+    Held,
+    Changed,
+    Cancelled,
+}
+
 pub struct Card {
     pub root: gtk::Box,
     /// O segundo tocador ao mesmo tempo fica com uma linha só.
@@ -101,7 +110,9 @@ pub struct Card {
     checked: Cell<Instant>,
     /// Verdadeiro enquanto a barra anda sozinha, e não pela mão da pessoa.
     quiet: Cell<bool>,
-    /// O pedido que espera a mão parar. Até lá a barra é dela.
+    /// Enquanto estiver na mão da pessoa, a posição real não toma a barra de volta.
+    drag: Cell<Drag>,
+    /// Pedido agrupado de mudanças pelo teclado.
     hand: RefCell<Option<glib::SourceId>>,
     tick: RefCell<Option<glib::SourceId>>,
     me: Weak<Card>,
@@ -200,6 +211,7 @@ impl Card {
             point: Cell::new(Point::new(0, 1.0)),
             checked: Cell::new(Instant::now()),
             quiet: Cell::default(),
+            drag: Cell::default(),
             hand: RefCell::default(),
             tick: RefCell::default(),
             me: me.clone(),
@@ -225,9 +237,41 @@ impl Card {
             }
         });
         let me = self.me.clone();
+        self.bar.on_hand(move |hand| {
+            let Some(me) = me.upgrade() else { return };
+            match hand {
+                Hand::Press => {
+                    if let Some(t) = me.hand.take() {
+                        t.remove();
+                    }
+                    me.drag.set(Drag::Held);
+                }
+                Hand::Release => {
+                    if me.drag.replace(Drag::Idle) == Drag::Changed {
+                        me.seek();
+                    }
+                    me.draw();
+                }
+                Hand::Cancel => {
+                    me.drag.set(Drag::Idle);
+                    me.draw();
+                }
+            }
+        });
+        let me = self.me.clone();
         self.bar.connect_value_changed(move |bar| {
             let Some(me) = me.upgrade().filter(|me| !me.quiet.get()) else { return };
-            me.past.set_label(&clock((bar.value() * 1e6) as i64));
+            let text = clock((bar.value() * 1e6) as i64);
+            me.past.set_label(&text);
+            me.bar.update_property(&[gtk::accessible::Property::ValueText(&text)]);
+            match me.drag.get() {
+                Drag::Held | Drag::Changed => {
+                    me.drag.set(Drag::Changed);
+                    return;
+                }
+                Drag::Cancelled => return,
+                Drag::Idle => {}
+            }
             let m = me.me.clone();
             let id = glib::timeout_add_local_once(SETTLE, move || {
                 if let Some(me) = m.upgrade() {
@@ -244,6 +288,9 @@ impl Card {
     /// Pede o ponto que a pessoa escolheu e já conta a partir dele. Se o tocador não aceitar, a leitura seguinte corrige.
     fn seek(&self) {
         let (now, to) = (self.now.borrow(), (self.bar.value() * 1e6) as i64);
+        if !now.seek || now.length <= 0 {
+            return;
+        }
         let from = self.point.get().now(now.on, now.length);
         self.ask.seek(&now.track, from, to);
         self.point.set(Point { at: to, since: Instant::now(), ..self.point.get() });
@@ -251,6 +298,15 @@ impl Card {
 
     pub fn set(&self, p: Playing, point: Point) {
         let old = self.now.replace(p.clone());
+        // Um arraste iniciado em outra música nunca manda um pedido para a nova.
+        if old.track != p.track || old.title != p.title || old.artist != p.artist || !p.seek {
+            if self.drag.get() != Drag::Idle {
+                self.drag.set(Drag::Cancelled);
+            }
+            if let Some(t) = self.hand.take() {
+                t.remove();
+            }
+        }
         self.point.set(point);
         self.checked.set(Instant::now());
         let first = old.name.is_empty();
@@ -315,7 +371,7 @@ impl Card {
 
     /// Põe a barra e o relógio no ponto de agora.
     fn draw(&self) {
-        if self.hand.borrow().is_some() {
+        if self.drag.get() != Drag::Idle || self.hand.borrow().is_some() {
             return;
         }
         let now = self.now.borrow();
@@ -348,7 +404,7 @@ impl Card {
                 me.checked.set(Instant::now());
                 let m = me.me.clone();
                 me.ask.position(move |at| {
-                    if let Some(me) = m.upgrade().filter(|me| me.hand.borrow().is_none()) {
+                    if let Some(me) = m.upgrade().filter(|me| me.drag.get() == Drag::Idle && me.hand.borrow().is_none()) {
                         me.moved(at);
                     }
                 });
@@ -432,6 +488,7 @@ impl Card {
 
     /// O painel fechou ou o cartão saiu: nada continua contando.
     pub fn rest(&self) {
+        self.drag.set(Drag::Idle);
         for id in [&self.tick, &self.hand] {
             if let Some(t) = id.take() {
                 t.remove();
