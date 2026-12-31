@@ -24,6 +24,25 @@ use std::time::Duration;
 const WIDTH: i32 = 396;
 /// O vão entre os botões do painel.
 const GAP: i32 = 10;
+const PANEL_TILES: [&str; 7] = ["internet", "bluetooth", "energia", "microfone", "aviao", "vpn", "captura"];
+const PER_PAGE: usize = 6;
+
+fn panel_order(saved: Option<Vec<String>>) -> Vec<usize> {
+    let Some(saved) = saved else { return (0..PANEL_TILES.len()).collect() };
+    let mut order = Vec::new();
+    for key in saved {
+        if let Some(id) = PANEL_TILES.iter().position(|k| *k == key)
+            && !order.contains(&id)
+        {
+            order.push(id);
+        }
+    }
+    order
+}
+
+fn read_panel_order() -> Vec<usize> {
+    panel_order(crate::config::read().string_list("painel", "botoes").ok().map(|list| list.iter().map(ToString::to_string).collect()))
+}
 
 /// Botão rápido: a parte da esquerda liga e desliga, a seta abre as opções.
 struct Tile {
@@ -252,6 +271,15 @@ pub struct Island {
     page: Cell<&'static str>,
     /// Os botões que estão no painel, na ordem.
     shown: RefCell<Vec<usize>>,
+    tile_order: RefCell<Vec<usize>>,
+    tile_page: Cell<usize>,
+    pager: gtk::Box,
+    previous_tiles: gtk::Button,
+    next_tiles: gtk::Button,
+    tiles_count: gtk::Label,
+    edit_tiles: gtk::Button,
+    tile_editor: gtk::ScrolledWindow,
+    tile_list: gtk::Box,
     volume: Slider,
     light: Slider,
     light_how: RefCell<Option<power::Light>>,
@@ -537,6 +565,22 @@ impl Island {
         main.append(&glow.root);
         let grid = gtk::Box::builder().orientation(gtk::Orientation::Vertical).margin_top(px(15 - GAP)).build();
         main.append(&grid);
+        let controls = gtk::Box::builder().spacing(px(6)).margin_top(px(8)).build();
+        let pager = gtk::Box::builder().spacing(px(6)).visible(false).build();
+        let previous_tiles = ui::icon_button("back", px(16), tr("Página anterior"), "round");
+        let next_tiles = ui::icon_button("next", px(16), tr("Próxima página"), "round");
+        let tiles_count = ui::label("", "dim");
+        pager.append(&previous_tiles);
+        pager.append(&tiles_count);
+        pager.append(&next_tiles);
+        let edit_tiles = gtk::Button::builder().label(tr("Editar botões")).css_classes(["round", "tile-edit"]).halign(gtk::Align::End).hexpand(true).build();
+        controls.append(&pager);
+        controls.append(&edit_tiles);
+        main.append(&controls);
+        let tile_list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(4)).margin_top(px(8)).build();
+        let tile_editor = gtk::ScrolledWindow::builder().child(&tile_list).hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true).max_content_height(px(260)).visible(false).build();
+        main.append(&tile_editor);
         let sticks = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(9)).margin_top(px(12)).build();
         main.append(&sticks);
         let (d, p) = (Rc::downgrade(&drives), popup.clone());
@@ -620,6 +664,15 @@ impl Island {
             vpns: RefCell::default(),
             page: Cell::new(""),
             shown: RefCell::default(),
+            tile_order: RefCell::new(read_panel_order()),
+            tile_page: Cell::default(),
+            pager,
+            previous_tiles,
+            next_tiles,
+            tiles_count,
+            edit_tiles,
+            tile_editor,
+            tile_list,
             net: RefCell::default(),
             wifi_error: RefCell::default(),
             bt: RefCell::default(),
@@ -784,6 +837,24 @@ impl Island {
     // Painel.
 
     fn wire(self: &Rc<Self>) {
+        for (button, forward) in [(&self.previous_tiles, false), (&self.next_tiles, true)] {
+            let me = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(me) = me.upgrade() {
+                    if me.page.get() == "bluetooth" { me.close_bt(); }
+                    me.show_page("");
+                    let page = me.tile_page.get();
+                    me.tile_page.set(if forward { page + 1 } else { page.saturating_sub(1) });
+                    me.layout();
+                }
+            });
+        }
+        let me = Rc::downgrade(self);
+        self.edit_tiles.connect_clicked(move |_| {
+            if let Some(me) = me.upgrade() {
+                me.edit_panel(!me.tile_editor.get_visible());
+            }
+        });
         let me = Rc::downgrade(self);
         self.popup.on_change(move |open| {
             if let Some(me) = me.upgrade() {
@@ -1079,8 +1150,10 @@ impl Island {
         self.page.set("");
         self.pages().iter().for_each(|p| p.shut());
         self.point();
-        self.t_net.main.grab_focus();
+        self.tile_page.set(0);
+        self.edit_panel(false);
         self.layout();
+        if let Some(id) = self.shown.borrow().first() { self.tiles()[*id].main.grab_focus(); }
 
         let sound = self.audio.borrow().clone();
         if let Some(a) = sound {
@@ -1131,47 +1204,132 @@ impl Island {
         (n.wifi_device && n.wifi_on) || self.bt.borrow().on
     }
 
-    /// Mostra só os botões que têm o que controlar neste computador.
+    fn tiles(&self) -> [&Tile; 7] {
+        [&self.t_net, &self.t_bt, &self.t_energy, &self.t_mic, &self.t_plane, &self.t_vpn, &self.t_shot]
+    }
+
+    fn available_tiles(&self) -> [bool; 7] {
+        let (wifi, blue) = (self.net.borrow().wifi_device, self.bt.borrow().adapter.is_some());
+        [true, blue, self.t_energy.works.get(), self.t_mic.works.get(), wifi || blue, !self.vpns.borrow().is_empty(), true]
+    }
+
+    /// Mostra só os botões escolhidos que têm o que controlar neste computador.
     fn layout(&self) {
         let (wifi, blue) = (self.net.borrow().wifi_device, self.bt.borrow().adapter.is_some());
         self.t_plane.set((wifi || blue) && !self.radios_on(), tr("Desliga o Wi-Fi e o Bluetooth"));
-        let vpn = !self.vpns.borrow().is_empty();
-        // Sem o botão da VPN, as opções dela saem do botão da rede.
-        let net = if vpn { vec![&self.p_wifi] } else { vec![&self.p_wifi, &self.p_vpn] };
-        let show: Vec<(usize, &Tile, Vec<&Page>)> = [
-            (&self.t_net, true, net),
-            (&self.t_bt, blue, vec![&self.p_bt]),
-            (&self.t_energy, self.t_energy.works.get(), vec![&self.p_energy]),
-            (&self.t_mic, self.t_mic.works.get(), vec![]),
-            (&self.t_plane, wifi || blue, vec![]),
-            (&self.t_vpn, vpn, vec![&self.p_vpn]),
-            (&self.t_shot, true, vec![]),
-        ]
-        .into_iter()
-        .enumerate()
-        .filter_map(|(i, (t, ok, pages))| ok.then_some((i, t, pages)))
-        .collect();
-        // Cada fila tem dois botões e, embaixo dela, as gavetas deles.
-        let now: Vec<usize> = show.iter().map(|s| s.0).collect();
+        let available = self.available_tiles();
+        let order: Vec<usize> = self.tile_order.borrow().iter().copied().filter(|&id| available[id]).collect();
+        let count = order.len().div_ceil(PER_PAGE).max(1);
+        let at = self.tile_page.get().min(count - 1);
+        self.tile_page.set(at);
+        self.pager.set_visible(count > 1 && !self.tile_editor.get_visible());
+        self.previous_tiles.set_sensitive(at > 0);
+        self.next_tiles.set_sensitive(at + 1 < count);
+        self.tiles_count.set_label(&tf!("Página {} de {}", at + 1, count));
+        let now = order.into_iter().skip(at * PER_PAGE).take(PER_PAGE).collect::<Vec<_>>();
+        if let Some(m) = &self.t_net.more {
+            m.set_visible(wifi || (self.net.borrow().managed && !now.contains(&5)));
+        }
         if *self.shown.borrow() == now {
             return;
         }
-        for (_, t, pages) in &show {
-            for w in [t.root.upcast_ref::<gtk::Widget>()].into_iter().chain(pages.iter().map(|p| p.root.upcast_ref())) {
-                w.unparent_from_box();
+        // Quem saiu da página não deixa a gaveta aberta ou o pareamento sem dono.
+        for id in ["wifi", "bluetooth", "energy", "vpn"] {
+            let tile = match id { "wifi" => 0, "bluetooth" => 1, "energy" => 2, _ => 5 };
+            if !now.contains(&tile) && !(id == "vpn" && now.contains(&0) && !self.net.borrow().wifi_device) {
+                self.leave(id);
             }
         }
-        for t in [&self.t_net, &self.t_bt, &self.t_energy, &self.t_mic, &self.t_plane, &self.t_vpn, &self.t_shot] {
+        let net = if now.contains(&5) { vec![&self.p_wifi] } else { vec![&self.p_wifi, &self.p_vpn] };
+        let pages = [net, vec![&self.p_bt], vec![&self.p_energy], vec![], vec![], vec![&self.p_vpn], vec![]];
+        let tiles = self.tiles();
+        for t in tiles {
             t.root.unparent_from_box();
         }
+        for p in [&self.p_wifi, &self.p_bt, &self.p_energy, &self.p_vpn] {
+            p.root.unparent_from_box();
+        }
         ui::clear(&self.grid);
-        for pair in show.chunks(2) {
+        for pair in now.chunks(2) {
             let row = gtk::Box::builder().homogeneous(true).spacing(px(GAP)).margin_top(px(GAP)).build();
-            pair.iter().for_each(|(_, t, _)| row.append(&t.root));
+            pair.iter().for_each(|&id| row.append(&tiles[id].root));
             self.grid.append(&row);
-            pair.iter().flat_map(|(_, _, pages)| pages.iter()).for_each(|p| self.grid.append(&p.root));
+            pair.iter().flat_map(|&id| pages[id].iter()).for_each(|p| self.grid.append(&p.root));
         }
         self.shown.replace(now);
+    }
+
+    fn edit_panel(self: &Rc<Self>, on: bool) {
+        if on {
+            self.close_bt();
+            self.show_page("");
+        }
+        self.tile_editor.set_visible(on);
+        self.grid.set_visible(!on);
+        self.edit_tiles.set_label(if on { tr("Concluir") } else { tr("Editar botões") });
+        if on { self.fill_tile_editor(); }
+        self.layout();
+    }
+
+    fn fill_tile_editor(self: &Rc<Self>) {
+        ui::clear(&self.tile_list);
+        let order = self.tile_order.borrow().clone();
+        let available = self.available_tiles();
+        let selected: Vec<usize> = order.iter().copied().filter(|&id| available[id]).collect();
+        let others = (0..PANEL_TILES.len()).filter(|&id| available[id] && !selected.contains(&id));
+        let names = [tr("Internet"), "Bluetooth", tr("Energia"), tr("Microfone"), tr("Modo avião"), "VPN", tr("Capturar")];
+        for id in selected.iter().copied().chain(others) {
+            let row = gtk::Box::builder().spacing(px(6)).css_classes(["tile-edit-row"]).build();
+            let name = ui::label(names[id], "tile-title");
+            name.set_hexpand(true);
+            row.append(&name);
+            if let Some(at) = selected.iter().position(|&i| i == id) {
+                for (icon, tip, other) in [
+                    ("up", tr("Mover para cima"), at.checked_sub(1).map(|i| selected[i])),
+                    ("down", tr("Mover para baixo"), selected.get(at + 1).copied()),
+                ] {
+                    let b = ui::icon_button(icon, px(16), tip, "round");
+                    b.set_sensitive(other.is_some());
+                    let me = Rc::downgrade(self);
+                    b.connect_clicked(move |_| {
+                        if let (Some(me), Some(other)) = (me.upgrade(), other) {
+                            {
+                                let mut ids = me.tile_order.borrow_mut();
+                                if let (Some(a), Some(b)) = (ids.iter().position(|&i| i == id), ids.iter().position(|&i| i == other)) {
+                                    ids.swap(a, b);
+                                }
+                            }
+                            me.save_tile_order();
+                        }
+                    });
+                    row.append(&b);
+                }
+            }
+            let included = order.contains(&id);
+            let b = ui::icon_button(if included { "minus" } else { "plus" }, px(17),
+                if included { tr("Remover") } else { tr("Adicionar") }, "round");
+            let me = Rc::downgrade(self);
+            b.connect_clicked(move |_| {
+                if let Some(me) = me.upgrade() {
+                    {
+                        let mut ids = me.tile_order.borrow_mut();
+                        if included { ids.retain(|&i| i != id); } else if !ids.contains(&id) { ids.push(id); }
+                    }
+                    me.save_tile_order();
+                }
+            });
+            row.append(&b);
+            self.tile_list.append(&row);
+        }
+    }
+
+    fn save_tile_order(self: &Rc<Self>) {
+        let keys = self.tile_order.borrow().iter().map(|&id| PANEL_TILES[id].to_string()).collect::<Vec<_>>();
+        crate::config::save("painel", "botoes", &crate::config::join(&keys));
+        self.layout();
+        // Espera o clique terminar antes de substituir a linha em que ele aconteceu.
+        let me = self.clone();
+        glib::idle_add_local_once(move || me.fill_tile_editor());
     }
 
     // Som.
@@ -1537,7 +1695,7 @@ impl Island {
                 }
             })
             .await;
-            if !me.popup.is_open() {
+            if !me.popup.is_open() || me.page.get() != "bluetooth" {
                 return;
             }
             *me.agent.borrow_mut() = agent;
@@ -1897,5 +2055,18 @@ impl Island {
             *me.wifi_error.borrow_mut() = r.err().unwrap_or_default();
             me.fill_wifi(&c).await;
         });
+    }
+}
+
+
+#[cfg(test)]
+mod panel_order_tests {
+    use super::*;
+
+    #[test]
+    fn order_is_backward_compatible_and_ignores_unknown_or_duplicate_keys() {
+        assert_eq!(panel_order(None), (0..7).collect::<Vec<_>>());
+        assert!(panel_order(Some(Vec::new())).is_empty());
+        assert_eq!(panel_order(Some(["captura", "internet", "unknown", "captura"].map(String::from).to_vec())), [6, 0]);
     }
 }

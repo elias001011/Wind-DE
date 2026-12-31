@@ -3682,3 +3682,24 @@ msgstr "Show percentage in the island"
 
 msgid "Largura toda flutuante"
 msgstr "Floating full width"
+
+msgid "Página anterior"
+msgstr "Previous page"
+
+msgid "Próxima página"
+msgstr "Next page"
+
+msgid "Página {} de {}"
+msgstr "Page {} of {}"
+
+msgid "Editar botões"
+msgstr "Edit buttons"
+
+msgid "Concluir"
+msgstr "Done"
+
+msgid "Mover para cima"
+msgstr "Move up"
+
+msgid "Mover para baixo"
+msgstr "Move down"
