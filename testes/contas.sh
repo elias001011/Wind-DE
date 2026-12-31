@@ -54,6 +54,8 @@ SENHA=curta refuses criar nova
 SENHA=12345678 refuses criar outra
 mkdir "$tmp/home/ocupada"
 SENHA=12345678 refuses criar ocupada
+ln -s "$tmp/inexistente" "$tmp/home/ligacao"
+SENHA=12345678 refuses criar ligacao
 refuses criar nova argumento
 refuses nome propria 'Novo Nome'
 refuses nome root 'Novo Nome'

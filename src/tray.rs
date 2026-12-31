@@ -221,6 +221,12 @@ impl Tray {
                 me.press(i, 1);
             }
         });
+        let (me, weak) = (Rc::downgrade(self), Rc::downgrade(i));
+        ui::on_menu_key(&i.button, move || {
+            if let (Some(me), Some(i)) = (me.upgrade(), weak.upgrade()) {
+                me.press(i, 3);
+            }
+        });
     }
 
     fn press(self: &Rc<Self>, i: Rc<Item>, button: u32) {
