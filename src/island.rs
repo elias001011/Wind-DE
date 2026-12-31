@@ -328,6 +328,10 @@ pub struct Island {
     p_vpn: Page,
     vpns: RefCell<Vec<Vpn>>,
     net: RefCell<net::Status>,
+    net_round: Cell<u64>,
+    bt_round: Cell<u64>,
+    vpn_round: Cell<u64>,
+    wifi_round: Cell<u64>,
     /// O que deu errado ao entrar na última rede. Fica à vista enquanto a lista se atualiza.
     wifi_error: RefCell<String>,
     bt: RefCell<bt::Status>,
@@ -694,6 +698,10 @@ impl Island {
             tile_editor,
             tile_list,
             net: RefCell::default(),
+            net_round: Cell::default(),
+            bt_round: Cell::default(),
+            vpn_round: Cell::default(),
+            wifi_round: Cell::default(),
             wifi_error: RefCell::default(),
             bt: RefCell::default(),
             agent: RefCell::default(),
@@ -860,7 +868,12 @@ impl Island {
     }
 
     async fn refresh_net(&self, c: &gio::DBusConnection) {
+        let round = self.net_round.get().wrapping_add(1);
+        self.net_round.set(round);
         let s = net::status(c).await;
+        if self.net_round.get() != round {
+            return;
+        }
         let (name, title) = match s.link {
             net::Link::Wifi => ("wifi", "Wi-Fi"),
             net::Link::Wired => ("wired", tr("Internet")),
@@ -1752,7 +1765,12 @@ impl Island {
     // Bluetooth.
 
     async fn refresh_bt(self: &Rc<Self>, c: &gio::DBusConnection) {
+        let round = self.bt_round.get().wrapping_add(1);
+        self.bt_round.set(round);
         let s = bt::status(c).await;
+        if self.bt_round.get() != round {
+            return;
+        }
         if s.adapter.is_none() {
             self.leave("bluetooth");
         }
@@ -1975,7 +1993,12 @@ impl Island {
     // VPN.
 
     async fn refresh_vpn(self: &Rc<Self>, c: &gio::DBusConnection) {
+        let round = self.vpn_round.get().wrapping_add(1);
+        self.vpn_round.set(round);
         let all = vpn::all(c).await;
+        if self.vpn_round.get() != round {
+            return;
+        }
         let on = all.iter().find(|v| v.state == vpn::State::On);
         let detail = match on.or_else(|| all.iter().find(|v| v.state == vpn::State::Turning)) {
             Some(v) if v.state == vpn::State::On => tf!("Conectado a {}", v.name),
@@ -2068,18 +2091,23 @@ impl Island {
     // Wi-Fi.
 
     fn open_wifi(self: &Rc<Self>) {
+        let round = self.wifi_round.get().wrapping_add(1);
+        self.wifi_round.set(round);
         self.p_wifi.list.remove_css_class("typing");
         self.wifi_error.borrow_mut().clear();
         ui::clear(&self.p_wifi.list);
         self.p_wifi.say(tr("Procurando redes…"));
-        self.spawn(|me, c| async move {
+        self.spawn(move |me, c| async move {
             me.fill_wifi(&c).await;
+            if me.wifi_round.get() != round || !me.popup.is_open() || me.page.get() != "wifi" {
+                return;
+            }
             net::scan(&c).await;
             // As redes novas chegam aos poucos depois do pedido de busca.
             for _ in 0..3 {
                 glib::timeout_future(Duration::from_secs(2)).await;
                 let typing = me.p_wifi.list.has_css_class("typing");
-                if !me.popup.is_open() || typing || me.page.get() != "wifi" {
+                if me.wifi_round.get() != round || !me.popup.is_open() || typing || me.page.get() != "wifi" {
                     return;
                 }
                 me.fill_wifi(&c).await;
@@ -2088,8 +2116,9 @@ impl Island {
     }
 
     async fn fill_wifi(self: &Rc<Self>, c: &gio::DBusConnection) {
+        let round = self.wifi_round.get();
         let all = net::networks(c).await;
-        if self.p_wifi.list.has_css_class("typing") {
+        if self.wifi_round.get() != round || !self.popup.is_open() || self.page.get() != "wifi" || self.p_wifi.list.has_css_class("typing") {
             return;
         }
         ui::clear(&self.p_wifi.list);

@@ -196,12 +196,13 @@ impl Pointer {
         if !still {
             return;
         }
-        self.since.set(Some(Instant::now()));
+        let began = Instant::now();
+        self.since.set(Some(began));
         self.step();
         let me = self.clone();
         // Um quadro a cada 12 ms, só enquanto houver tecla apertada.
         glib::timeout_add_local(FRAME, move || {
-            if me.held.borrow().is_empty() {
+            if me.held.borrow().is_empty() || me.since.get() != Some(began) {
                 return glib::ControlFlow::Break;
             }
             me.step();
