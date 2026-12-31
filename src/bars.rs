@@ -212,7 +212,7 @@ impl Bars {
     /// Divide o comprimento da tela entre a dock, a ilha e o botão de atalhos.
     fn share(&self) {
         let (look, axis) = (ui::look(), ui::axis());
-        let screen = ui::screen().unwrap_or((1920, 1080));
+        let screen = bar_size();
         let length = if look.side.vertical() { screen.1 } else { screen.0 };
         // A bandeja pode aparecer depois: conta com ela.
         let island = self.island.pill.measure(axis, -1).1 + ui::bar_px(44);
@@ -293,7 +293,7 @@ impl Bars {
         let axis = gtk::Orientation::Horizontal;
         // Cada peça já conta as margens da sombra, de 10 px, e a ilha fica a uma delas da borda.
         let long = |w: &gtk::Box| w.measure(axis, -1).1 - 20;
-        let screen = ui::screen().unwrap_or((1920, 1080)).0;
+        let screen = bar_size().0;
         let free = (screen - long(&self.dock.pill)) / 2 - long(&self.island.pill) - px(12);
         // Com horas de gravação o texto fica mais largo.
         free >= ui::bar_px(160) + px(16)
@@ -311,7 +311,7 @@ impl Bars {
         let shell = if look.full { &self.dock.shell } else { &self.island.shell };
         self.record.unparent();
         let vertical = look.side.vertical();
-        let screen = ui::screen().unwrap_or((1920, 1080));
+        let screen = bar_size();
         let long = |w: &gtk::Box| w.measure(axis, -1).1;
         // Em uma barra em pé ele fica deitado, ao lado dela.
         let along = look.full || (!vertical && self.beside());
@@ -466,6 +466,18 @@ fn monitor() -> Option<gdk::Monitor> {
     ui::main_monitor().or_else(|| gdk::Display::default()?.monitors().item(0).and_downcast())
 }
 
+/// O espaço das barras pertence ao monitor em que elas estão. A geometria
+/// usada para escalar a interface pode ser de outra tela (por exemplo, a
+/// paisagem ao lado de uma tela retrato).
+fn choose_bar_size(target: Option<(i32, i32)>, fallback: Option<(i32, i32)>) -> (i32, i32) {
+    target.filter(|(w, h)| *w > 0 && *h > 0).or(fallback).unwrap_or((1920, 1080))
+}
+
+fn bar_size() -> (i32, i32) {
+    let target = monitor().map(|m| (m.geometry().width(), m.geometry().height()));
+    choose_bar_size(target, ui::screen())
+}
+
 fn away_class(look: Bar) -> &'static str {
     use crate::config::Side;
     match look.side {
@@ -473,5 +485,19 @@ fn away_class(look: Bar) -> &'static str {
         Side::Top => "to-top",
         Side::Left => "to-left",
         Side::Right => "to-right",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bars_use_their_own_monitor_instead_of_the_scaling_monitor() {
+        // Uma tela retrato é mais alta, mas tem menos lugar para a dock horizontal.
+        assert_eq!(choose_bar_size(Some((720, 1280)), Some((1920, 1080))), (720, 1280));
+        assert_eq!(choose_bar_size(Some((1920, 1080)), Some((720, 1280))), (1920, 1080));
+        assert_eq!(choose_bar_size(None, Some((1366, 768))), (1366, 768));
+        assert_eq!(choose_bar_size(Some((0, 0)), Some((1366, 768))), (1366, 768));
     }
 }
