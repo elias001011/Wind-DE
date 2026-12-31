@@ -250,7 +250,7 @@ fn mount_path(raw: &str) -> Option<PathBuf> {
 }
 
 /// None = informação ausente/malformada: não é seguro prosseguir com uma remoção.
-fn mounts_within(mountinfo: &str, directory: &Path) -> Option<bool> {
+pub(crate) fn mounts_within(mountinfo: &str, directory: &Path) -> Option<bool> {
     let mut found = false;
     let mut any = false;
     for line in mountinfo.lines() {

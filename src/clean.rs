@@ -155,7 +155,11 @@ pub async fn go(all: &[What]) -> Result<(), String> {
     let done = gio::spawn_blocking(move || {
         if small && weigh(&thumbnails()).0 > 0 {
             // Não segue atalhos: o que estiver fora daqui fica.
-            std::fs::remove_dir_all(thumbnails()).map_err(|e| e.to_string())?;
+            let path = thumbnails();
+            if path.canonicalize().ok().as_deref() != Some(&path) || !space::no_mounts(&path) {
+                return Err(tr("Não consegui conferir os pontos de montagem.").into());
+            }
+            std::fs::remove_dir_all(path).map_err(|e| e.to_string())?;
         }
         if flat {
             let out =
