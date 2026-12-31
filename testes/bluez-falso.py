@@ -1,5 +1,7 @@
 #!/usr/bin/python3
 """BlueZ de mentira, com aparelhos que fazem cada tipo de pergunta ao parear."""
+import os
+
 import dbus
 import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
@@ -161,7 +163,7 @@ def device(n, title, icon, rssi, ask=None, paired=False, connected=False, batter
 
 root = Root(bus, "/")
 manager = Manager(bus, "/org/bluez")
-adapter = Adapter(ADAPTER, A1, {"Powered": True, "Discovering": False, "Alias": "wind"})
+adapter = Adapter(ADAPTER, A1, {"Powered": os.getenv("WIND_BT_ON", "1") == "1", "Discovering": False, "Alias": "wind", "Address": "11:22:33:44:55:66"})
 found += [
     device(1, "Fone de ouvido", "audio-headset", -40, paired=True, connected=True, battery=80),
     device(2, "Controle sem fio", "input-gaming", -50, paired=True),

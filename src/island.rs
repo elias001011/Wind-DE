@@ -735,6 +735,7 @@ impl Island {
             return;
         };
         *self.bus.borrow_mut() = Some(c.clone());
+        self.base.borrow_mut().extend(bt::remember_power(&c));
         let me = Rc::downgrade(&self);
         let net_watch = net::watch(&c, move || {
             if let Some(me) = me.upgrade() {

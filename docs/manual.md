@@ -282,7 +282,7 @@ With a single account, it asks for the password right away. With more than one, 
 
 ## What runs while idle
 
-Nothing beyond the interface. It sleeps until an event arrives and wakes once a minute for the clock. Sound reports when it changes, with nobody asking; Bluetooth is only queried with the panel open and only looks for devices on its page, and file search reads the disk only while you type, with no index. Notifications live in memory and disappear when you log out. App passwords live in the system keyring (gnome-keyring), which only opens if an app asks. The interface is drawn by the CPU, so it doesn't take up the graphics card.
+Nothing beyond the interface. It sleeps until an event arrives and wakes once a minute for the clock. Sound reports when it changes, with nobody asking; Wind observes Bluetooth adapter changes to remember the chosen state, reads the devices with the panel open and only scans on its own page, and file search reads the disk only while you type, with no index. Notifications live in memory and disappear when you log out. App passwords live in the system keyring (gnome-keyring), which only opens if an app asks. The interface is drawn by the CPU, so it doesn't take up the graphics card.
 
 Whatever ships off doesn't exist for the system until you turn it on: clipboard history, night light, cloud search, restore points, the on-screen keyboard, the screen reader and update checking. Without a chosen city, weather never accesses the internet. Once configured, it only asks the internet when the menu opens and the saved answer is more than 30 minutes old.
 
@@ -345,3 +345,5 @@ rm -r ~/.config/wind    # only your Wind preferences
 In Settings, **About**, export portable preferences to a JSON file and import it on another Wind desktop. The copy contains the dock, theme, shortcuts and panel button order; it excludes displays, accounts, passwords, images, startup programs and services. If you want to transfer command shortcuts, select the option to include them and do not use commands containing passwords, keys or personal data. Importing does not execute commands; only import a file from a trusted source.
 
 After changing local preferences on a Settings page, an **Undo** button appears at the top. It reverts only reversible changes made on that page while Settings remains open, without touching other pages or undoing package installation, accounts, disks or other system operations. If the same preference changed elsewhere, Wind warns you and leaves it untouched.
+
+Wind remembers the last Bluetooth state change for each adapter by its own identity, not its hci number. At startup or when the adapter returns, it only attempts to restore a previous on state when the radio is unblocked and the session is active; newer changes, physical/airplane blocks, and explicit distribution policy take precedence. Wind OS disables BlueZ AutoEnable by default.
