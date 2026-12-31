@@ -3,8 +3,8 @@ create table inet wind_firewall
 add chain inet wind_firewall wind_input { type filter hook input priority filter; policy drop; }
 add rule inet wind_firewall wind_input iifname "lo" accept comment "wind:loopback"
 add rule inet wind_firewall wind_input ct state established,related accept comment "wind:established"
-add rule inet wind_firewall wind_input ct state invalid drop comment "wind:invalid"
 add rule inet wind_firewall wind_input ip protocol icmp accept comment "wind:icmp"
 add rule inet wind_firewall wind_input meta l4proto ipv6-icmp accept comment "wind:icmp6"
 add rule inet wind_firewall wind_input ip protocol udp udp sport 67 udp dport 68 accept comment "wind:dhcp4"
 add rule inet wind_firewall wind_input meta nfproto ipv6 meta l4proto udp udp sport 547 udp dport 546 accept comment "wind:dhcp6"
+add rule inet wind_firewall wind_input ct state invalid drop comment "wind:invalid"

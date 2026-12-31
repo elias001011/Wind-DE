@@ -1,20 +1,24 @@
 #!/usr/bin/python3 -I
 """Firewall de entrada da Wind. Argumentos fixos; não recebe regras de fora."""
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 NFT = "/usr/sbin/nft"
 SYSTEMCTL = "/usr/bin/systemctl"
 UNIT = "wind-firewall.service"
 RULES = "/usr/lib/wind/wind-firewall.nft"
 TABLE = "wind_firewall"
+RUNTIME = Path("/run/wind-firewall")
+MARK = RUNTIME / "fingerprint"
 MANAGERS = ("nftables.service", "ufw.service", "firewalld.service", "shorewall.service", "shorewall6.service")
-COMMENTS = ["wind:loopback", "wind:established", "wind:invalid", "wind:icmp", "wind:icmp6", "wind:dhcp4", "wind:dhcp6"]
-VERDICTS = ["accept", "accept", "drop", "accept", "accept", "accept", "accept"]
+COMMENTS = ["wind:loopback", "wind:established", "wind:icmp", "wind:icmp6", "wind:dhcp4", "wind:dhcp6", "wind:invalid"]
+VERDICTS = ["accept", "accept", "accept", "accept", "accept", "accept", "drop"]
 
 
 def cmd(*args, timeout=8):
@@ -52,8 +56,8 @@ def legacy_rules():
     return False
 
 
-def owns(objects):
-    """Reconhece somente a tabela simples da Wind; não apaga alterações alheias."""
+def structure(objects):
+    """Confere as linhas que acabamos de criar, antes de identificá-las."""
     tables = [o["table"] for o in objects if "table" in o]
     chains = [o["chain"] for o in objects if "chain" in o]
     rules = [o["rule"] for o in objects if "rule" in o]
@@ -70,7 +74,7 @@ def owns(objects):
                for r, mark, verdict in zip(rules, COMMENTS, VERDICTS))
 
 
-def classify(data, external):
+def split(data):
     our, others = [], False
     for o in data["nftables"]:
         if "metainfo" in o:
@@ -82,11 +86,56 @@ def classify(data, external):
             our.append(o)
         else:
             others = True
+    return our, others
+
+
+def fingerprint(objects):
+    # Inclui cada expressão, comentário, prioridade, ordem e handle reais.
+    # As regras não têm contadores ou dados que mudem enquanto usam a rede.
+    canonical = json.dumps(objects, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def remembered():
+    try:
+        return MARK.read_text().strip()
+    except OSError:
+        return None
+
+
+def owns(objects, mark):
+    return mark is not None and structure(objects) and fingerprint(objects) == mark
+
+
+def remember(objects):
+    # Só chamada depois de criar nossa tabela com sucesso no kernel. Um
+    # arquivo privado em /run basta: as regras do kernel também não
+    # sobrevivem à partida. Uma tabela sem esta marca é de fora.
+    with tempfile.NamedTemporaryFile(mode="w", dir=RUNTIME, delete=False) as f:
+        name = f.name
+        f.write(fingerprint(objects) + "\n")
+    try:
+        os.replace(name, MARK)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def classify(data, external, mark):
+    our, others = split(data)
     if our:
-        if not owns(our):
+        if not owns(our, mark):
             return "external"
         return "on_external" if external or others else "on"
     return "external" if external or others else "off"
+
+
+def rules():
+    r = cmd(NFT, "-a", "-j", "list", "ruleset")
+    if r.returncode:
+        if any(t in r.stderr for t in ("Operation not supported", "Protocol not supported", "Address family not supported")):
+            raise NotImplementedError
+        raise OSError("Cannot read nftables rules")
+    return json.loads(r.stdout)
 
 
 def status():
@@ -94,12 +143,9 @@ def status():
         external = is_external_manager() or legacy_rules()
         if not Path(NFT).is_file():
             return "external" if external else "missing"
-        r = cmd(NFT, "-a", "-j", "list", "ruleset")
-        if r.returncode:
-            if any(t in r.stderr for t in ("Operation not supported", "Protocol not supported", "Address family not supported")):
-                return "unsupported"
-            return "error"
-        return classify(json.loads(r.stdout), external)
+        return classify(rules(), external, remembered())
+    except NotImplementedError:
+        return "unsupported"
     except (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, subprocess.SubprocessError):
         return "error"
 
@@ -110,37 +156,51 @@ def load_rules():
         return True
     if s != "off":
         return False
+    RUNTIME.mkdir(mode=0o700, exist_ok=True)
+    MARK.unlink(missing_ok=True)
+    # Verifica o espaço para a marca antes de carregar regras.
+    with tempfile.NamedTemporaryFile(mode="w", dir=RUNTIME):
+        pass
     # create, e não add: falha se alguém criar a tabela entre a leitura e a mudança.
     r = cmd(NFT, "-f", RULES)
-    return r.returncode == 0 and status() in ("on", "on_external")
+    if r.returncode:
+        return False
+    try:
+        our, _ = split(rules())
+        if not structure(our):
+            return False
+        remember(our)
+        return status() in ("on", "on_external")
+    except (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, NotImplementedError, subprocess.SubprocessError):
+        # Se a identificação falhar, não adivinha de quem são as regras.
+        return False
 
 
 def remove_rules():
     # Não usa flush ruleset nem uma regra vinda do ambiente ou de argumentos.
     try:
-        r = cmd(NFT, "-a", "-j", "list", "ruleset")
-        if r.returncode:
-            return False
-        data = json.loads(r.stdout)["nftables"]
-        our = [o for o in data if isinstance(obj := next(iter(o.values())), dict) and
-               obj.get("family") == "inet" and (obj.get("table") == TABLE or ("table" in o and obj.get("name") == TABLE))]
+        our, _ = split(rules())
         if not our:
+            MARK.unlink(missing_ok=True)
             return True
-        if not owns(our):
+        if not owns(our, remembered()):
             return False
         handle = next(o["table"]["handle"] for o in our if "table" in o)
         if not isinstance(handle, int) or handle <= 0:
             return False
-        return cmd(NFT, "delete", "table", "inet", "handle", str(handle)).returncode == 0
-    except (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, subprocess.SubprocessError):
+        if cmd(NFT, "delete", "table", "inet", "handle", str(handle)).returncode:
+            return False
+        MARK.unlink(missing_ok=True)
+        return True
+    except (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, NotImplementedError, subprocess.SubprocessError):
         return False
 
 
 def switch(on):
     # Serializa os dois pedidos humanos; o systemd serializa boot/stop.
     # /run é do root; não usa /run/lock, que pode ser gravável por outras contas.
-    Path("/run/wind-firewall").mkdir(mode=0o700, exist_ok=True)
-    fd = os.open("/run/wind-firewall/lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    RUNTIME.mkdir(mode=0o700, exist_ok=True)
+    fd = os.open(RUNTIME / "lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     with os.fdopen(fd, "r+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         s = status()

@@ -50,7 +50,12 @@ cat > "$root/pkg/DEBIAN/prerm" <<'C'
 # Ao desinstalar, a limpeza automática sai junto se estava ligada.
 [ "$1" = remove ] && [ -d /run/systemd/system ] && systemctl disable --now wind-limpeza.timer 2>/dev/null
 # Só a tabela que a Wind criou, pelo seu próprio serviço.
-[ "$1" = remove ] && [ -d /run/systemd/system ] && systemctl disable --now wind-firewall.service 2>/dev/null
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now wind-firewall.service 2>/dev/null
+    # A tabela pode ter ficado carregada sem a unidade ativa. O ajudante
+    # confere sua marca privada e só tira a tabela que criou, não outra.
+    [ ! -x /usr/sbin/nft ] || /usr/lib/wind/wind-firewall stop
+fi
 [ "$1" = remove ] && rm -f /etc/systemd/system/wind-limpeza.timer.d/dez-dias.conf && rmdir /etc/systemd/system/wind-limpeza.timer.d 2>/dev/null
 exit 0
 C
