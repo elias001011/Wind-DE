@@ -284,12 +284,23 @@ fn safe(dir: &Path) -> bool {
     let name = dir.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     let home = glib::home_dir();
     let clean = dir.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_)));
+    let bases = bases();
     clean
+        && dir != home
         && dir.starts_with(&home)
-        && dir.parent().is_some_and(|p| p != home)
-        && !bases().iter().any(|b| b.starts_with(dir))
+        && !bases.iter().any(|b| b.starts_with(dir))
         && !SHARED.contains(&name.as_str())
         && dir.symlink_metadata().is_ok_and(|m| m.is_dir())
+        && bases.iter().any(|base| safe_child(dir, base, &home))
+}
+
+// Nunca apaga a pasta pessoal, uma base inteira, nem segue uma base redirecionada por link.
+fn safe_child(dir: &Path, base: &Path, home: &Path) -> bool {
+    if base == home || !base.starts_with(home) || dir.parent() != Some(base) {
+        return false;
+    }
+    let (Ok(home), Ok(real_base), Ok(real_dir)) = (home.canonicalize(), base.canonicalize(), dir.canonicalize()) else { return false };
+    real_base != home && real_base.starts_with(&home) && real_dir.parent() == Some(real_base.as_path()) && real_base == base
 }
 
 impl Installed {

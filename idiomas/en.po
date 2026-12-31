@@ -341,6 +341,9 @@ msgstr "Sound"
 msgid "Carregando, "
 msgstr "Charging, "
 
+msgid "Bateria"
+msgstr "Battery"
+
 msgid "Bateria "
 msgstr "Battery "
 
