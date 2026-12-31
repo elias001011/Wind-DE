@@ -66,6 +66,36 @@ enum Row {
     Web(String),
 }
 
+/// A identidade de um resultado não muda quando chegam outros resultados.
+#[derive(Debug, PartialEq, Eq)]
+enum ResultKey<'a> {
+    App(&'a str),
+    Page(&'a str),
+    File(&'a std::path::Path),
+    Cloud(&'a str),
+    Web(&'a str),
+}
+
+impl Row {
+    fn result_key(&self) -> Option<ResultKey<'_>> {
+        Some(match self {
+            Self::Header(_) => return None,
+            Self::App(app) => ResultKey::App(&app.id),
+            Self::Page(page) => ResultKey::Page(page.id),
+            Self::File(file) => ResultKey::File(&file.path),
+            Self::Cloud(file) => ResultKey::Cloud(&file.uri),
+            Self::Web(query) => ResultKey::Web(query),
+        })
+    }
+}
+
+/// O resultado escolhido antes, mesmo que tenha mudado de linha.
+fn result_selection(rows: &[Row], old: Option<ResultKey<'_>>) -> u32 {
+    old.and_then(|key| rows.iter().position(|row| row.result_key().as_ref() == Some(&key)))
+        .or_else(|| rows.iter().position(|row| row.result_key().is_some()))
+        .map_or(gtk::INVALID_LIST_POSITION, |i| i as u32)
+}
+
 /// O que a busca achou até agora. Cada parte chega no seu tempo.
 #[derive(Default)]
 struct Results {
@@ -767,7 +797,9 @@ impl Menu {
     fn search(self: &Rc<Self>, text: &str) {
         let mine = self.ticket.fetch_add(1, Ordering::Relaxed) + 1;
         let query = text.trim().to_string();
-        // Quem começa a digitar nos detalhes do clima volta à largura normal.
+        // Quem começa a digitar nos detalhes do clima volta à largura normal
+        // e deixa de pedir a previsão detalhada.
+        self.sky.close_page();
         self.set_width(self.plan.get().map_or(WIDTH, |p| p.width));
         if query.is_empty() {
             self.stack.set_visible_child_name("home");
@@ -780,7 +812,7 @@ impl Menu {
         };
         let pages = if prefs.find_settings { find::search(&query, 3) } else { Vec::new() };
         *self.found.borrow_mut() = Results { apps: hits, pages, ..Default::default() };
-        self.show_results(&query);
+        self.show_results(&query, false);
         self.stack.set_visible_child_name("results");
         if query.chars().count() < 2 {
             return;
@@ -797,7 +829,7 @@ impl Menu {
                 let files = gio::spawn_blocking(move || files::search(glib::home_dir(), q, 5, t, mine)).await.unwrap_or_default();
                 if ticket.load(Ordering::Relaxed) == mine && !files.is_empty() {
                     me.found.borrow_mut().files = files;
-                    me.show_results(&query);
+                    me.show_results(&query, true);
                 }
             });
         }
@@ -812,19 +844,17 @@ impl Menu {
                 let cloud = accounts::search(&query, 5).await;
                 if ticket.load(Ordering::Relaxed) == mine && !cloud.is_empty() {
                     me.found.borrow_mut().cloud = cloud;
-                    me.show_results(&query);
+                    me.show_results(&query, true);
                 }
             });
         }
     }
 
-    fn show_results(&self, query: &str) {
-        let before = self.selection.selected();
+    fn show_results(&self, query: &str, late: bool) {
+        let before = late.then(|| row_at(&self.results, self.selection.selected())).flatten();
+        let focused = self.results_view.focus_child().is_some();
         let found = self.found.borrow();
         let mut rows = Vec::new();
-        // O que já estava na lista antes de os arquivos chegarem, com um título a mais se houver dos dois.
-        let both = !found.apps.is_empty() && !found.pages.is_empty();
-        let kept = found.apps.len() + found.pages.len() + usize::from(both);
         for (title, list) in [
             (tr("Aplicativos"), found.apps.clone()),
             (tr("Configurações"), found.pages.iter().cloned().map(Row::Page).collect()),
@@ -836,7 +866,6 @@ impl Menu {
                 rows.extend(list);
             }
         }
-        let late = !(found.files.is_empty() && found.cloud.is_empty());
         if self.config.get().menu.find_web {
             rows.push(Row::Header(tr("Web").into()));
             rows.push(Row::Web(query.into()));
@@ -844,11 +873,17 @@ impl Menu {
         if rows.is_empty() {
             rows.push(Row::Header(tr("Nada encontrado").into()));
         }
+        // O arquivo, a página da internet ou o aplicativo que a pessoa escolheu
+        // pode ter mudado de posição. Não deixe o Enter abrir outra coisa.
+        let selected = result_selection(&rows, before.as_ref().and_then(Row::result_key));
         replace(&self.results, rows);
-        // Quando os arquivos chegam depois, não tira a seleção de um aplicativo já escolhido.
-        let keep = late && before != gtk::INVALID_LIST_POSITION && before as usize <= kept;
-        self.selection.set_selected(if keep { before.max(1) } else { 1 });
-        self.results_view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
+        self.selection.set_selected(selected);
+        if selected != gtk::INVALID_LIST_POSITION {
+            let flags = if late && focused { gtk::ListScrollFlags::FOCUS } else { gtk::ListScrollFlags::NONE };
+            self.results_view.scroll_to(selected, flags, None);
+        } else {
+            self.results_view.scroll_to(0, gtk::ListScrollFlags::NONE, None);
+        }
     }
 
     fn move_selection(&self, step: i32) {
@@ -967,6 +1002,25 @@ fn replace(store: &gio::ListStore, rows: Vec<Row>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_results_keep_the_selected_file_or_web_query() {
+        let header = Row::Header("Arquivos".into());
+        let file = Row::File(files::Found { path: "/home/teste/relatorio".into(), is_dir: false });
+        let cloud = Row::Cloud(accounts::Found {
+            name: "relatorio".into(),
+            folder: "".into(),
+            is_dir: false,
+            uri: "https://example.test/relatorio".into(),
+        });
+        let web = Row::Web("relatorio".into());
+        let rows = [header.clone(), file.clone(), cloud.clone(), web.clone()];
+        assert_eq!(result_selection(&rows, web.result_key()), 3);
+        assert_eq!(result_selection(&rows, file.result_key()), 1);
+        assert_eq!(result_selection(&rows, cloud.result_key()), 2);
+        assert_eq!(result_selection(&rows, None), 1);
+        assert_eq!(result_selection(&[header], None), gtk::INVALID_LIST_POSITION);
+    }
 
     #[test]
     fn every_combination_has_one_arrangement() {
