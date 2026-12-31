@@ -92,7 +92,9 @@ impl Row {
 /// O resultado escolhido antes, mesmo que tenha mudado de linha.
 fn result_selection(rows: &[Row], old: Option<ResultKey<'_>>) -> u32 {
     old.and_then(|key| rows.iter().position(|row| row.result_key().as_ref() == Some(&key)))
-        .or_else(|| rows.iter().position(|row| row.result_key().is_some()))
+        // Uma busca local pode ainda estar em andamento. Só envie o texto
+        // para a web depois de a pessoa escolher explicitamente esse resultado.
+        .or_else(|| rows.iter().position(|row| !matches!(row, Row::Header(_) | Row::Web(_))))
         .map_or(gtk::INVALID_LIST_POSITION, |i| i as u32)
 }
 
@@ -852,7 +854,8 @@ impl Menu {
 
     fn show_results(&self, query: &str, late: bool) {
         let before = late.then(|| row_at(&self.results, self.selection.selected())).flatten();
-        let focused = self.results_view.focus_child().is_some();
+        let focused = GtkWindowExt::focus(&self.popup.window)
+            .is_some_and(|w| w == self.results_view.clone().upcast::<gtk::Widget>() || w.is_ancestor(&self.results_view));
         let found = self.found.borrow();
         let mut rows = Vec::new();
         for (title, list) in [
@@ -1019,6 +1022,9 @@ mod tests {
         assert_eq!(result_selection(&rows, file.result_key()), 1);
         assert_eq!(result_selection(&rows, cloud.result_key()), 2);
         assert_eq!(result_selection(&rows, None), 1);
+        let web_only = [Row::Header("Web".into()), web.clone()];
+        assert_eq!(result_selection(&web_only, None), gtk::INVALID_LIST_POSITION);
+        assert_eq!(result_selection(&web_only, web.result_key()), 1);
         assert_eq!(result_selection(&[header], None), gtk::INVALID_LIST_POSITION);
     }
 
