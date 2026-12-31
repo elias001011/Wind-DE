@@ -112,16 +112,7 @@ impl Page {
         let k = self.known.borrow().clone();
         let n = k.count();
         self.app.set_badge(n);
-        self.title.set_label(&match (&k.at, k.stale, n) {
-            (None, ..) => tr("Ainda não verificado").into(),
-            (_, true, _) => tr("Verifique de novo").into(),
-            (_, _, 0) => tr("Tudo em dia").into(),
-            _ => {
-                let size = updates::size(k.bytes());
-                let count = if n == 1 { tr("1 atualização").into() } else { tf!("{} atualizações", n) };
-                if size.is_empty() { count } else { format!("{count}, {size}") }
-            }
-        });
+        self.title.set_label(&status_title(&k));
         let when = k.at.map(|t| tf!("Verificado {}.", when(t)));
         self.note.set_label(&match when {
             None => tr("Toque em Verificar para procurar.").into(),
@@ -358,6 +349,23 @@ impl Page {
     }
 }
 
+/// Uma lista vazia não quer dizer que todas as fontes responderam ou que nada ficou aguardando.
+fn status_title(k: &Known) -> String {
+    let n = k.count();
+    match (&k.at, k.stale, n) {
+        (None, ..) => tr("Ainda não verificado").into(),
+        (_, true, _) => tr("Verifique de novo").into(),
+        (_, _, 0) if !k.warning.is_empty() => tr("Verificação incompleta").into(),
+        (_, _, 0) if k.held > 0 => tr("Há pacotes aguardando").into(),
+        (_, _, 0) => tr("Tudo em dia").into(),
+        _ => {
+            let size = updates::size(k.bytes());
+            let count = if n == 1 { tr("1 atualização").into() } else { tf!("{} atualizações", n) };
+            if size.is_empty() { count } else { format!("{count}, {size}") }
+        }
+    }
+}
+
 fn item(i: &Item) -> gtk::Box {
     let icon = match i.icon.as_str() {
         "chip" => "chip",
@@ -381,4 +389,22 @@ fn when(at: i64) -> String {
         tf!("em {}", crate::clock::day_and_month(&at))
     };
     tf!("{} às {}", date, format!("{:02}:{:02}", at.hour(), at.minute()))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_list_is_not_up_to_date_when_the_check_was_incomplete() {
+        let mut k = Known { at: Some(1), ..Default::default() };
+        assert_eq!(status_title(&k), tr("Tudo em dia"));
+        k.held = 2;
+        assert_eq!(status_title(&k), tr("Há pacotes aguardando"));
+        k.warning = "source unavailable".into();
+        assert_eq!(status_title(&k), tr("Verificação incompleta"));
+        k.stale = true;
+        assert_eq!(status_title(&k), tr("Verifique de novo"));
+    }
 }

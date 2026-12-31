@@ -781,7 +781,7 @@ pub fn install_now(only: Option<Group>) -> glib::ExitCode {
             Err(e) => trouble.push(e),
         }
     }
-    let mut rest = Known { at: Some(now()), ..Default::default() };
+    let mut rest = Known { at: k.at, warning: k.warning.clone(), ..Default::default() };
     if !trouble.is_empty() {
         rest.items = k.items.clone();
         rest.items.extend(later);
@@ -795,7 +795,11 @@ pub fn install_now(only: Option<Group>) -> glib::ExitCode {
         rest.items.extend(later.into_iter().filter(|i| !i.is_apt()));
         match private_apt().map_err(|e| e.to_string()).and_then(|c| plan(&c)) {
             Ok(p) => p.put(&mut rest),
-            Err(e) => eprintln!("wind-shell: atualizações: {e}"),
+            Err(e) => {
+                eprintln!("wind-shell: atualizações: {e}");
+                if !rest.warning.is_empty() { rest.warning.push('\n'); }
+                rest.warning.push_str(tr("Verifique de novo para saber o que falta."));
+            }
         }
         sort(&mut rest.items);
     } else {
@@ -813,12 +817,17 @@ pub fn install_now(only: Option<Group>) -> glib::ExitCode {
     } else if k.items.iter().any(Item::is_wind) {
         tr("Saia e entre de novo para usar a Wind nova.")
     } else {
-        match rest.count() {
-            0 => tr("Tudo em dia."),
-            _ => tr("O resto continua na lista."),
+        if !rest.warning.is_empty() {
+            tr("Verifique de novo para saber o que falta.")
+        } else if rest.held > 0 {
+            tr("Há pacotes aguardando.")
+        } else if rest.count() == 0 {
+            tr("Tudo em dia.")
+        } else {
+            tr("O resto continua na lista.")
         }
     };
-    notify(tr("Atualizações instaladas"), body);
+    notify(if trouble.is_empty() { tr("Atualizações instaladas") } else { tr("Atualização incompleta") }, body);
     if trouble.is_empty() { glib::ExitCode::SUCCESS } else { glib::ExitCode::FAILURE }
 }
 

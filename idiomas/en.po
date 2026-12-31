@@ -3784,3 +3784,18 @@ msgstr "Use at least 8 characters."
 
 msgid "Não consegui abrir a tela de entrada."
 msgstr "Could not open the login screen."
+
+msgid "Verificação incompleta"
+msgstr "Incomplete check"
+
+msgid "Há pacotes aguardando"
+msgstr "Packages are waiting"
+
+msgid "Há pacotes aguardando."
+msgstr "Some packages are waiting."
+
+msgid "Verifique de novo para saber o que falta."
+msgstr "Check again to see what remains."
+
+msgid "Atualização incompleta"
+msgstr "Incomplete update"
