@@ -8,8 +8,8 @@ window.active.label.text.color: #17181b
 window.inactive.label.text.color: #7b7c86
 window.active.button.unpressed.image.color: #17181b
 window.inactive.button.unpressed.image.color: #7b7c86
-window.active.shadow.color: #0000002a
-window.inactive.shadow.color: #0000001c
+window.active.shadow.color: #0000001c
+window.inactive.shadow.color: #00000010
 menu.border.color: #d3d3da
 menu.items.bg.color: #ffffff
 menu.items.text.color: #17181b

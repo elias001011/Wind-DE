@@ -16,10 +16,10 @@ window.button.spacing: 4
 window.button.hover.bg.corner-radius: 14
 window.active.button.unpressed.image.color: #ffffff
 window.inactive.button.unpressed.image.color: #8a8a8a
-window.active.shadow.size: 30
-window.inactive.shadow.size: 18
-window.active.shadow.color: #00000044
-window.inactive.shadow.color: #0000002c
+window.active.shadow.size: 18
+window.inactive.shadow.size: 10
+window.active.shadow.color: #00000028
+window.inactive.shadow.color: #00000018
 menu.width.min: 180
 menu.width.max: 320
 menu.border.width: 1

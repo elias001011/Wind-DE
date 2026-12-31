@@ -11,7 +11,7 @@
   <theme>
     <name>Wind</name>
     <titlebar><layout>icon:iconify,max,close</layout><showTitle>yes</showTitle></titlebar>
-    <cornerRadius>14</cornerRadius>
+    <cornerRadius>24</cornerRadius>
     <keepBorder>yes</keepBorder>
     <dropShadows>yes</dropShadows>
   </theme>
