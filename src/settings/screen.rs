@@ -9,13 +9,21 @@ use crate::outputs::{self, Mode, Monitor, Turn, Wish};
 use crate::ui::{self, px};
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
 /// Segundos para a pessoa dizer que está enxergando.
 const PATIENCE: u32 = 15;
 const SCALES: [f64; 6] = [1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
+
+thread_local! {
+    // Uma transação por vez, inclusive no intervalo antes da pergunta.
+    static CHANGING: Cell<bool> = const { Cell::new(false) };
+    // Uma leitura cujo resultado chegou atrasado não remonta uma página mais nova.
+    static FILL_ROUND: Cell<u64> = const { Cell::new(0) };
+    static LAST_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
+}
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
     let root = page();
@@ -33,9 +41,29 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 }
 
 fn fill(root: gtk::Box, app: Rc<App>) {
+    // O fim da transação lê os monitores de novo, mesmo se houve hotplug no meio.
+    if CHANGING.get() {
+        return;
+    }
+    let round = FILL_ROUND.get().wrapping_add(1);
+    FILL_ROUND.set(round);
+    root.set_sensitive(false);
     glib::spawn_future_local(async move {
         let found = gio::spawn_blocking(outputs::list).await.unwrap_or_else(|_| Err(tr("falha ao ler os monitores").into()));
+        if CHANGING.get() || FILL_ROUND.get() != round {
+            return;
+        }
         ui::clear(&root);
+        // Não apaga o erro ao montar de novo a lista de telas.
+        LAST_ERROR.with_borrow(|error| {
+            if let Some(error) = error {
+                let note = ui::label(error, "set-note");
+                note.add_css_class("set-warn");
+                note.set_wrap(true);
+                note.set_ellipsize(gtk::pango::EllipsizeMode::None);
+                root.append(&note);
+            }
+        });
         match found {
             Ok(all) => {
                 let all = Rc::new(all);
@@ -60,6 +88,7 @@ fn fill(root: gtk::Box, app: Rc<App>) {
         let place = gtk::Box::builder().build();
         shots(&place, &app);
         root.append(&place);
+        root.set_sensitive(true);
     });
 }
 
@@ -169,27 +198,44 @@ fn monitor(root: &gtk::Box, app: &Rc<App>, all: &Rc<Vec<Monitor>>, m: &Monitor) 
 
 /// Troca, espera a pessoa confirmar e volta sozinha se ela não responder: pode não estar vendo nada.
 fn change(root: gtk::Box, app: Rc<App>, before: Rc<Vec<Monitor>>, wishes: Vec<Wish>, order: Option<Vec<String>>) {
+    if CHANGING.replace(true) {
+        return;
+    }
+    LAST_ERROR.replace(None);
+    root.set_sensitive(false);
+    // Mesmo se a pessoa fechar as Configurações durante a troca, não saia do
+    // processo antes de confirmar ou devolver a configuração anterior.
+    let hold = app.window.application().map(|application| application.hold());
     glib::spawn_future_local(async move {
         let old: Vec<String> = before.iter().map(|m| m.key.clone()).collect();
         let (w, o) = (wishes.clone(), order.clone().unwrap_or_else(|| old.clone()));
-        let done = gio::spawn_blocking(move || outputs::apply(&w, &o)).await.unwrap_or_else(|_| Err("falhou".into()));
-        if let Err(e) = done {
-            fill(root.clone(), app);
-            let n = ui::label(&e, "set-note");
-            return root.append(&n);
-        }
-        // Espera o compositor assentar antes de medir a tela para a pergunta.
-        glib::timeout_future(std::time::Duration::from_millis(400)).await;
-        if keep().await {
-            wishes.iter().for_each(outputs::remember);
-            if let Some(o) = &order {
-                outputs::remember_order(o);
-            }
+        let done = gio::spawn_blocking(move || outputs::apply(&w, &o)).await.unwrap_or_else(|_| Err(tr("O monitor não aceitou.").into()));
+        let error = if let Err(e) = done {
+            Some(tf!("Não consegui mudar a tela: {}", e))
         } else {
-            let back: Vec<Wish> = before.iter().map(Monitor::wish).collect();
-            let _ = gio::spawn_blocking(move || outputs::apply(&back, &old)).await;
+            // Espera o compositor assentar antes de medir a tela para a pergunta.
+            glib::timeout_future(std::time::Duration::from_millis(400)).await;
+            if keep().await {
+                wishes.iter().for_each(outputs::remember);
+                if let Some(o) = &order {
+                    outputs::remember_order(o);
+                }
+                None
+            } else {
+                let back: Vec<Wish> = before.iter().map(Monitor::wish).collect();
+                let rolled_back = gio::spawn_blocking(move || outputs::apply(&back, &old))
+                    .await
+                    .unwrap_or_else(|_| Err(tr("O monitor não aceitou.").into()));
+                rolled_back.err().map(|e| tf!("Não consegui restaurar a tela anterior: {}", e))
+            }
+        };
+        if let Some(e) = &error {
+            eprintln!("wind-shell: {e}");
         }
+        LAST_ERROR.replace(error);
+        CHANGING.set(false);
         fill(root, app);
+        drop(hold);
     });
 }
 

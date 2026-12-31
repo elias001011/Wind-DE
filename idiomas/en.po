@@ -1283,6 +1283,12 @@ msgstr "this compositor doesn't let the monitors be changed"
 msgid "Monitores"
 msgstr "Monitors"
 
+msgid "Não consegui mudar a tela: {}"
+msgstr "Couldn't change the display: {}"
+
+msgid "Não consegui restaurar a tela anterior: {}"
+msgstr "Couldn't restore the previous display configuration: {}"
+
 msgid "Não consegui ler os monitores: {}"
 msgstr "Couldn't read the monitors: {}"
 
