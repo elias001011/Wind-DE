@@ -32,7 +32,8 @@ pub use wind_ui::pieces::{
     Card, Options, action, card_choice, choice, choice_with, find, head, more, page, parts, parts_from, row, say, slider, switch,
     switch_with, walk,
 };
-use wind_ui::window::{self, Buttons};
+use wind_ui::clamp::Clamp;
+use wind_ui::window::{self, Controls, Titlebar};
 
 use crate::config::{self, Config};
 use crate::i18n::tr;
@@ -80,9 +81,7 @@ pub struct App {
     pub config: Config,
     pub window: gtk::ApplicationWindow,
     title: gtk::Label,
-    /// O nome no alto da barra lateral, que dá lugar aos botões da janela quando eles ficam à esquerda.
-    name: gtk::Label,
-    buttons: Buttons,
+    titlebar: Titlebar,
     nav: gtk::ListBox,
     stack: gtk::Stack,
     badge: gtk::Label,
@@ -121,8 +120,7 @@ impl App {
 
         let root = gtk::Box::builder().build();
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-side"]).width_request(px(241)).build();
-        let name = ui::label(tr("Configurações"), "set-name");
-        side.append(&gtk::WindowHandle::builder().child(&name).build());
+        side.set_margin_top(px(14));
         let nav = gtk::ListBox::builder().css_classes(["set-nav"]).selection_mode(gtk::SelectionMode::Browse).build();
         let badge = gtk::Label::builder().css_classes(["set-badge"]).valign(gtk::Align::Center).visible(false).build();
         for p in &PAGES {
@@ -151,19 +149,17 @@ impl App {
         root.append(&side);
         root.append(&gtk::Box::builder().css_classes(["set-divider"]).build());
 
-        let title = ui::label("", "set-title");
+        let title = ui::label("", "set-page-title");
         let stack = gtk::Stack::builder().vexpand(true).hexpand(true).build();
         let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        main.append(&window::handle(&title));
+        main.append(&Clamp::new(&title, px(window::COLUMN)));
         main.append(&stack);
         main.set_hexpand(true);
         root.append(&main);
-        let buttons = Buttons::new(&window);
-        let over = gtk::Overlay::builder().child(&root).build();
-        over.add_overlay(&buttons.0);
-        window.set_child(Some(&over));
+        let titlebar = Titlebar::new(&window, Controls::All);
+        window.set_child(Some(&root));
 
-        let me = Rc::new(App { config, window, title, name, buttons, nav, stack, badge, to_keys: Cell::new(false), icons });
+        let me = Rc::new(App { config, window, title, titlebar, nav, stack, badge, to_keys: Cell::new(false), icons });
         me.place_buttons();
         let weak = Rc::downgrade(&me);
         me.nav.connect_row_selected(move |_, row| {
@@ -190,8 +186,7 @@ impl App {
     /// Os botões da janela ficam do mesmo lado que os das outras.
     fn place_buttons(&self) {
         let left = self.config.get().windows.left_buttons;
-        self.name.set_opacity(if left { 0.0 } else { 1.0 });
-        self.buttons.place(left);
+        self.titlebar.place(left);
     }
 
     /// Abre a página pelo nome; um nome desconhecido fica na atual.
