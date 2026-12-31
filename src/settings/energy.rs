@@ -124,9 +124,11 @@ fn profiles(c: &gtk::gio::DBusConnection, p: power::Profiles) -> gtk::Box {
     inner.append(&note);
     card.add(&inner);
 
+    let current = Rc::new(RefCell::new(p.active.clone()));
     let show = {
-        let (buttons, note) = (buttons.clone(), note.clone());
+        let (buttons, note, current) = (buttons.clone(), note.clone(), current.clone());
         move |active: &str| {
+            current.replace(active.to_string());
             for (id, b) in &buttons {
                 b.set_active(id == active);
             }
@@ -139,14 +141,19 @@ fn profiles(c: &gtk::gio::DBusConnection, p: power::Profiles) -> gtk::Box {
     };
     show(&p.active);
     for (id, b) in &buttons {
-        let (id, c, show, note) = (id.clone(), c.clone(), show.clone(), note.clone());
+        let (id, c, show, note, bar, current) = (id.clone(), c.clone(), show.clone(), note.clone(), bar.clone(), current.clone());
         b.connect_clicked(move |_| {
-            show(&id);
-            let (id, c, note) = (id.clone(), c.clone(), note.clone());
+            let before = current.borrow().clone();
+            bar.set_sensitive(false);
+            let (id, c, note, bar, show) = (id.clone(), c.clone(), note.clone(), bar.clone(), show.clone());
             glib::spawn_future_local(async move {
-                if power::set_profile(&c, &id).await.is_err() {
+                let ok = power::set_profile(&c, &id).await.is_ok();
+                let actual = power::profiles(&c).await.map(|p| p.active);
+                show(actual.as_deref().unwrap_or(if ok { &id } else { &before }));
+                if !ok {
                     note.set_label(tr("O sistema não aceitou o pedido."));
                 }
+                bar.set_sensitive(true);
             });
         });
     }
