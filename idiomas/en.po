@@ -3727,3 +3727,57 @@ msgstr "Lock screen"
 
 msgid "Usar fundo da área de trabalho"
 msgstr "Use desktop wallpaper"
+
+msgid "Nome de usuário inválido."
+msgstr "Invalid user name."
+
+msgid "A senha não pode conter caracteres de controle."
+msgstr "The password cannot contain control characters."
+
+msgid "nome de usuário inválido"
+msgstr "invalid user name"
+
+msgid "conta de usuário não encontrada"
+msgstr "user account not found"
+
+msgid "conta protegida"
+msgstr "protected account"
+
+msgid "senha inválida"
+msgstr "invalid password"
+
+msgid "a conta ou pasta pessoal já existe"
+msgstr "the account or home folder already exists"
+
+msgid "não consegui criar a conta"
+msgstr "could not create the account"
+
+msgid "o sistema não aceitou a senha nova"
+msgstr "the system did not accept the new password"
+
+msgid "Criar conta: {}"
+msgstr "Create account: {}"
+
+msgid "Mudar a senha de {}"
+msgstr "Change the password of {}"
+
+msgid "Novo nome de {}: {}"
+msgstr "New name for {}: {}"
+
+msgid "Outras contas deste computador"
+msgstr "Other accounts on this computer"
+
+msgid "Criar conta"
+msgstr "Create account"
+
+msgid "Uma conta comum, com sua própria senha."
+msgstr "A standard account with its own password."
+
+msgid "Nome de usuário"
+msgstr "User name"
+
+msgid "Mudar o nome de {}"
+msgstr "Change the name of {}"
+
+msgid "Use pelo menos 8 caracteres."
+msgstr "Use at least 8 characters."

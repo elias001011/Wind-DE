@@ -23,6 +23,36 @@ pub fn good_name(name: &str) -> bool {
     !name.trim().is_empty() && name.trim().chars().count() <= LONGEST && !name.contains(odd)
 }
 
+/// As contas de pessoas são as mesmas que aparecem na tela de entrada.
+pub fn others() -> Vec<crate::greeter::Account> {
+    let (own, _) = me();
+    crate::greeter::accounts(&std::fs::read_to_string("/etc/passwd").unwrap_or_default())
+        .into_iter().filter(|a| a.login != own && good_login(&a.login)).collect()
+}
+
+/// Só nomes de entrada locais, sem espaços, opção de comando ou delimitador.
+pub fn good_login(login: &str) -> bool {
+    (1..=32).contains(&login.len()) && login.as_bytes()[0].is_ascii_lowercase()
+        && login.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+}
+
+pub async fn set_other_name(login: &str, name: &str) -> Result<(), String> {
+    system::run(&["conta", "nome", login, name.trim()]).await
+}
+
+pub async fn new_password(login: &str, new: Secret, create: bool) -> Result<(), String> {
+    if !good_login(login) {
+        return Err(tr("Nome de usuário inválido.").into());
+    }
+    if std::str::from_utf8(new.bytes()).map_or(true, |s| s.chars().count() < 8) {
+        return Err(tr("Escolha uma senha mais comprida.").into());
+    }
+    if new.bytes().iter().any(|b| b.is_ascii_control()) {
+        return Err(tr("A senha não pode conter caracteres de controle.").into());
+    }
+    system::run_secret(&["conta", if create { "criar" } else { "senha" }, login], new).await
+}
+
 pub async fn set_name(name: &str) -> Result<(), String> {
     system::run(&["nome", name.trim()]).await
 }
@@ -94,6 +124,15 @@ mod tests {
             assert!(!good_name(bad), "{bad:?}");
         }
         assert!(good_name(&"é".repeat(LONGEST)) && !good_name(&"é".repeat(LONGEST + 1)));
+    }
+
+    #[test]
+    fn login_names() {
+        for good in ["ana", "ana-2", "ana_silva"] { assert!(good_login(good)); }
+        for bad in ["", "-ana", "2ana", "ANA", "ana:root", "ana\nroot", "../root", "a b", "a$"] {
+            assert!(!good_login(bad), "{bad:?}");
+        }
+        assert!(!good_login(&"a".repeat(33)));
     }
 
     #[test]

@@ -164,6 +164,18 @@ fn subject(args: &str) -> Option<String> {
     if what == "nome" {
         return Some(tf!("Novo nome: {}", plain(rest)));
     }
+    if what == "conta" {
+        let (action, account) = rest.split_once(' ')?;
+        return match action {
+            "criar" => Some(tf!("Criar conta: {}", plain(account))),
+            "senha" => Some(tf!("Mudar a senha de {}", plain(account))),
+            "nome" => {
+                let (login, name) = account.split_once(' ')?;
+                Some(tf!("Novo nome de {}: {}", plain(login), plain(name)))
+            }
+            _ => None,
+        };
+    }
     if what == "idioma" {
         return match rest {
             "pt" => Some("Português (Brasil)".into()),

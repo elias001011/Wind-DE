@@ -3,6 +3,7 @@
 
 use crate::i18n::{known, tr};
 use gtk::gio;
+use std::io::Write;
 use std::process::{Command, Stdio};
 
 pub const HELPER: &str = "/usr/lib/wind/wind-sistema";
@@ -26,6 +27,31 @@ pub async fn run(args: &[&str]) -> Result<(), String> {
         match status.code() {
             Some(0) => Ok(()),
             // 126 é cancelado e 127 é sem autorização (senha errada até o fim, por exemplo).
+            Some(126) => Err(String::new()),
+            Some(127) => Err(tr("A senha de administrador não foi confirmada.").into()),
+            _ => Err(reason(&std::fs::read_to_string(LOG).unwrap_or_default())),
+        }
+    })
+    .await
+    .unwrap_or_else(|_| Err(tr("O pedido falhou.").into()))
+}
+
+/// O ajudante recebe a nova senha por um pipe, nunca pelos argumentos ou pelo ambiente.
+pub async fn run_secret(args: &[&str], secret: crate::secret::Secret) -> Result<(), String> {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    gio::spawn_blocking(move || {
+        let mut child = Command::new("pkexec")
+            .arg("--disable-internal-agent")
+            .arg(HELPER)
+            .args(args)
+            .stdin(Stdio::piped())
+            .spawn()
+            .map_err(|_| tr("Falta o programa pkexec para pedir a senha.").to_string())?;
+        let sent = child.stdin.take().is_some_and(|mut pipe|
+            pipe.write_all(secret.bytes()).and_then(|_| pipe.write_all(b"\n")).is_ok());
+        drop(secret);
+        match child.wait().ok().and_then(|s| s.code()) {
+            Some(0) if sent => Ok(()),
             Some(126) => Err(String::new()),
             Some(127) => Err(tr("A senha de administrador não foi confirmada.").into()),
             _ => Err(reason(&std::fs::read_to_string(LOG).unwrap_or_default())),

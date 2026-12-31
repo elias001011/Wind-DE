@@ -29,13 +29,13 @@ const OLD_SESSIONS: &str = "/usr/share/xsessions";
 // Contas.
 
 #[derive(Clone, Debug, PartialEq)]
-struct Account {
-    login: String,
-    name: String,
+pub(crate) struct Account {
+    pub login: String,
+    pub name: String,
 }
 
 /// Contas de pessoas em /etc/passwd: da 1000 em diante, menos a "nobody" e as que não podem entrar.
-fn accounts(passwd: &str) -> Vec<Account> {
+pub(crate) fn accounts(passwd: &str) -> Vec<Account> {
     let person = |line: &str| {
         let f: Vec<&str> = line.split(':').collect();
         let [login, _, uid, _, full, _, shell] = f[..] else { return None };

@@ -18,6 +18,8 @@
 #                               adiciona uma impressora antiga, no cabo, com um programa livre feito para ela
 #   impressora remover <fila>   tira uma impressora
 #   nome <nome>                 muda o nome que aparece da conta de quem pediu, e só o dela
+#   conta criar|senha <login>   cria uma conta comum ou troca a senha de outra conta (entrada padrão)
+#   conta nome <login> <nome>   muda o nome que aparece na outra conta
 #   idioma pt|en                prepara os textos e formatos de um idioma que o sistema ainda não tem
 #   reserva <bytes>             quanto espaço o Wind OS guarda para ele, entre os tamanhos que ele mesmo oferece
 #   swap 2|4|8|16|32|nao [sem-ligar]
@@ -129,7 +131,12 @@ if [ -z "$PKEXEC_UID" ] && [ "$1" = limpar ] && [ "$2" != sozinho ]; then
 fi
 
 trap '' HUP PIPE
-exec </dev/null >/var/log/wind-sistema.log 2>&1
+# Só estes pedidos recebem a senha na entrada padrão. Nunca vai para a linha de comando.
+case "$1/${2-}" in
+conta/criar | conta/senha) ulimit -c 0 ;;
+*) exec </dev/null ;;
+esac
+exec >/var/log/wind-sistema.log 2>&1
 
 apt() {
     apt-get -q -y -o DPkg::Lock::Timeout=120 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
@@ -206,7 +213,7 @@ listar_pontos() {
 
 # A janela da senha mostra o comando. Um argumento a mais, que aqui seria ignorado, lá poderia esconder o que vale.
 case "$1/$#" in
-instalar/2 | arquivo/3 | impressora/[34] | nome/2 | idioma/2 | reserva/2 | swap/[23] | restauracao/[23]) ;;
+instalar/2 | arquivo/3 | impressora/[34] | nome/2 | conta/[34] | idioma/2 | reserva/2 | swap/[23] | restauracao/[23]) ;;
 firmware/* | remover/* | limpar/*) ;; # estes conferem todos os que vêm
 *) recusar "pedido desconhecido" ;;
 esac
@@ -465,6 +472,51 @@ nome)
     dados=$(echo "$conta" | cut -d: -f5)
     case "$dados" in *,*) resto=",${dados#*,}" ;; *) resto= ;; esac
     usermod -c "$2$resto" "$(echo "$conta" | cut -d: -f1)" || recusar "o sistema não aceitou a mudança"
+    ;;
+conta)
+    case "$2/$#" in criar/3 | senha/3 | nome/4) ;; *) recusar "pedido desconhecido" ;; esac
+    case "$3" in [a-z]*) ;; *) recusar "nome de usuário inválido" ;; esac
+    case "$3" in *[!a-z0-9_-]*) recusar "nome de usuário inválido" ;; esac
+    [ "${#3}" -le 32 ] || recusar "nome de usuário inválido"
+    case "$PKEXEC_UID" in "" | *[!0-9]*) recusar "não sei quem pediu" ;; esac
+    login=$3
+    # Somente contas locais de pessoas; ali elas não podem agir sobre a conta que está em uso.
+    if [ "$2" != criar ]; then
+        conta=$(awk -F: -v nome="$login" '$1 == nome { print; exit }' /etc/passwd)
+        uid=$(printf %s "$conta" | cut -d: -f3)
+        case "$uid" in "" | *[!0-9]*) recusar "conta de usuário não encontrada" ;; esac
+        [ "$uid" -ge 1000 ] && [ "$uid" -lt 65534 ] && [ "$uid" != "$PKEXEC_UID" ] || recusar "conta protegida"
+        case "$(printf %s "$conta" | cut -d: -f7)" in */nologin | */false | */sync | "") recusar "conta protegida" ;; esac
+    fi
+    case "$2" in
+    criar | senha)
+        # Evita campos extras para chpasswd. A senha nunca entra em argv.
+        IFS= read -r senha || recusar "senha inválida"
+        case "$senha" in "" | *[[:cntrl:]]*) recusar "senha inválida" ;; esac
+        [ "$(printf %s "$senha" | wc -m)" -ge 8 ] && [ "${#senha}" -le 2048 ] || recusar "senha inválida"
+        if [ "$2" = criar ]; then
+            ! getent passwd "$login" >/dev/null && [ ! -e "/home/$login" ] && [ ! -L "/home/$login" ] || recusar "a conta ou pasta pessoal já existe"
+            useradd -m -U -K HOME_MODE=0700 -K UID_MIN=1000 -K UID_MAX=60000 -d "/home/$login" -s /bin/bash -- "$login" || recusar "não consegui criar a conta"
+        fi
+        # Uma conta nova começa bloqueada por useradd. Só é liberada com uma senha aceita por PAM.
+        if ! printf '%s:%s\n' "$login" "$senha" | chpasswd; then
+            unset senha
+            if [ "$2" = criar ]; then
+                passwd -l "$login" >/dev/null 2>&1
+                userdel -r -- "$login"
+            fi
+            recusar "o sistema não aceitou a senha nova"
+        fi
+        unset senha
+        ;;
+    nome)
+        case "$4" in "" | *[:,=]* | *[[:cntrl:]]*) recusar "nome inválido" ;; esac
+        [ "$(printf %s "$4" | wc -m)" -le 60 ] || recusar "nome inválido"
+        dados=$(printf %s "$conta" | cut -d: -f5)
+        case "$dados" in *,*) resto=",${dados#*,}" ;; *) resto= ;; esac
+        usermod -c "$4$resto" -- "$login" || recusar "o sistema não aceitou a mudança"
+        ;;
+    esac
     ;;
 idioma)
     case "$2" in pt) nome=pt_BR.UTF-8 ;; en) nome=en_US.UTF-8 ;; *) recusar "idioma desconhecido" ;; esac

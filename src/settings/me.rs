@@ -48,13 +48,93 @@ pub fn fill(root: &gtk::Box) {
     b.connect_clicked(move |_| {
         let l = l.clone();
         glib::spawn_future_local(async move {
-            if password().await {
+            if password(PasswordAction::Own).await {
                 say(&l, tr("Senha mudada."));
             }
         });
     });
     card.add(&line);
     root.append(&card.0);
+
+    root.append(&head(tr("Outras contas deste computador")));
+    let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    root.append(&list);
+    local_accounts(&list);
+}
+
+/// Só administradores podem mudar outras contas. Cada pedido tem sua própria autorização.
+fn local_accounts(list: &gtk::Box) {
+    crate::ui::clear(list);
+    let card = Card::new();
+    let add = gtk::Button::builder().label(tr("Adicionar")).css_classes(["pill-button"]).build();
+    let line = row(Some("user"), tr("Criar conta"), tr("Uma conta comum, com sua própria senha."), Some(add.upcast_ref()));
+    let (l, w) = (list.downgrade(), line.clone());
+    add.connect_clicked(move |b| {
+        let (l, w, b) = (l.clone(), w.clone(), b.clone());
+        b.set_sensitive(false);
+        glib::spawn_future_local(async move {
+            let login = dialog::name("user", tr("Criar conta"), tr("Nome de usuário"), "", tr("Continuar"), account::good_login).await;
+            if let Some(login) = login
+                && password(PasswordAction::Create(login)).await
+            {
+                if let Some(l) = l.upgrade() {
+                    local_accounts(&l);
+                }
+            } else {
+                b.set_sensitive(true);
+                say(&w, tr("Uma conta comum, com sua própria senha."));
+            }
+        });
+    });
+    card.add(&line);
+    for a in account::others() {
+        let buttons = gtk::Box::builder().spacing(px(8)).build();
+        let name = gtk::Button::builder().label(tr("Mudar o nome")).css_classes(["pill-button"]).build();
+        let passwd = gtk::Button::builder().label(tr("Mudar a senha")).css_classes(["pill-button"]).build();
+        let title = shown(&a.login, &a.name);
+        name.update_property(&[gtk::accessible::Property::Label(&tf!("Mudar o nome de {}", a.login))]);
+        passwd.update_property(&[gtk::accessible::Property::Label(&tf!("Mudar a senha de {}", a.login))]);
+        buttons.append(&name);
+        buttons.append(&passwd);
+        let line = row(Some("user"), &title, &a.login, Some(buttons.upcast_ref()));
+        let (l, w, who) = (list.downgrade(), line.clone(), a.clone());
+        name.connect_clicked(move |b| {
+            let (l, w, who, b) = (l.clone(), w.clone(), who.clone(), b.clone());
+            b.set_sensitive(false);
+            glib::spawn_future_local(async move {
+                if let Some(new) = dialog::name("user", tr("Mudar o nome"), tr("Nome"), &who.name, tr("Mudar"), account::good_name).await {
+                    match account::set_other_name(&who.login, &new).await {
+                        Ok(()) => {
+                            if let Some(l) = l.upgrade() { local_accounts(&l); }
+                        }
+                        Err(e) if !e.is_empty() => say(&w, &e),
+                        _ => {}
+                    }
+                }
+                b.set_sensitive(true);
+            });
+        });
+        let (w, login) = (line.clone(), a.login);
+        passwd.connect_clicked(move |b| {
+            let (w, login, b) = (w.clone(), login.clone(), b.clone());
+            b.set_sensitive(false);
+            glib::spawn_future_local(async move {
+                if password(PasswordAction::Reset(login)).await {
+                    say(&w, tr("Senha mudada."));
+                }
+                b.set_sensitive(true);
+            });
+        });
+        card.add(&line);
+    }
+    list.append(&card.0);
+}
+
+#[derive(Clone)]
+enum PasswordAction {
+    Own,
+    Create(String),
+    Reset(String),
 }
 
 /// O nome que aparece e, se for outro, o de entrada, que não muda.
@@ -63,12 +143,12 @@ fn shown(login: &str, name: &str) -> String {
 }
 
 /// Pergunta e muda a senha. Uma senha recusada deixa a janela aberta, com o motivo.
-async fn password() -> bool {
+async fn password(action: PasswordAction) -> bool {
     secret::protect();
     let fields = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(10)).build();
     let mut all = Vec::new();
     let hints = [tr("Senha atual"), tr("Senha nova"), tr("Senha nova outra vez")];
-    let skip = usize::from(!account::has_password());
+    let skip = usize::from(!matches!(&action, PasswordAction::Own) || !account::has_password());
     for hint in &hints[skip..] {
         let pill = gtk::Box::builder().css_classes(["ask-field"]).build();
         let f = secret::field(hint);
@@ -76,7 +156,12 @@ async fn password() -> bool {
         fields.append(&pill);
         all.push(f);
     }
-    let d = Rc::new(dialog::Dialog::new("wind-senha", "lock", tr("Mudar a senha"), &[], Some(fields.upcast_ref()), tr("Mudar")));
+    let (title, detail, yes) = match &action {
+        PasswordAction::Own => (tr("Mudar a senha"), vec![], tr("Mudar")),
+        PasswordAction::Create(login) => (tr("Criar conta"), vec![login.clone(), tr("Use pelo menos 8 caracteres.").into()], tr("Criar")),
+        PasswordAction::Reset(login) => (tr("Mudar a senha"), vec![login.clone(), tr("Use pelo menos 8 caracteres.").into()], tr("Mudar")),
+    };
+    let d = Rc::new(dialog::Dialog::new("wind-senha", "lock", title, &detail, Some(fields.upcast_ref()), yes));
     d.keep_note();
     d.yes.set_sensitive(false);
     let (tx, rx) = async_channel::bounded(1);
@@ -127,9 +212,14 @@ async fn password() -> bool {
         let now = typed.pop();
         d1.note.set_label(tr("Conferindo…"));
         fields.set_sensitive(false);
-        let (d1, t, fields) = (d1.clone(), t.clone(), fields.clone());
+        let (d1, t, fields, action) = (d1.clone(), t.clone(), fields.clone(), action.clone());
         glib::spawn_future_local(async move {
-            match account::set_password(now, new).await {
+            let result = match action {
+                PasswordAction::Own => account::set_password(now, new).await,
+                PasswordAction::Create(login) => account::new_password(&login, new, true).await,
+                PasswordAction::Reset(login) => account::new_password(&login, new, false).await,
+            };
+            match result {
                 Ok(()) => {
                     let _ = t.try_send(true);
                 }

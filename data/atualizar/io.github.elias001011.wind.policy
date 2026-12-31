@@ -93,6 +93,19 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">nome</annotate>
   </action>
+  <action id="io.github.elias001011.wind.conta">
+    <description>Manage local user accounts</description>
+    <description xml:lang="pt">Gerenciar contas locais</description>
+    <message>Wind wants to change a local account: $(command_line)</message>
+    <message xml:lang="pt">A Wind quer mudar uma conta local: $(command_line)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/wind/wind-sistema</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">conta</annotate>
+  </action>
   <action id="io.github.elias001011.wind.idioma">
     <description>Add a language</description>
     <description xml:lang="pt">Preparar um idioma</description>
