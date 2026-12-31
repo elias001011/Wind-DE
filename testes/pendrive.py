@@ -2,12 +2,16 @@
 """Liga e desliga um pendrive de mentira no UDisks2 falso. Uso: pendrive.py poe|tira [ocupado]"""
 import os
 import sys
+from pathlib import Path
 
 import dbus
 
 UD = "org.freedesktop.UDisks2"
 MOCK = "org.freedesktop.DBus.Mock"
 DRIVE, BLOCK = "/org/freedesktop/UDisks2/drives/Kingston", "/org/freedesktop/UDisks2/block_devices/sdb1"
+if os.environ.get("WIND_TESTE_DESCARTAVEL") != "1" or not os.environ.get("WIND_TEST_DIR"):
+    sys.exit("Use a sessão descartável de testes")
+mount = Path(os.environ["WIND_TEST_DIR"]) / "FOTOS"
 bus = dbus.SystemBus()
 root = bus.get_object(UD, "/org/freedesktop/UDisks2")
 busy = "ocupado" in sys.argv
@@ -26,7 +30,7 @@ if sys.argv[1] == "poe":
         pass
     drive = dbus.Dictionary({"Vendor": "Kingston", "Model": "DataTraveler 3.0", "Removable": True, "MediaRemovable": True, "Ejectable": True, "CanPowerOff": True,
                              "Optical": False, "Media": "", "ConnectionBus": "usb", "RotationRate": dbus.Int32(0)}, signature="sv")
-    gone = f"import subprocess; subprocess.Popen(['{os.path.abspath(__file__)}', 'tira']); print('pendrive desligado', flush=True)"
+    gone = f"import subprocess; subprocess.Popen([{os.path.abspath(__file__)!r}, 'tira']); print('pendrive desligado', flush=True)"
     root.AddObject(DRIVE, UD + ".Drive", drive, [("Eject", "a{sv}", "", ""), ("PowerOff", "a{sv}", "", gone)], dbus_interface=MOCK)
     block = {"Drive": dbus.ObjectPath(DRIVE), "IdLabel": "FOTOS", "HintName": "", "HintSystem": False, "HintIgnore": False, "Size": dbus.UInt64(62109253632)}
     root.AddObject(BLOCK, UD + ".Block", dbus.Dictionary(block, signature="sv"), [], dbus_interface=MOCK)
@@ -35,8 +39,8 @@ if sys.argv[1] == "poe":
     empty = dbus.Dictionary({"MountPoints": dbus.Array([], signature="ay")}, signature="sv")
     b.AddProperties(fs, empty, dbus_interface=MOCK)
     b.AddMethod(fs, "Mount", "a{sv}", "s",
-                "import os; os.makedirs('/tmp/FOTOS', exist_ok=True); ret = '/tmp/FOTOS'\n"
-                f"self.UpdateProperties('{fs}', {{'MountPoints': dbus.Array([dbus.ByteArray(b'/tmp/FOTOS\\0')], signature='ay')}})\nprint('montou', flush=True)", dbus_interface=MOCK)
+                f"import os; os.makedirs({str(mount)!r}, exist_ok=True); ret = {str(mount)!r}\n"
+                f"self.UpdateProperties('{fs}', {{'MountPoints': dbus.Array([dbus.ByteArray({os.fsencode(mount) + bytes([0])!r})], signature='ay')}})\nprint('montou', flush=True)", dbus_interface=MOCK)
     b.AddMethod(fs, "Unmount", "a{sv}", "",
                 f"raise dbus.exceptions.DBusException('target is busy', name='{UD}.Error.DeviceBusy')" if busy else
                 f"self.UpdateProperties('{fs}', {{'MountPoints': dbus.Array([], signature='ay')}})\nprint('desmontou', flush=True)", dbus_interface=MOCK)
