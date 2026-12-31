@@ -29,8 +29,7 @@ pub fn read(uri: &str, most: i32) -> Option<gdk::Texture> {
         fetch(uri)?
     } else {
         let path = gio::File::for_uri(uri).path()?;
-        let meta = std::fs::metadata(&path).ok()?;
-        (meta.is_file() && meta.len() <= FILE).then(|| std::fs::read(path).ok())??
+        images::read_regular(&path, FILE)?
     };
     let (w, h) = size(&data)?;
     if !(1..=SIDE).contains(&w) || !(1..=SIDE).contains(&h) {
@@ -42,9 +41,12 @@ pub fn read(uri: &str, most: i32) -> Option<gdk::Texture> {
 }
 
 /// O tamanho que um PNG ou um JPEG diz ter. Outros formatos são recusados: abririam um programa ajudante.
-fn size(d: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn size(d: &[u8]) -> Option<(u32, u32)> {
     let two = |at: usize| Some(u16::from_be_bytes(d.get(at..at + 2)?.try_into().ok()?) as u32);
     if d.starts_with(b"\x89PNG\r\n\x1a\n") {
+        if d.get(8..16)? != b"\0\0\0\rIHDR" {
+            return None;
+        }
         let four = |at: usize| Some(u32::from_be_bytes(d.get(at..at + 4)?.try_into().ok()?));
         return Some((four(16)?, four(20)?));
     }

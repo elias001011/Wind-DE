@@ -5,12 +5,15 @@ use gtk::glib::{self, Variant};
 use gtk::prelude::{TextureExt, TextureExtManual};
 use gtk::{cairo, gdk, gio};
 use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 /// Lado máximo guardado na memória.
 const KEEP: i32 = 128;
 /// Lado máximo aceito de fora.
 const LIMIT: i32 = 4096;
+const FILE: u64 = 24 * 1024 * 1024;
+const RAW: usize = FILE as usize;
 
 /// Confere se o bloco de bytes tem mesmo o tamanho que a imagem diz ter.
 fn sane(w: i32, h: i32, stride: i32, channels: i32, len: usize) -> bool {
@@ -18,7 +21,7 @@ fn sane(w: i32, h: i32, stride: i32, channels: i32, len: usize) -> bool {
     if !ok(w) || !ok(h) || !(channels == 3 || channels == 4) || stride < w * channels || stride > LIMIT * 8 {
         return false;
     }
-    len >= stride as usize * (h as usize - 1) + (w * channels) as usize
+    len <= RAW && stride as usize * h as usize <= RAW && len >= stride as usize * (h as usize - 1) + (w * channels) as usize
 }
 
 fn texture(w: i32, h: i32, stride: i32, format: gdk::MemoryFormat, mut data: Vec<u8>) -> Option<gdk::Texture> {
@@ -39,32 +42,102 @@ pub fn from_notice(v: &Variant) -> Option<gdk::Texture> {
 
 /// Ícones da bandeja: a(iiay), ARGB. Escolhe o menor que ainda cubra `size`.
 pub fn from_tray(v: &Variant, size: i32) -> Option<gdk::Texture> {
-    let mut all: Vec<(i32, i32, Vec<u8>)> = v.iter().take(32).filter_map(|p| p.get()).collect();
-    all.retain(|(w, h, d)| sane(*w, *h, w.saturating_mul(4), 4, d.len()));
-    all.sort_by_key(|(w, _, _)| (*w < size, (*w - size).abs()));
-    let (w, h, data) = all.into_iter().next()?;
+    let (w, h, data) = v
+        .iter()
+        .take(32)
+        .filter_map(|p| p.get::<(i32, i32, Vec<u8>)>())
+        .filter(|(w, h, d)| sane(*w, *h, w.saturating_mul(4), 4, d.len()))
+        .min_by_key(|(w, _, _)| (*w < size, (*w - size).abs()))?;
     texture(w, h, w * 4, gdk::MemoryFormat::A8r8g8b8, data)
 }
 
-/// Abre um arquivo de imagem indicado por outro programa.
-/// Só os formatos que o GTK lê por conta própria; outros fariam abrir um programa ajudante.
-pub fn from_file(path: &Path) -> Option<gdk::Texture> {
-    let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > 24 * 1024 * 1024 {
+/// Confere e lê o mesmo arquivo, uma vez. Uma troca entre a consulta e a abertura não nos
+/// deixa presos em um FIFO nem faz o descodificador abrir um caminho diferente.
+pub fn read_regular(path: &Path, cap: u64) -> Option<Vec<u8>> {
+    if !std::fs::metadata(path).ok()?.is_file() {
         return None;
     }
-    let mut start = [0u8; 4];
-    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut start)).ok()?;
-    if !matches!(start, [0x89, b'P', b'N', b'G'] | [0xff, 0xd8, 0xff, _] | [b'I', b'I', 42, 0] | [b'M', b'M', 0, 42]) {
+    let f = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC).open(path).ok()?;
+    let meta = f.metadata().ok()?;
+    if !meta.is_file() || meta.len() > cap {
         return None;
     }
-    gdk::Texture::from_filename(path).ok().map(shrink)
+    let mut data = Vec::new();
+    f.take(cap + 1).read_to_end(&mut data).ok()?;
+    (data.len() as u64 <= cap).then_some(data)
 }
 
-/// Desenho em SVG, que o próprio GTK pinta no tamanho certo.
+/// As dimensões da única imagem de um TIFF clássico, sem confiar no descodificador para alocar memória.
+fn tiff_size(data: &[u8]) -> Option<(u32, u32)> {
+    let little = match data.get(..4)? {
+        [b'I', b'I', 42, 0] => true,
+        [b'M', b'M', 0, 42] => false,
+        _ => return None,
+    };
+    let two = |at: usize| {
+        let b = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(if little { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+    };
+    let four = |at: usize| {
+        let b = data.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        Some(if little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+    };
+    let ifd = four(4)? as usize;
+    if ifd < 8 {
+        return None;
+    }
+    let n = two(ifd)? as usize;
+    let first = ifd.checked_add(2)?;
+    let end = first.checked_add(n.checked_mul(12)?)?;
+    if four(end)? != 0 {
+        return None; // um TIFF de várias páginas pode esconder uma imagem grande em outra página
+    }
+    let (mut width, mut height) = (None, None);
+    for i in 0..n {
+        let at = first + i * 12;
+        let tag = two(at)?;
+        if !matches!(tag, 256 | 257) {
+            continue;
+        }
+        let value = match (two(at + 2)?, four(at + 4)?) {
+            (3, 1) => u32::from(two(at + 8)?),
+            (4, 1) => four(at + 8)?,
+            _ => return None,
+        };
+        let slot = if tag == 256 { &mut width } else { &mut height };
+        if slot.replace(value).is_some() {
+            return None;
+        }
+    }
+    Some((width?, height?))
+}
+
+fn raster_size(data: &[u8]) -> Option<(u32, u32)> {
+    crate::cover::size(data).or_else(|| tiff_size(data))
+}
+
+/// Abre somente PNG, JPEG ou TIFF com dimensões e tamanho limitados, a partir dos bytes já conferidos.
+pub fn from_file(path: &Path) -> Option<gdk::Texture> {
+    let data = read_regular(path, FILE)?;
+    let (w, h) = raster_size(&data)?;
+    if !(1..=LIMIT as u32).contains(&w) || !(1..=LIMIT as u32).contains(&h) || u64::from(w) * u64::from(h) * 4 > RAW as u64 {
+        return None;
+    }
+    let texture = gdk::Texture::from_bytes(&glib::Bytes::from_owned(data)).ok()?;
+    // Também confere o resultado, caso o descodificador tenha escolhido uma imagem diferente.
+    if texture.width() > LIMIT || texture.height() > LIMIT || i64::from(texture.width()) * i64::from(texture.height()) * 4 > RAW as i64 {
+        return None;
+    }
+    Some(shrink(texture))
+}
+
+/// Desenho em SVG, em bytes limitados e sem manter o caminho fornecido pelo aplicativo.
 pub fn drawing(path: &Path) -> Option<gio::Icon> {
-    let svg = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) && path.is_file();
-    svg.then(|| gio::FileIcon::new(&gio::File::for_path(path)).upcast())
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) {
+        return None;
+    }
+    let data = read_regular(path, 1024 * 1024)?;
+    Some(gio::BytesIcon::new(&glib::Bytes::from_owned(data)).upcast())
 }
 
 /// Miniatura cortada para cobrir `w` por `h`. Demora com fotos grandes: chame fora da interface.
@@ -168,6 +241,31 @@ mod tests {
         assert_eq!(without_shadow(&[0; 6 * 5 * 4], 6, 5), (0, 0, 6, 5));
         d[0] = 1;
         assert_eq!(without_shadow(&d, 6, 5), (0, 0, 6, 5));
+    }
+
+    #[test]
+    fn reads_only_bounded_regular_files() {
+        let path = std::env::temp_dir().join(format!("wind-image-{}", glib::uuid_string_random()));
+        std::fs::write(&path, b"12345").unwrap();
+        assert_eq!(read_regular(&path, 5), Some(b"12345".to_vec()));
+        assert!(read_regular(&path, 4).is_none());
+        std::fs::remove_file(&path).unwrap();
+        assert!(read_regular(&path, 5).is_none());
+        assert!(read_regular(Path::new("/dev/zero"), 10).is_none());
+    }
+
+    #[test]
+    fn checks_tiff_dimensions_before_decoding() {
+        let mut data = b"II\x2a\0\x08\0\0\0\x02\0".to_vec();
+        // Largura 64 e altura 32, ambas SHORT, uma por campo.
+        data.extend([0, 1, 3, 0, 1, 0, 0, 0, 64, 0, 0, 0]);
+        data.extend([1, 1, 3, 0, 1, 0, 0, 0, 32, 0, 0, 0]);
+        data.extend([0, 0, 0, 0]);
+        assert_eq!(raster_size(&data), Some((64, 32)));
+        assert!(raster_size(&data[..20]).is_none());
+        let end = data.len() - 4;
+        data[end] = 1;
+        assert!(raster_size(&data).is_none());
     }
 
     #[test]
