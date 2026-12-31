@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub use wind_ui::pieces::{
-    Entry, app_image, clear, close_menu, dash, filled, icon_button, label, menu, menu_at, menus_open, note, on_menu_key, on_menus,
+    Entry, app_image, clear, close_menu, close_menu_in, dash, filled, icon_button, label, menu, menu_at, menus_open, note, on_menu_key, on_menus,
     on_right_click, set_app_icon, show,
 };
 pub use wind_ui::rise::Rise;
@@ -593,8 +593,9 @@ impl Popup {
             return;
         }
         // O teclado e o mouse já são da janela de baixo; o desenho termina de sair sozinho.
+        close_menu_in(&self.window);
         self.window.set_keyboard_mode(KeyboardMode::None);
-        if let Some(s) = self.window.surface() {
+        if let Some(s) = self.window.surface().filter(|s| !s.is_destroyed()) {
             s.set_input_region(Some(&gtk::cairo::Region::create()));
         }
         self.window.queue_draw();
@@ -619,9 +620,16 @@ impl Popup {
     }
 
     fn vanish(&self) {
+        close_menu_in(&self.window);
         self.window.set_visible(false);
-        // Solta também a imagem do tamanho da tela que a janela guardava.
-        WidgetExt::unrealize(&self.window);
+        // Solta a imagem do tamanho da tela fora do evento, sem destruir a superfície
+        // de uma janela que já abriu de novo.
+        let w = self.window.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(w) = w.upgrade().filter(|w| !w.is_visible() && w.is_realized()) {
+                WidgetExt::unrealize(&w);
+            }
+        });
         self.gone.borrow().iter().for_each(|f| f());
         // Fechou: devolve ao sistema a memória que a janela usou.
         glib::timeout_add_local_once(std::time::Duration::from_millis(400), || unsafe {
@@ -631,10 +639,14 @@ impl Popup {
 
     /// Fecha e esquece a janela, para outra ser montada no lugar.
     pub fn destroy(&self) {
-        self.close();
+        self.close_now();
         self.rise.settle();
+        if self.window.is_visible() {
+            self.vanish();
+        }
         POPUPS.with_borrow_mut(|all| all.retain(|p| p.window != self.window));
-        self.window.destroy();
+        let w = self.window.clone();
+        glib::idle_add_local_once(move || w.destroy());
     }
 
     pub fn toggle(&self) {

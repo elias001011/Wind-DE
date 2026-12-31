@@ -381,11 +381,13 @@ fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'sta
         let b = gtk::Button::builder().child(&line).css_classes(["menu-row"]).build();
         let (p, pick) = (pop.downgrade(), pick.clone());
         b.connect_clicked(move |_| {
-            if let Some(p) = p.upgrade() {
-                p.popdown();
-            }
             if !now {
-                pick(i, &text);
+                let (pick, text) = (pick.clone(), text.clone());
+                // A escolha pode reconstruir a página que segura o menu.
+                glib::idle_add_local_once(move || pick(i, &text));
+            }
+            if let Some(p) = p.upgrade().filter(|p| p.is_mapped()) {
+                p.popdown();
             }
         });
         if now {
@@ -397,7 +399,9 @@ fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'sta
     pop.connect_map(move |_| {
         if let Some(b) = current.clone() {
             glib::idle_add_local_once(move || {
-                b.grab_focus();
+                if b.is_mapped() {
+                    b.grab_focus();
+                }
             });
         }
     });
@@ -564,12 +568,14 @@ pub fn filled(entries: Vec<Entry>) -> gtk::Popover {
         let text = label(&text, "menu-text");
         text.set_max_width_chars(40);
         let b = gtk::Button::builder().child(&text).css_classes(["menu-row"]).build();
-        let p = pop.downgrade();
+        let (p, f) = (pop.downgrade(), Rc::new(f));
         b.connect_clicked(move |_| {
-            if let Some(p) = p.upgrade() {
+            let f = f.clone();
+            // Fora do evento do menu: a ação pode fechar a janela que o segura.
+            glib::idle_add_local_once(move || f());
+            if let Some(p) = p.upgrade().filter(|p| p.is_mapped()) {
                 p.popdown();
             }
-            f();
         });
         list.append(&b);
     }
@@ -578,28 +584,61 @@ pub fn filled(entries: Vec<Entry>) -> gtk::Popover {
 
 /// Fecha o menu do botão direito que estiver aberto, que senão ficaria com o teclado.
 pub fn close_menu() {
-    if let Some(p) = MENU.take().and_then(|p| p.upgrade()) {
+    if let Some(p) = MENU.take().and_then(|p| p.upgrade()).filter(|p| p.is_mapped()) {
         p.popdown();
+    }
+}
+
+/// Fecha o menu antes de esconder a janela que o possui, sem afetar outra janela.
+pub fn close_menu_in(root: &impl IsA<gtk::Root>) {
+    let ours = MENU.with_borrow(|m| {
+        m.as_ref().and_then(|m| m.upgrade()).and_then(|p| p.root()).is_some_and(|r| &r == root.as_ref())
+    });
+    if ours {
+        close_menu();
     }
 }
 
 /// Mostra um menu e o solta quando fecha.
 pub fn show(pop: &gtk::Popover, anchor: &impl IsA<gtk::Widget>) {
+    // Uma resposta assíncrona (por exemplo, da bandeja) pode chegar com o botão já fora da tela.
+    if !anchor.is_mapped() || anchor.root().is_none() {
+        return;
+    }
     pop.set_parent(anchor);
     MENUS.set(MENUS.get() + 1);
     menus_changed();
     close_menu();
     MENU.replace(Some(pop.downgrade()));
-    pop.connect_closed(|p| {
+    let closed = Cell::new(false);
+    pop.connect_closed(move |p| {
+        if closed.replace(true) {
+            return;
+        }
+        MENU.with_borrow_mut(|m| {
+            if m.as_ref().and_then(|m| m.upgrade()).as_ref() == Some(p) {
+                m.take();
+            }
+        });
         MENUS.set(MENUS.get().saturating_sub(1));
         menus_changed();
         let p = p.clone();
-        glib::idle_add_local_once(move || p.unparent());
+        // O pai pode ter sido desmontado pela ação do menu; não o solta duas vezes.
+        glib::idle_add_local_once(move || {
+            if p.parent().is_some() {
+                p.unparent();
+            }
+        });
     });
     // Antes do primeiro desenho os itens ainda estão um em cima do outro, e o mouse parado acenderia o último.
     if let Some(c) = pop.child() {
         c.set_can_target(false);
-        glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || c.set_can_target(true));
+        let c = c.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+            if let Some(c) = c.upgrade().filter(|c| c.is_mapped()) {
+                c.set_can_target(true);
+            }
+        });
     }
     pop.popup();
 }

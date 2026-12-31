@@ -928,23 +928,21 @@ impl Menu {
             let b = gtk::Button::builder().child(&line).css_classes(["menu-row"]).build();
             let (me, p) = (Rc::downgrade(self), pop.downgrade());
             b.connect_clicked(move |_| {
-                if let Some(p) = p.upgrade() {
+                let me = me.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some(me) = me.upgrade().filter(|me| me.popup.is_open()) {
+                        me.config.set_by_category(by_category);
+                        me.show_order();
+                        me.fill_list();
+                    }
+                });
+                if let Some(p) = p.upgrade().filter(|p| p.is_mapped()) {
                     p.popdown();
-                }
-                if let Some(me) = me.upgrade() {
-                    me.config.set_by_category(by_category);
-                    me.show_order();
-                    me.fill_list();
                 }
             });
             list.append(&b);
         }
-        pop.set_parent(anchor);
-        pop.connect_closed(|p| {
-            let p = p.clone();
-            glib::idle_add_local_once(move || p.unparent());
-        });
-        pop.popup();
+        ui::show(&pop, anchor);
     }
 }
 
