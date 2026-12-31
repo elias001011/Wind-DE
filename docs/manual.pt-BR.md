@@ -66,6 +66,10 @@ Estes são os de fábrica. Em Configurações, **Teclado e mouse**, **Atalhos**,
 | Shift + Print ou Super + Shift + S | O mesmo, já com uma área |
 | Ctrl + Print | Foto da tela inteira, na hora |
 
+Já arrastando uma janela pela barra de título, segure Shift para usar a prévia de regiões do próprio labwc e solte para encaixar na região marcada. Arrastar para a borda de cima continua maximizando. O seletor de layouts fica disponível com Super + Z ou o botão direito no maximizar: durante o arraste o labwc é quem trata o ponteiro, sem entregar à interface um evento de arrastar janelas.
+
+Use Tab ou as setas e Enter para navegar pela dock e ilha depois de Super + T ou Super + B; Esc devolve o teclado à janela. Em Configurações, F6 alterna entre a lista de páginas e o conteúdo.
+
 Na dock e na ilha pelo teclado: setas andam, Enter abre, a tecla Menu mostra as opções e Esc sai. As teclas de brilho, volume, luz do teclado e o botão de ligar também funcionam.
 
 Na dock: clique abre, minimiza ou traz de volta; botão do meio abre outra janela; botão direito mostra as ações do aplicativo, fixa, tira e fecha. No menu iniciar e na busca, o botão direito também cria um atalho na área de trabalho e desinstala: a janela mostra o que sai junto, o que só ele usava e as pastas de configuração, e recusa tirar algo de que a Wind ou o sistema precisa. No painel, o botão direito em uma rede salva ou em um aparelho Bluetooth pareado o esquece.

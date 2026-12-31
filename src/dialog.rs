@@ -54,9 +54,12 @@ pub async fn name(icon: &str, title: &str, label: &str, first: &str, yes: &str, 
     entry.update_property(&[gtk::accessible::Property::Label(label)]);
     let d = Dialog::new("wind-nome", icon, title, &[], Some(entry.upcast_ref()), yes);
     let yes = d.yes.clone();
+    yes.set_sensitive(good(first));
     entry.connect_changed(move |e| yes.set_sensitive(good(&e.text())));
     let yes = d.yes.clone();
-    entry.connect_activate(move |_| yes.emit_clicked());
+    entry.connect_activate(move |_| {
+        if yes.is_sensitive() { yes.emit_clicked(); }
+    });
     let (e, end) = (entry.clone(), first.rfind('.').filter(|i| *i > 0).map_or(-1, |i| first[..i].chars().count() as i32));
     glib::idle_add_local_once(move || {
         e.grab_focus();

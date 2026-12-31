@@ -66,6 +66,10 @@ These are the factory ones. In Settings, **Keyboard and mouse**, **Shortcuts**, 
 | Shift + Print or Super + Shift + S | The same, with an area already picked |
 | Ctrl + Print | Photo of the whole screen, right away |
 
+With a window already being dragged by its title bar, press and hold Shift to use labwc's native region preview and release to snap to the highlighted region. Dragging a window to the upper edge still maximizes it. The interactive layout picker remains available with Super + Z or by right-clicking maximize: labwc handles pointer movement itself during a drag and does not send a window-drag event to the desktop.
+
+Use Tab or the arrow keys and Enter to navigate the dock and island after Super + T or Super + B; Escape returns the keyboard to your window. In Settings, F6 moves between the page list and its content.
+
 In the dock and island from the keyboard: arrows move, Enter opens, the Menu key shows the options and Esc leaves. The brightness, volume and keyboard backlight keys and the power button work too.
 
 In the dock: click opens, minimizes or brings back; middle-click opens another window; right-click shows the app's actions, pins, unpins and closes. In the start menu and in search, right-click also creates a desktop shortcut and uninstalls: the window shows what goes with it, what only it used and the config folders, and refuses to remove anything Wind or the system needs. In the panel, right-clicking a saved network or a paired Bluetooth device forgets it.

@@ -129,3 +129,24 @@ pub fn forget(group: &str, key: Option<&str>) {
         eprintln!("wind-shell: não consegui gravar a preferência: {e}");
     }
 }
+
+
+#[cfg(test)]
+mod lock_wallpaper_tests {
+    use super::*;
+
+    #[test]
+    fn separate_wallpaper_is_optional_and_falls_back() {
+        let kf = glib::KeyFile::new();
+        kf.set_string("fundo", "imagem", "/unavailable/desktop.png");
+        let l = look(Some(&kf));
+        assert!(l.lock_wallpaper.is_none());
+        assert_eq!(l.lock_wallpaper(), l.wallpaper);
+        kf.set_string("fundo", "bloqueio", "/unavailable/lock.png");
+        let l = look(Some(&kf));
+        assert_eq!(l.lock_wallpaper.as_deref(), Some(std::path::Path::new("/unavailable/lock.png")));
+        assert_eq!(l.lock_wallpaper(), l.wallpaper);
+        kf.set_string("fundo", "bloqueio", "");
+        assert!(look(Some(&kf)).lock_wallpaper.is_none());
+    }
+}
