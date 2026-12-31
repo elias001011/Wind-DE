@@ -179,12 +179,21 @@ impl Ask {
         self.asked.set(false);
         let Some(s) = Session::new(self.request.uid, &self.request.cookie) else { return self.finish(1) };
         let m = Rc::downgrade(self);
-        s.0.connect_local("request", false, move |_| {
+        s.0.connect_local("request", false, move |v| {
             if let Some(m) = m.upgrade() {
                 let early = m.early.borrow_mut().take();
                 match (early, m.session.borrow().as_ref()) {
                     (Some(pw), Some(s)) => s.respond(&pw),
-                    _ => m.asked.set(true),
+                    _ => {
+                        m.asked.set(true);
+                        // PAM pode pedir um código ou outra resposta depois
+                        // da senha. O campo precisa voltar a aceitar entrada.
+                        m.set_busy(false);
+                        if let Some(text) = v.get(1).and_then(|p| p.get::<String>().ok()) {
+                            m.note.set_label(crate::i18n::known(text.trim()));
+                        }
+                        m.field.grab_focus();
+                    }
                 }
             }
             None
