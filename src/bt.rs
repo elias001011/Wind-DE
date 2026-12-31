@@ -249,7 +249,7 @@ impl Remember {
                 let old = old.get(&id).filter(|o| o.path == r.path);
                 if old.is_some() {
                     // Um aviso real de mudança, inclusive feito por outro aplicativo ou pelo rádio físico.
-                    if !r.changing && (newer || old.is_some_and(|o| o.on != r.on || o.blocked != r.blocked)) {
+                    if !r.changing && (newer || old.is_some_and(|o| o.on != r.on || o.blocked != r.blocked || o.changing)) {
                         remember(&id, &me.boot, r.on && !r.blocked);
                     }
                     continue;
