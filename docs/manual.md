@@ -294,6 +294,10 @@ Settings → Accounts can create a standard account and change the name or reset
 
 The lock screen can switch to an already running greeter on the same seat when the display manager offers one. The current desktop stays locked, and the greeter authenticates the other user. With greetd's single-session configuration, first save your work and log out to sign into a different account. Fast switching to a new session needs display-manager support.
 
+## If the dock or island disappears
+
+The interface tries to restart after a crash. If it does not return, **Ctrl + Alt + T** opens a terminal, **Super + E** opens your files, and **Super + I** opens Settings, even without the interface. In Settings → About you can restore defaults or save an error report; in the terminal, `wind-shell` tries to open the interface again.
+
 ## If the lock screen or the password window fails
 
 The lock screen checks the same password as your account. If it crashes, it comes back on its own, and the desktop stays hidden. If something still traps you:

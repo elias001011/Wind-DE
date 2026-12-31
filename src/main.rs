@@ -168,8 +168,6 @@ Sem comando, inicia a interface. Com a interface aberta:
   dock, ilha     leva o teclado para a dock ou para a ilha
   rapidos        abre a lista do botão de atalhos, se ele estiver ligado
   app1 a app9    abre ou troca para o aplicativo daquele lugar da dock
-  terminal       abre o terminal
-  arquivos       abre a pasta pessoal no gerenciador de arquivos
   captura        abre a barra de foto e vídeo da tela, ou para a gravação em andamento
   captura-area   abre a mesma barra já com uma área
   captura-agora  salva uma imagem da tela inteira, sem perguntar nada
@@ -189,6 +187,9 @@ Sem comando, inicia a interface. Com a interface aberta:
                  deixa os atalhos passarem para as janelas por um minuto
 
 Funciona mesmo com a interface fechada:
+  terminal       abre o terminal
+  arquivos       abre a pasta pessoal no gerenciador de arquivos
+  monitor        abre o monitor do sistema
   abrir ARQUIVO  abre um aplicativo pelo nome do arquivo .desktop
   configuracoes [página]
                  abre as configurações: aparencia, dock, menu, janelas, tela, som, energia, hora, teclado,
@@ -271,6 +272,26 @@ fn send(command: &str) -> glib::ExitCode {
     match send_to(command, Vec::new()) {
         Ok(_) => glib::ExitCode::SUCCESS,
         Err(e) => {
+            // Se a interface não existe, preserve os atalhos que ajudam a recuperar a sessão.
+            // Um timeout pode acontecer com a interface ainda aberta: não repita nessa situação.
+            if e.matches(gio::DBusError::NameHasNoOwner) || e.matches(gio::DBusError::ServiceUnknown) {
+                let opened = match command {
+                    "terminal" => apps::terminal().map(|a| a.launch(&[], gio::AppLaunchContext::NONE)),
+                    "monitor" => apps::monitor().map(|a| a.launch(&[], gio::AppLaunchContext::NONE)),
+                    "arquivos" => Some(gio::AppInfo::launch_default_for_uri(
+                        &gio::File::for_path(glib::home_dir()).uri(), gio::AppLaunchContext::NONE)),
+                    _ => None,
+                };
+                if let Some(result) = opened {
+                    return match result {
+                        Ok(()) => glib::ExitCode::SUCCESS,
+                        Err(e) => {
+                            eprintln!("wind-shell: não consegui abrir: {e}");
+                            glib::ExitCode::FAILURE
+                        }
+                    };
+                }
+            }
             eprintln!("wind-shell: a interface não está aberta ({e})");
             glib::ExitCode::FAILURE
         }

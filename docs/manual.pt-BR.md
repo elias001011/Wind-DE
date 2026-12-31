@@ -294,6 +294,10 @@ Configurações → Contas permite criar uma conta comum e mudar o nome ou redef
 
 A tela de bloqueio pode trocar para uma tela de entrada já aberta na mesma estação, quando o gerenciador de entrada oferece uma. A área de trabalho atual continua bloqueada, e a tela de entrada autentica o outro usuário. Na configuração de uma só sessão do greetd, salve o trabalho e saia da sessão antes de entrar em outra conta. A troca rápida para uma sessão nova depende do gerenciador de entrada.
 
+## Se a dock ou a ilha sumirem
+
+A interface tenta reabrir sozinha após uma queda. Se ela não voltar, **Ctrl + Alt + T** abre um terminal, **Super + E** abre arquivos e **Super + I** abre Configurações, mesmo sem a interface. Use Configurações → Sobre para restaurar os padrões ou guardar um relato de erro; no terminal, `wind-shell` tenta abrir a interface de novo.
+
 ## Se a tela de bloqueio ou a janela de senha falhar
 
 A tela de bloqueio confere a mesma senha da sua conta. Se ela cair, volta sozinha, e a área de trabalho continua escondida. Se mesmo assim algo prender você:
