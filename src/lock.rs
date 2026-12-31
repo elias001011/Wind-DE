@@ -207,7 +207,7 @@ pub fn screen(simple: bool) -> glib::ExitCode {
         login,
         name,
         clock: Clock::default(),
-        wallpaper: (!simple).then_some(look.wallpaper).filter(|w| w.is_file()),
+        wallpaper: (!simple).then(|| look.lock_wallpaper().to_path_buf()).filter(|w| w.is_file()),
         net: RefCell::default(),
         battery: Cell::default(),
         app_loop: glib::MainLoop::new(None, false),

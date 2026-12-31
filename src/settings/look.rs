@@ -102,6 +102,21 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     let grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(12)).column_spacing(px(12)).build();
     root.append(&grid);
     wallpapers(app, &grid, vec![light_picture, dark_picture]);
+
+    root.append(&head(tr("Tela de bloqueio")));
+    let card = Card::new();
+    let lock_grid = gtk::Grid::builder().column_homogeneous(true).row_spacing(px(12)).column_spacing(px(12)).build();
+    let reset = gtk::Button::builder().label(tr("Usar fundo da área de trabalho")).css_classes(["pill-button"]).build();
+    reset.set_sensitive(look.lock_wallpaper.is_some());
+    let (a, g, r) = (app.clone(), lock_grid.clone(), reset.downgrade());
+    reset.connect_clicked(move |_| {
+        a.save("fundo", "bloqueio", "");
+        lock_wallpapers(&a, &g, &r);
+    });
+    card.add(&super::row(None, tr("Plano de fundo"), "", Some(reset.upcast_ref())));
+    root.append(&card.0);
+    root.append(&lock_grid);
+    lock_wallpapers(app, &lock_grid, &reset.downgrade());
     root.upcast()
 }
 
@@ -163,13 +178,31 @@ fn usable(p: &Path) -> bool {
 }
 
 fn wallpapers(app: &Rc<App>, grid: &gtk::Grid, previews: Vec<gtk::Picture>) {
+    wallpaper_grid(app, grid, previews, "imagem", None);
+}
+
+fn lock_wallpapers(app: &Rc<App>, grid: &gtk::Grid, reset: &glib::WeakRef<gtk::Button>) {
+    wallpaper_grid(app, grid, vec![], "bloqueio", Some(reset.clone()));
+}
+
+fn wallpaper_grid(
+    app: &Rc<App>,
+    grid: &gtk::Grid,
+    previews: Vec<gtk::Picture>,
+    key: &'static str,
+    reset: Option<glib::WeakRef<gtk::Button>>,
+) {
     while let Some(c) = grid.first_child() {
         grid.remove(&c);
     }
-    let now = app.config.get().look.wallpaper.clone();
+    let look = app.config.get().look.clone();
+    let now = if key == "imagem" { Some(look.wallpaper.clone()) } else { look.lock_wallpaper.clone() };
+    if let Some(b) = reset.as_ref().and_then(glib::WeakRef::upgrade) {
+        b.set_sensitive(now.is_some());
+    }
     let mut all = shipped();
-    if !all.contains(&now) && now.is_file() {
-        all.push(now.clone());
+    if let Some(f) = now.as_ref().filter(|f| !all.contains(f) && f.is_file()) {
+        all.push(f.clone());
     }
     let place = |w: &gtk::Widget, i: usize| grid.attach(w, i as i32 % COLUMNS, i as i32 / COLUMNS, 1, 1);
     let mut first: Option<gtk::ToggleButton> = None;
@@ -184,14 +217,17 @@ fn wallpapers(app: &Rc<App>, grid: &gtk::Grid, previews: Vec<gtk::Picture>) {
             Some(f) => b.set_group(Some(f)),
             None => first = Some(b.clone()),
         }
-        b.set_active(*file == now);
-        let (a, f, p, views) = (app.clone(), file.clone(), pic.clone(), previews.clone());
+        b.set_active(Some(file) == now.as_ref());
+        let (a, f, p, views, r) = (app.clone(), file.clone(), pic.clone(), previews.clone(), reset.clone());
         b.connect_clicked(move |_| {
-            a.save("fundo", "imagem", &f.to_string_lossy());
+            a.save("fundo", key, &f.to_string_lossy());
+            if let Some(b) = r.as_ref().and_then(glib::WeakRef::upgrade) {
+                b.set_sensitive(true);
+            }
             views.iter().for_each(|v| v.set_paintable(p.paintable().as_ref()));
         });
         place(b.upcast_ref(), i);
-        let targets = if *file == now { [vec![pic], previews.clone()].concat() } else { vec![pic] };
+        let targets = if Some(file) == now.as_ref() { [vec![pic], previews.clone()].concat() } else { vec![pic] };
         jobs.push((file.clone(), targets));
     }
 
@@ -201,11 +237,11 @@ fn wallpapers(app: &Rc<App>, grid: &gtk::Grid, previews: Vec<gtk::Picture>) {
     let b = gtk::Button::builder().child(&plus).css_classes(["set-plus"]).height_request(px(94)).build();
     let (a, g) = (app.clone(), grid.clone());
     b.connect_clicked(move |_| {
-        let (a, g, views) = (a.clone(), g.clone(), previews.clone());
+        let (a, g, views, reset) = (a.clone(), g.clone(), previews.clone(), reset.clone());
         glib::spawn_future_local(async move {
             if let Some(f) = ask_file(&a.window).await {
-                a.save("fundo", "imagem", &f.to_string_lossy());
-                wallpapers(&a, &g, views);
+                a.save("fundo", key, &f.to_string_lossy());
+                wallpaper_grid(&a, &g, views, key, reset);
             }
         });
     });

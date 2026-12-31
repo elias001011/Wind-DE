@@ -3721,3 +3721,9 @@ msgstr "Move forward"
 
 msgid "Não consegui usar essa imagem"
 msgstr "Could not use this image"
+
+msgid "Tela de bloqueio"
+msgstr "Lock screen"
+
+msgid "Usar fundo da área de trabalho"
+msgstr "Use desktop wallpaper"

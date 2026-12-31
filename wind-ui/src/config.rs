@@ -37,6 +37,15 @@ pub struct Look {
     /// Sombra em volta das janelas.
     pub shadows: bool,
     pub wallpaper: PathBuf,
+    /// Fundo da tela de bloqueio; vazio mantém o da área de trabalho.
+    pub lock_wallpaper: Option<PathBuf>,
+}
+
+impl Look {
+    /// Uma imagem removida do disco não deixa o bloqueio sem o fundo de antes.
+    pub fn lock_wallpaper(&self) -> &std::path::Path {
+        self.lock_wallpaper.as_deref().filter(|p| p.is_file()).unwrap_or(&self.wallpaper)
+    }
 }
 
 /// Letra da Wind.
@@ -75,6 +84,7 @@ pub fn look(kf: Option<&glib::KeyFile>) -> Look {
         still: kf.boolean("acessibilidade", "sem_animacoes").unwrap_or(false),
         shadows: kf.boolean("janelas", "sombra").unwrap_or(true),
         wallpaper: text("fundo", "imagem").map(PathBuf::from).unwrap_or_else(default_wallpaper),
+        lock_wallpaper: text("fundo", "bloqueio").map(PathBuf::from),
     }
 }
 

@@ -356,7 +356,7 @@ pub fn run() -> glib::ExitCode {
         who: Cell::new(0),
         which: Cell::new(0),
         clock: Clock::default(),
-        wallpaper: Some(look.wallpaper).filter(|w| w.is_file()),
+        wallpaper: Some(look.lock_wallpaper().to_path_buf()).filter(|w| w.is_file()),
         front: RefCell::default(),
         name: gtk::Label::builder().css_classes(["lock-name"]).build(),
         session_name: gtk::Label::new(None),
