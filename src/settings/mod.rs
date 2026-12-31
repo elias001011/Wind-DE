@@ -381,5 +381,27 @@ pub fn range(
     key: &'static str,
 ) -> gtk::Box {
     let a = app.clone();
-    pieces::range(icon, title, now, between, step, show, move |v| a.save(group, key, &v.to_string()))
+    let line = pieces::range(icon, title, now, between, step, show, move |v| a.save(group, key, &v.to_string()));
+    if let Some(normal) = factory_range(group, key)
+        && let Some(scale) = find::<gtk::Scale>(line.upcast_ref())
+    {
+        pieces::mark_default(&scale, normal as f64);
+    }
+    line
+}
+
+/// Valores de fábrica, os mesmos usados quando falta a preferência no arquivo.
+fn factory_range(group: &str, key: &str) -> Option<i32> {
+    use crate::config::{Bar, Input};
+    Some(match (group, key) {
+        ("dock", "tamanho") => Bar::default().size,
+        ("dock", "transparencia") => Bar::default().clear,
+        ("teclado e mouse", "repeticao_velocidade") => Input::default().repeat_rate,
+        ("teclado e mouse", "repeticao_espera") => Input::default().repeat_delay,
+        ("teclado e mouse", "touchpad_rolagem_velocidade") => Input::default().scroll,
+        ("teclado e mouse", "clique_duplo") => Input::default().double_click,
+        ("luz_noturna", "cor") => 4000,
+        ("janelas", "espaco") => 0,
+        _ => return None,
+    })
 }

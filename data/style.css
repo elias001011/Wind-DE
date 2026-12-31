@@ -203,6 +203,11 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .slider-row scale > trough > highlight { all: unset; min-height: 9px; min-width: 4.5px; margin-left: -4.5px; border-radius: 99px 0 0 99px; background-color: var(--w-accent); }
 .slider-row scale > trough > slider { all: unset; margin: 0 -4.5px; min-width: 9px; min-height: 9px; border-radius: 99px; background-color: var(--w-accent); }
 .slider-row scale:focus-visible > trough { outline: 2px solid var(--w-accent); outline-offset: 3px; }
+/* A marca usa o próprio intervalo da escala, inclusive em valores fora do meio. */
+.slider-row scale.factory-mark > marks > mark > indicator {
+  min-width: 2px; min-height: 7px; background-color: var(--w-dim); border-radius: 1px;
+}
+.slider-row scale.factory-mark > marks { margin-top: -8px; }
 
 .tile { border-radius: 99px; min-height: 48px; background-color: var(--w-up); }
 .tile.on { background-color: var(--w-accent); color: var(--w-on-accent); }

@@ -408,10 +408,17 @@ fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'sta
     show(&pop, anchor);
 }
 
+/// Traço discreto na posição do valor de fábrica, sem alterar o valor atual.
+pub fn mark_default(scale: &gtk::Scale, value: f64) {
+    scale.add_mark(value, gtk::PositionType::Bottom, None);
+    scale.add_css_class("factory-mark");
+}
+
 /// Linha com barra deslizante. `f` recebe o valor quando a mão para.
 pub fn slider(title: &str, value: f64, f: impl Fn(f64) + 'static) -> gtk::Box {
     let s = gtk::Scale::builder().orientation(gtk::Orientation::Horizontal).draw_value(false).width_request(px(220)).build();
     s.set_range(-1.0, 1.0);
+    mark_default(&s, 0.0);
     s.set_increments(0.1, 0.25);
     s.set_value(value);
     s.add_css_class("set-scale");
