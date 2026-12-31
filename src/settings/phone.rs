@@ -22,6 +22,7 @@ struct Page {
     waiting: Cell<bool>,
     /// Não repete o que a própria página acabou de mudar na chave.
     quiet: Cell<bool>,
+    changing: Cell<bool>,
 }
 
 pub fn build(app: &Rc<App>) -> gtk::Widget {
@@ -30,11 +31,14 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
         let weak = weak.clone();
         let detail = tr("Avisos, arquivos, música e copiar e colar entre os dois, pelo KDE Connect.");
         let switch = switch_with(Some("phone"), tr("Conectar o celular"), detail, phone::on(&app.config), move |on| {
-            if let Some(me) = weak.upgrade().filter(|m| !m.quiet.get()) {
+            if let Some(me) = weak.upgrade().filter(|m| !m.quiet.get() && !m.changing.replace(true)) {
+                me.switch.set_sensitive(false);
                 glib::spawn_future_local(async move {
                     phone::set(&me.app.config, on).await;
                     me.app.reload();
                     me.fill().await;
+                    me.changing.set(false);
+                    me.switch.set_sensitive(true);
                 });
             }
         });
@@ -46,6 +50,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             watches: RefCell::default(),
             waiting: Cell::default(),
             quiet: Cell::default(),
+            changing: Cell::default(),
         }
     });
     let card = Card::new();
@@ -73,14 +78,16 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
 impl Page {
     /// Os avisos chegam em pedaços.
     fn changed(self: &Rc<Self>) {
-        if self.waiting.replace(true) {
+        if self.changing.get() || self.waiting.replace(true) {
             return;
         }
         let me = self.clone();
         glib::spawn_future_local(async move {
             glib::timeout_future(Duration::from_millis(250)).await;
             me.waiting.set(false);
-            me.fill().await;
+            if !me.changing.get() && me.list.is_mapped() {
+                me.fill().await;
+            }
         });
     }
 
