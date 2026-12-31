@@ -406,6 +406,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn temporary_vpn_key_is_removed_when_import_aborts() {
+        let dir = std::env::temp_dir().join(format!("wind-vpn-test-{}", glib::uuid_string_random()));
+        std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        let file = dir.join("test.conf");
+        std::fs::write(&file, "test only").unwrap();
+        drop(TempVpn(dir.clone()));
+        assert!(!dir.exists());
+    }
+
+    #[test]
     fn tells_the_files_apart() {
         assert_eq!(kind("[Interface]\nPrivateKey = x\n[Peer]\n"), Some(Kind::WireGuard));
         assert_eq!(kind("client\ndev tun\nremote vpn.exemplo.com 1194\n"), Some(Kind::OpenVpn));
