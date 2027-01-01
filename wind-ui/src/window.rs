@@ -29,6 +29,8 @@ pub fn resize(window: &gtk::ApplicationWindow, (width, height): (i32, i32)) {
 /// Título na moldura e o conteúdo embaixo, na mesma coluna das Configurações.
 pub fn page(window: &gtk::ApplicationWindow, title: &str, content: &impl IsA<gtk::Widget>) -> gtk::Overlay {
     window.set_title(Some(title));
+    // Sem um título dentro da página, o espaço do alto vem daqui.
+    content.add_css_class("set-alone");
     let scroll = scroll(content);
     scroll.set_vexpand(true);
     with_buttons(window, &scroll)

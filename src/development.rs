@@ -523,7 +523,7 @@ struct Page {
 }
 
 fn button(text: &str) -> gtk::Button {
-    gtk::Button::builder().label(text).css_classes(["pill-button"]).build()
+    gtk::Button::builder().label(text).css_classes(["pill-button"]).valign(gtk::Align::Center).build()
 }
 
 pub fn run() -> glib::ExitCode {
@@ -541,9 +541,8 @@ impl Page {
     fn new(app: &gtk::Application) {
         let w = window::new(app, tr("Ambientes de programação"), (px(690), px(700)));
         let root = pieces::page();
-        root.append(&pieces::head(tr("Ambientes de programação")));
         root.append(&crate::ui::note(tr("Cada ambiente tem dependências e pasta pessoal separadas. O Distrobox tem acesso aos seus arquivos e não é uma barreira de segurança.")));
-        let controls = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(12)).build();
+        let controls = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
         root.append(&controls);
         let store = Store::new();
         let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(10)).build();
@@ -609,7 +608,8 @@ impl Page {
             let card = pieces::Card::new();
             let kind = gtk::DropDown::from_strings(&["Node.js", "Python", "Flutter"]);
             card.add(&pieces::row(None, tr("Ferramentas"), "", Some(kind.upcast_ref())));
-            let name = gtk::Entry::builder().placeholder_text(tr("Nome do projeto")).max_length(80).hexpand(true).build();
+            let name = gtk::Entry::builder().placeholder_text(tr("Nome do projeto")).max_length(80).width_chars(30)
+                .css_classes(["set-entry"]).valign(gtk::Align::Center).build();
             name.update_property(&[gtk::accessible::Property::Label(tr("Nome do projeto"))]);
             card.add(&pieces::row(None, tr("Nome"), "", Some(name.upcast_ref())));
             let choose = button(tr("Escolher pasta"));
