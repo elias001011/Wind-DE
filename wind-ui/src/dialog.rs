@@ -3,7 +3,7 @@
 
 use crate::i18n::tr;
 use crate::icon::Icon;
-use crate::pieces::{check, label};
+use crate::pieces::{check, label, skip_still_areas};
 use crate::style::{px, screen};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -117,6 +117,7 @@ impl Dialog {
         buttons.append(&yes);
         panel.append(&buttons);
         window.set_child(Some(&panel));
+        skip_still_areas(&window);
         Dialog { window, lines: labels, note, no, yes }
     }
 

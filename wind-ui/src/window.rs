@@ -88,6 +88,7 @@ impl Titlebar {
         let buttons = Buttons::with_controls(window, controls);
         buttons.0.set_valign(gtk::Align::Center);
         window.set_titlebar(Some(&handle));
+        crate::pieces::skip_still_areas(window);
         let bar = Self { root, buttons };
         bar.place(crate::config::left_buttons());
         bar

@@ -543,6 +543,13 @@ impl Notices {
         let corner = gtk::Overlay::builder().child(&when).build();
         corner.add_overlay(&close);
         corner.set_measure_overlay(&close, false);
+        // Com o teclado no botão, a hora dá o lugar a ele, como com o mouse em cima.
+        let time = when.downgrade();
+        close.connect_state_flags_changed(move |b, _| {
+            if let Some(t) = time.upgrade() {
+                t.set_opacity(if b.state_flags().contains(gtk::StateFlags::FOCUS_VISIBLE) { 0.0 } else { 1.0 });
+            }
+        });
         head.append(&corner);
         texts.append(&head);
         if !n.body.is_empty() {

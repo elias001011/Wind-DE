@@ -533,6 +533,11 @@ impl Areas {
         let areas = places.shown();
         let all = self.dock.all_windows();
 
+        // Uma janela que muda de título refaz a tela: o teclado continua na busca ou na área em que estava.
+        let buttons = || std::iter::successors(self.strip.first_child(), |b| b.next_sibling()).enumerate();
+        let current = || buttons().find(|(_, b)| b.has_css_class("active")).map(|(i, _)| i);
+        let (was, on_area) = (current(), buttons().find(|(_, b)| b.has_focus()).map(|(i, _)| i));
+        let on_search = self.middle.next_sibling().is_some_and(|p| p.has_focus());
         ui::clear(&self.strip);
         let many = self.config.get().windows.use_areas;
         self.strip.set_visible(many);
@@ -573,7 +578,8 @@ impl Areas {
             }
             self.middle.append(&row);
         }
-        if let Some(b) = focus {
+        let area = on_area.filter(|_| was == current()).and_then(|at| buttons().nth(at)).map(|(_, b)| b);
+        if let Some(b) = area.or(focus.map(|b| b.upcast())).filter(|_| !on_search) {
             b.grab_focus();
         }
     }

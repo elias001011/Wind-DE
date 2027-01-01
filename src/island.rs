@@ -1513,6 +1513,8 @@ impl Island {
         if *self.shown.borrow() == now {
             return;
         }
+        // Refazer a grade tira o foco do botão em que o teclado estava.
+        let focused = GtkWindowExt::focus(&self.popup.window).filter(|f| f.is_ancestor(&self.grid));
         // Quem saiu da página não deixa a gaveta aberta ou o pareamento sem dono.
         for id in ["wifi", "bluetooth", "energy", "vpn"] {
             let tile = match id {
@@ -1546,6 +1548,9 @@ impl Island {
             pair.iter().filter_map(|&id| tile(id)).for_each(|t| row.append(&t));
             self.grid.append(&row);
             pair.iter().flat_map(|&id| pages(id)).for_each(|p| self.grid.append(&p.root));
+        }
+        if let Some(f) = focused.filter(|f| f.is_ancestor(&self.grid)) {
+            f.grab_focus();
         }
         self.shown.replace(now);
     }

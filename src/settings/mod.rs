@@ -131,7 +131,12 @@ impl App {
         let root = gtk::Box::builder().build();
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["set-side"]).width_request(px(241)).build();
         side.set_margin_top(px(14));
-        let nav = gtk::ListBox::builder().css_classes(["set-nav"]).selection_mode(gtk::SelectionMode::Browse).build();
+        // As setas andam pela lista, e o Tab vai dela para a página aberta.
+        let nav = gtk::ListBox::builder()
+            .css_classes(["set-nav"])
+            .selection_mode(gtk::SelectionMode::Browse)
+            .tab_behavior(gtk::ListTabBehavior::Item)
+            .build();
         let badge = gtk::Label::builder().css_classes(["set-badge"]).valign(gtk::Align::Center).visible(false).build();
         for p in &PAGES {
             let line = gtk::Box::builder().spacing(px(12)).build();

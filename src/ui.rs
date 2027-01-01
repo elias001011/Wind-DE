@@ -412,6 +412,7 @@ impl Popup {
             home: Rc::default(),
         };
         POPUPS.with_borrow_mut(|all| all.push(p.clone()));
+        wind_ui::pieces::skip_still_areas(&p.window);
 
         let click = gtk::GestureClick::builder().button(0).build();
         let me = p.clone();
@@ -589,6 +590,10 @@ impl Popup {
         self.place();
         self.rise.show_up();
         self.window.present();
+        // Aberto pelo teclado a partir da dock ou da ilha, o foco já aparece.
+        if BAR_FOCUS.get() {
+            GtkWindowExt::set_focus_visible(&self.window, true);
+        }
         // Depois de aparecer, para o foco no campo de busca valer.
         self.notify();
         busy_changed();

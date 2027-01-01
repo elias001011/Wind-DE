@@ -240,6 +240,7 @@ impl Menu {
         let list_view = gtk::ListView::builder()
             .model(&gtk::NoSelection::new(Some(list.clone())))
             .single_click_activate(true)
+            .tab_behavior(gtk::ListTabBehavior::Item)
             .css_classes(["apps"])
             .build();
         all.append(
@@ -255,7 +256,12 @@ impl Menu {
         // Resultados da busca.
         let results = gio::ListStore::new::<glib::BoxedAnyObject>();
         let selection = gtk::SingleSelection::builder().model(&results).autoselect(false).can_unselect(true).build();
-        let results_view = gtk::ListView::builder().model(&selection).single_click_activate(true).css_classes(["apps", "results"]).build();
+        let results_view = gtk::ListView::builder()
+            .model(&selection)
+            .single_click_activate(true)
+            .tab_behavior(gtk::ListTabBehavior::Item)
+            .css_classes(["apps", "results"])
+            .build();
         stack.add_named(
             &gtk::ScrolledWindow::builder().overlay_scrolling(false).child(&results_view).hscrollbar_policy(gtk::PolicyType::Never).build(),
             Some("results"),
@@ -421,12 +427,31 @@ impl Menu {
                 _ => return glib::Propagation::Proceed,
             };
             if me.stack.visible_child_name().as_deref() != Some("results") {
-                return glib::Propagation::Proceed;
+                // Do campo, a seta desce para o primeiro favorito, e não para o que ficou embaixo do meio do campo.
+                let first = me.favorites.child_at(0, 0).filter(|b| step > 0 && b.is_focusable() && b.is_mapped());
+                return if first.is_some_and(|b| b.grab_focus()) { glib::Propagation::Stop } else { glib::Propagation::Proceed };
             }
             me.move_selection(step);
             glib::Propagation::Stop
         });
         self.entry.add_controller(keys);
+
+        // Na última linha incompleta, descer por uma coluna vazia leva ao último favorito em vez de pular a linha.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let grid = self.favorites.downgrade();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            let Some(grid) = grid.upgrade().filter(|_| key == gdk::Key::Down) else { return glib::Propagation::Proceed };
+            let Some((column, row, ..)) = grid.focus_child().map(|c| grid.query_child(&c)) else { return glib::Propagation::Proceed };
+            if grid.child_at(column, row + 1).is_some() {
+                return glib::Propagation::Proceed;
+            }
+            match (0..column).rev().find_map(|c| grid.child_at(c, row + 1)) {
+                Some(last) if last.grab_focus() => glib::Propagation::Stop,
+                _ => glib::Propagation::Proceed,
+            }
+        });
+        self.favorites.add_controller(keys);
 
         // Digitar vale como busca mesmo com o foco em outro lugar do menu.
         let keys = gtk::EventControllerKey::new();

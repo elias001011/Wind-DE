@@ -27,6 +27,32 @@ fn set_value(l: &gtk::Label, value: &str) {
     l.set_label(value);
 }
 
+/// Passa adiante o foco que o Tab deixa em uma área de rolagem sem o que rolar: ali ele não aparece e não serve para nada.
+pub fn skip_still_areas(window: &impl IsA<gtk::Window>) {
+    window.connect_focus_widget_notify(|w| {
+        let still = |w: &gtk::Window| {
+            let area = GtkWindowExt::focus(w).and_downcast::<gtk::ScrolledWindow>()?;
+            let a = area.vadjustment();
+            (a.upper() <= a.page_size() + 1.0).then_some(area)
+        };
+        let w = w.upcast_ref::<gtk::Window>();
+        if still(w).is_none() {
+            return;
+        }
+        let keyboard = RootExt::display(w).default_seat().and_then(|s| s.keyboard());
+        let back = keyboard.is_some_and(|k| k.modifier_state().contains(gdk::ModifierType::SHIFT_MASK));
+        let w = w.downgrade();
+        glib::idle_add_local_once(move || {
+            let Some(w) = w.upgrade() else { return };
+            if let Some(area) = still(&w) {
+                let shown = w.gets_focus_visible();
+                area.emit_move_focus(if back { gtk::DirectionType::TabBackward } else { gtk::DirectionType::TabForward });
+                w.set_focus_visible(shown);
+            }
+        });
+    });
+}
+
 /// Texto que quebra a linha em vez de alargar a janela.
 pub fn wrapped(text: &str, class: &str) -> gtk::Label {
     let l = label(text, class);
@@ -362,6 +388,10 @@ fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'sta
         .propagate_natural_width(true)
         .max_content_height(px(420))
         .build();
+    if options.len() > 12 {
+        // Sempre à mostra, a barra entra na conta da largura, e as linhas não passam por baixo dela.
+        scroll.set_vscrollbar_policy(gtk::PolicyType::Always);
+    }
     let pop = gtk::Popover::builder().child(&scroll).has_arrow(false).css_classes(["wind-menu"]).build();
     // Sem isto, o "crescer" das opções chega até a linha e empurra o valor dela.
     pop.set_hexpand(false);
@@ -374,6 +404,10 @@ fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'sta
         let line = gtk::Box::builder().spacing(px(24)).build();
         let l = label(&text, "menu-text");
         l.set_hexpand(true);
+        // Inteira mesmo quando a lista rola e a barra toma parte da largura.
+        if text.chars().count() <= 40 {
+            l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        }
         line.append(&l);
         let check = Icon::new("check", px(16));
         check.set_opacity(if now { 1.0 } else { 0.0 });
@@ -395,13 +429,26 @@ fn choose(anchor: &gtk::Box, options: Options, pick: impl Fn(usize, &str) + 'sta
         }
         list.append(&b);
     }
-    // Abre com o foco na opção atual.
+    // Abre com o foco na opção atual, que fica à vista. Só dá para medir depois que a lista aparece.
     pop.connect_map(move |_| {
         if let Some(b) = current.clone() {
             glib::idle_add_local_once(move || {
                 if b.is_mapped() {
                     b.grab_focus();
                 }
+            });
+        }
+        if let Some(b) = &current {
+            let frames = Cell::new(0);
+            b.add_tick_callback(move |b, _| {
+                frames.set(frames.get() + 1);
+                if frames.get() < 3 {
+                    return glib::ControlFlow::Continue;
+                }
+                if let Some(v) = b.ancestor(gtk::Viewport::static_type()).and_downcast::<gtk::Viewport>() {
+                    v.scroll_to(b, None);
+                }
+                glib::ControlFlow::Break
             });
         }
     });
