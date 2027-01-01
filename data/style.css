@@ -229,7 +229,7 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 .drawer .dim { margin: 4px 12px 8px; }
 .turns.open > * { transform: rotate(90deg); }
 .tile-title { font-size: 15px; }
-.tile-edit { min-height: 30px; padding: 0 9px; }
+.wind-popup .tile-edit { min-height: 30px; padding: 0 12px; margin-right: -12px; }
 .tile-edit-row { min-height: 34px; padding: 0 5px 0 10px; border-radius: 12px; background: var(--w-up); }
 .tile-subtitle { font-size: 12px; font-weight: 400; opacity: 0.85; }
 .tile.on .tile-subtitle { opacity: 1; }
