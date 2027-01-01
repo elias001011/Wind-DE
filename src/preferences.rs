@@ -266,7 +266,9 @@ fn desktop(value: &str) -> bool {
     value.len() <= 255
         && value.len() > ".desktop".len()
         && value.ends_with(".desktop")
-        && value.chars().all(|c| c.is_ascii_alphanumeric() || "._-+@".contains(c))
+        // A Steam cria "Counter-Strike 2.desktop". Só não vale o que separaria a lista ou viraria um caminho.
+        && !value.starts_with('.')
+        && value.chars().all(|c| !c.is_control() && !"/;\\".contains(c))
 }
 
 fn list(value: &str, maximum: usize, valid: impl Fn(&str) -> bool) -> bool {
@@ -514,6 +516,16 @@ mod tests {
         assert!(p.entries.iter().any(|e| e.group == "energia" && e.key == "porcentagem_ilha"));
         assert!(!p.entries.iter().any(|e| e.key == "suspender_minutos"));
         assert_eq!(page_of("energia", "porcentagem_ilha"), Some("energia"));
+    }
+
+    #[test]
+    fn pinned_apps_may_have_spaces_and_accents_but_not_paths() {
+        for id in ["Counter-Strike 2.desktop", "Café.desktop", "steam.desktop"] {
+            assert!(Portable::from_file(&file(""), false, &[id.to_string()]).is_ok(), "{id}");
+        }
+        for id in ["../x.desktop", "a;b.desktop", ".desktop", "a\nb.desktop"] {
+            assert!(!desktop(id), "{id}");
+        }
     }
 
     #[test]
