@@ -30,8 +30,6 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     copy.set_tooltip_text(Some(tr("Copia esta lista, para mandar a alguém que esteja ajudando")));
     brand.append(&copy);
     root.append(&brand);
-    root.append(&head(tr("Preferências portáteis")));
-    root.append(&portable(app));
 
     let parts = page();
     root.append(&parts);
@@ -53,6 +51,8 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
             parts.append(&card.0);
         }
         copy.set_sensitive(true);
+        parts.append(&head(tr("Preferências portáteis")));
+        parts.append(&portable(&app));
         parts.append(&head(tr("Software livre")));
         let card = Card::new();
         let code = action(tr("Abrir"));
@@ -102,11 +102,10 @@ fn portable(app: &Rc<App>) -> gtk::Box {
         tr("Dock, tema, atalhos e botões do painel em um arquivo para usar em outra Wind."),
         Some(export.upcast_ref()),
     ));
-    let commands = gtk::CheckButton::builder().label(tr("Incluir atalhos de comando personalizados")).build();
-    commands.set_margin_start(px(20));
-    commands.set_margin_end(px(20));
-    commands.set_margin_bottom(px(12));
-    card.add(&commands);
+    let commands = gtk::Switch::builder().valign(gtk::Align::Center).build();
+    let title = tr("Incluir atalhos de comando personalizados");
+    commands.update_property(&[gtk::accessible::Property::Label(title)]);
+    card.add(&row(Some("terminal"), title, "", Some(commands.upcast_ref())));
     card.add(&row(
         Some("download"),
         tr("Importar preferências"),
