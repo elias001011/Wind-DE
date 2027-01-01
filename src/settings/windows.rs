@@ -14,6 +14,8 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     let card = Card::new();
     card.add(&toggle(app, "split", tr("Encaixar ao arrastar para o canto"), "", w.snap, "janelas", "encaixar"));
     card.add(&toggle(app, "expand", tr("Maximizar ao arrastar para cima"), "", w.maximize, "janelas", "maximizar"));
+    let hint = tr("Ao soltar uma janela na borda de cima, aparece uma lingueta com os jeitos de dividir a tela.");
+    card.add(&toggle(app, "layers", tr("Oferecer os layouts no alto"), hint, w.offer, "janelas", "oferecer_layouts"));
     card.add(&range(app, "gap", tr("Espaço entre janelas"), w.gap, Windows::GAP, 2, |v| format!("{v} px"), "janelas", "espaco"));
     let sides = &[(false, "false", "Direita"), (true, "true", "Esquerda")];
     card.add(&pick(app, "window", tr("Lado dos botões"), sides, w.left_buttons, "janelas", "botoes_a_esquerda"));

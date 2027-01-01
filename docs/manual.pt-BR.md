@@ -66,7 +66,7 @@ Estes são os de fábrica. Em Configurações, **Teclado e mouse**, **Atalhos**,
 | Shift + Print ou Super + Shift + S | O mesmo, já com uma área |
 | Ctrl + Print | Foto da tela inteira, na hora |
 
-Já arrastando uma janela pela barra de título, segure Shift para usar a prévia de regiões do próprio labwc e solte para encaixar na região marcada. Arrastar para a borda de cima continua maximizando. O seletor de layouts fica disponível com Super + Z ou o botão direito no maximizar: durante o arraste o labwc é quem trata o ponteiro, sem entregar à interface um evento de arrastar janelas.
+Já arrastando uma janela pela barra de título, segure Shift para usar a prévia de regiões do próprio labwc e solte para encaixar na região marcada. Arrastar para a borda de cima continua maximizando e, ao soltar, uma lingueta aparece ali por uns segundos: puxe o ponteiro para ela, ou clique, e a barra de layouts desce. Ela só vem depois de soltar porque durante o arraste o labwc trata o ponteiro sozinho, sem avisar a interface. Super + Z e o botão direito no maximizar abrem a mesma barra, e a lingueta se desliga em Configurações, Janelas.
 
 Use Tab ou as setas e Enter para navegar pela dock e ilha depois de Super + T ou Super + B; Esc devolve o teclado à janela. Em Configurações, F6 alterna entre a lista de páginas e o conteúdo.
 
@@ -200,6 +200,8 @@ web=https://www.google.com/search?q=%s
 [janelas]
 encaixar=true
 maximizar=true
+# a lingueta dos layouts, depois de soltar no alto
+oferecer_layouts=true
 espaco=8
 botoes_a_esquerda=false
 foco_segue_o_mouse=false

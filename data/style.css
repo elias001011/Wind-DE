@@ -556,6 +556,11 @@ tooltip label { color: var(--w-fg); padding: 1px 3px; }
 .wind-popup button.area-search:hover { background-color: var(--w-touch); }
 
 /* Layouts de janela. */
+/* Sem nada pintado, o GTK não entrega a faixa ao compositor, e ela não percebe o mouse. */
+.layout-offer { background-color: rgba(0, 0, 0, 0.01); }
+.wind-popup button.layout-tab { min-width: 0; min-height: 0; padding: 0 16px; border-radius: 0 0 16px 16px; background-color: var(--w-bg); color: var(--w-fg); box-shadow: inset 0 -1px 0 0 var(--w-edge), 0 3px 14px rgba(0, 0, 0, 0.26); }
+.layout-tab > .layout { border-spacing: 2px; }
+.layout-tab .layout-part { min-width: 13px; min-height: 14px; border-radius: 3px; background-color: var(--w-dim); }
 .layout-bar {
   padding: 5px;
   border-radius: 16px;

@@ -11,6 +11,7 @@ use crate::ui::{self, Popup, px};
 use crate::{shots, wl};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 use std::fmt::Write;
 use std::rc::Rc;
@@ -442,6 +443,157 @@ impl Layouts {
             }
         });
         b
+    }
+}
+
+/// Quanto a lingueta espera por alguém antes de sumir, e quanto o compositor tem para dizer onde está o ponteiro.
+const WAIT: Duration = Duration::from_millis(3500);
+const PROBE: Duration = Duration::from_millis(700);
+/// Altura da lingueta, e a parte do alto em que o ponteiro está quando a janela é solta ali.
+const TAB: i32 = 34;
+const EDGE: f64 = 12.0;
+
+/// A lingueta que oferece os layouts depois que uma janela é levada até o alto da tela.
+///
+/// Enquanto a janela é arrastada o compositor fica com o mouse só para ele e não avisa ninguém. O que dá para ver é o fim:
+/// a janela acabou de ser maximizada e o ponteiro está na borda de cima. Maximizar pelo botão ou pelo teclado não passa
+/// por ali. Nada fica ligado: a janela desta peça só existe entre a soltura e a resposta.
+pub struct Offer {
+    app: gtk::Application,
+    config: Config,
+    dock: Rc<Dock>,
+    open: Box<dyn Fn()>,
+    /// Janelas que não estavam maximizadas da última vez.
+    loose: RefCell<Vec<u32>>,
+    window: RefCell<Option<gtk::ApplicationWindow>>,
+}
+
+impl Offer {
+    pub fn new(app: &gtk::Application, config: Config, dock: Rc<Dock>, open: impl Fn() + 'static) -> Rc<Self> {
+        let me = Rc::new(Offer { app: app.clone(), config, dock, open: Box::new(open), loose: RefCell::default(), window: RefCell::default() });
+        let weak = Rc::downgrade(&me);
+        me.dock.on_windows(move || {
+            if let Some(me) = weak.upgrade() {
+                me.look();
+            }
+        });
+        me
+    }
+
+    fn look(self: &Rc<Self>) {
+        let all = self.dock.all_windows();
+        let now = all.iter().find(|(id, _, w)| w.active && w.maximized && !w.fullscreen && self.loose.borrow().contains(id));
+        let now = now.map(|(_, _, w)| w.clone());
+        self.loose.replace(all.iter().filter(|(_, _, w)| !w.maximized && !w.fullscreen).map(|(id, ..)| *id).collect());
+        let w = self.config.get().windows;
+        match now {
+            Some(window) if w.snap && w.maximize && w.offer => self.probe(&window),
+            // A janela voltou ao tamanho de antes, ou outra veio para a frente.
+            None if !all.iter().any(|(_, _, w)| w.active && w.maximized) => self.close(),
+            _ => {}
+        }
+    }
+
+    fn close(&self) {
+        if let Some(w) = self.window.take() {
+            w.destroy();
+        }
+    }
+
+    fn close_in(self: &Rc<Self>, w: &gtk::ApplicationWindow, time: Duration, still: impl Fn() -> bool + 'static) {
+        let (me, w) = (Rc::downgrade(self), w.downgrade());
+        glib::timeout_add_local_once(time, move || {
+            if let (Some(me), Some(w)) = (me.upgrade(), w.upgrade())
+                && me.window.borrow().as_ref() == Some(&w)
+                && still()
+            {
+                me.close();
+            }
+        });
+    }
+
+    /// Uma faixa transparente no alto descobre se o ponteiro está lá. Se estiver, a lingueta aparece nela.
+    fn probe(self: &Rc<Self>, window: &wl::Window) {
+        self.close();
+        let w = gtk::ApplicationWindow::builder().application(&self.app).css_classes(["wind-popup"]).build();
+        w.init_layer_shell();
+        w.set_namespace(Some("wind-oferta"));
+        w.set_layer(Layer::Overlay);
+        w.set_keyboard_mode(KeyboardMode::None);
+        w.set_exclusive_zone(-1);
+        for e in [Edge::Top, Edge::Left, Edge::Right] {
+            w.set_anchor(e, true);
+        }
+        let monitors = gdk::Display::default().map(|d| d.monitors());
+        let home = monitors.and_then(|m| m.iter::<gdk::Monitor>().flatten().find(|m| m.connector().is_some_and(|c| c == window.output)));
+        w.set_monitor(home.as_ref());
+
+        // O desenho de um dos layouts, pequeno.
+        let parts = gtk::Box::builder().css_classes(["layout"]).halign(gtk::Align::Center).valign(gtk::Align::Center).spacing(2).build();
+        for _ in 0..3 {
+            parts.append(&gtk::Box::builder().css_classes(["layout-part"]).build());
+        }
+        let tab = gtk::Button::builder().child(&parts).css_classes(["layout-tab"]).halign(gtk::Align::Center).valign(gtk::Align::Start).build();
+        tab.set_size_request(px(96), px(TAB));
+        tab.set_opacity(0.0);
+        tab.update_property(&[gtk::accessible::Property::Label(tr("Layouts de janela"))]);
+        let strip = gtk::CenterBox::builder().css_classes(["layout-offer"]).hexpand(true).height_request(px(TAB)).build();
+        strip.set_center_widget(Some(&tab));
+        w.set_child(Some(&strip));
+
+        let here = Rc::new(Cell::new(false));
+        let over = gtk::EventControllerMotion::new();
+        let (weak, win, t, seen) = (Rc::downgrade(self), w.downgrade(), tab.clone(), here.clone());
+        over.connect_enter(move |_, _, y| {
+            let (Some(me), Some(w)) = (weak.upgrade(), win.upgrade()) else { return };
+            if y > EDGE || seen.replace(true) {
+                return;
+            }
+            t.set_opacity(1.0);
+            // O resto da faixa deixa o mouse passar para a janela de baixo.
+            if let (Some(s), Some(b)) = (w.surface(), t.compute_bounds(&w)) {
+                let area = gtk::cairo::RectangleInt::new(b.x() as i32, 0, b.width() as i32, b.height() as i32);
+                s.set_input_region(Some(&gtk::cairo::Region::create_rectangle(&area)));
+            }
+            me.close_in(&w, WAIT, || true);
+        });
+        strip.add_controller(over);
+        // Puxar o ponteiro para dentro dela já abre. Parado na borda, onde a janela foi solta, ainda não.
+        let inside = gtk::EventControllerMotion::new();
+        let (weak, seen) = (Rc::downgrade(self), here.clone());
+        inside.connect_motion(move |_, _, y| {
+            if let Some(me) = weak.upgrade().filter(|_| seen.get() && y > EDGE) {
+                // Fora do evento: quem o recebe deixa de existir aqui.
+                glib::idle_add_local_once(move || me.accept());
+            }
+        });
+        tab.add_controller(inside);
+        let weak = Rc::downgrade(self);
+        tab.connect_clicked(move |_| {
+            if let Some(me) = weak.upgrade() {
+                glib::idle_add_local_once(move || me.accept());
+            }
+        });
+        w.present();
+        self.window.replace(Some(w.clone()));
+        // O compositor só confere quem está embaixo do ponteiro quando algo se move. Trazer para a frente a janela que já
+        // está nela não muda nada na tela e faz ele conferir, com a faixa já no lugar.
+        for wait in [60, 200] {
+            let (window, seen) = (window.clone(), here.clone());
+            glib::timeout_add_local_once(Duration::from_millis(wait), move || {
+                if !seen.get() {
+                    window.activate();
+                }
+            });
+        }
+        self.close_in(&w, PROBE, move || !here.get());
+    }
+
+    fn accept(&self) {
+        if self.window.borrow().is_some() {
+            self.close();
+            (self.open)();
+        }
     }
 }
 

@@ -81,6 +81,8 @@ pub struct Windows {
     pub snap: bool,
     /// Arrastar até o alto maximiza.
     pub maximize: bool,
+    /// Depois disso, uma lingueta no alto oferece os layouts.
+    pub offer: bool,
     pub gap: i32,
     pub use_areas: bool,
     pub icons: bool,
@@ -534,6 +536,7 @@ fn parse() -> Data {
         windows: Windows {
             snap: flag("janelas", "encaixar", true),
             maximize: flag("janelas", "maximizar", true),
+            offer: flag("janelas", "oferecer_layouts", true),
             gap: number("janelas", "espaco", 0, Windows::GAP),
             use_areas: flag("areas", "usar", true),
             icons: flag("area_de_trabalho", "icones", false),

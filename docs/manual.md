@@ -66,7 +66,7 @@ These are the factory ones. In Settings, **Keyboard and mouse**, **Shortcuts**, 
 | Shift + Print or Super + Shift + S | The same, with an area already picked |
 | Ctrl + Print | Photo of the whole screen, right away |
 
-With a window already being dragged by its title bar, press and hold Shift to use labwc's native region preview and release to snap to the highlighted region. Dragging a window to the upper edge still maximizes it. The interactive layout picker remains available with Super + Z or by right-clicking maximize: labwc handles pointer movement itself during a drag and does not send a window-drag event to the desktop.
+With a window already being dragged by its title bar, press and hold Shift to use labwc's native region preview and release to snap to the highlighted region. Dragging a window to the upper edge still maximizes it and, once you let go, a tab shows there for a few seconds: pull the pointer into it, or click it, and the layout bar comes down. It only comes after you let go because labwc handles the pointer by itself during a drag, without telling the desktop. Super + Z and right-clicking maximize open the same bar, and the tab can be turned off in Settings, Windows.
 
 Use Tab or the arrow keys and Enter to navigate the dock and island after Super + T or Super + B; Escape returns the keyboard to your window. In Settings, F6 moves between the page list and its content.
 
@@ -200,6 +200,8 @@ web=https://www.google.com/search?q=%s
 [janelas]
 encaixar=true
 maximizar=true
+# the layout tab, after dropping a window at the top
+oferecer_layouts=true
 espaco=8
 botoes_a_esquerda=false
 foco_segue_o_mouse=false

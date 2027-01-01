@@ -4348,3 +4348,9 @@ msgstr "Could not combine computer audio and microphone."
 
 msgid "Não consegui gravar sem mostrar o ponteiro."
 msgstr "Could not record without showing the pointer."
+
+msgid "Oferecer os layouts no alto"
+msgstr "Offer the layouts at the top"
+
+msgid "Ao soltar uma janela na borda de cima, aparece uma lingueta com os jeitos de dividir a tela."
+msgstr "Dropping a window on the top edge shows a tab with the ways to split the screen."

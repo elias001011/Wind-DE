@@ -553,8 +553,10 @@ fn start(app: &gtk::Application) {
     let layouts = {
         let (app, dock, config, screen) = (app.clone(), dock.clone(), config.clone(), screen.clone());
         let made = std::cell::OnceCell::<Rc<layouts::Layouts>>::new();
-        move || made.get_or_init(|| layouts::Layouts::new(&app, config.clone(), dock.clone(), screen.clone())).toggle()
+        Rc::new(move || made.get_or_init(|| layouts::Layouts::new(&app, config.clone(), dock.clone(), screen.clone())).toggle())
     };
+    let l = layouts.clone();
+    let offer = layouts::Offer::new(app, config.clone(), dock.clone(), move || l());
 
     let clips = clips::Clips::new(app, config.clone());
     let capture = capture::Capture::new(app, notices.clone(), clips.clone(), recorder, config.clone());
@@ -678,7 +680,7 @@ fn start(app: &gtk::Application) {
         ("area-proxima", Box::new(walk(true))),
         ("levar-anterior", Box::new(carry(false))),
         ("levar-proxima", Box::new(carry(true))),
-        ("layouts", Box::new(layouts)),
+        ("layouts", Box::new(move || layouts())),
         ("copiar", Box::new(move || clips.toggle())),
         (
             "super",
@@ -811,5 +813,5 @@ fn start(app: &gtk::Application) {
 
     // Vive enquanto a sessão existir, mesmo sem nenhuma janela visível.
     std::mem::forget(app.hold());
-    std::mem::forget((bars, apps_watch, icons));
+    std::mem::forget((bars, apps_watch, icons, offer));
 }
