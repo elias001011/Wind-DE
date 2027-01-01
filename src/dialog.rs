@@ -50,7 +50,7 @@ pub fn confirm(action: Action) {
 
 /// Pergunta um nome. O campo vem com `first` marcado, menos a terminação de um arquivo.
 pub async fn name(icon: &str, title: &str, label: &str, first: &str, yes: &str, good: fn(&str) -> bool) -> Option<String> {
-    let entry = gtk::Entry::builder().text(first).css_classes(["ask-field"]).build();
+    let entry = gtk::Entry::builder().text(first).placeholder_text(label).css_classes(["ask-field"]).build();
     entry.update_property(&[gtk::accessible::Property::Label(label)]);
     let d = Dialog::new("wind-nome", icon, title, &[], Some(entry.upcast_ref()), yes);
     let yes = d.yes.clone();
