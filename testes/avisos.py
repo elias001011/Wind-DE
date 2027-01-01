@@ -106,8 +106,17 @@ check("outro cliente não fecha aviso", ("NotificationClosed", a, 3) not in sign
 call("CloseNotification", GLib.Variant("(u)", (a,)))
 wait(0.3)
 check("fechar aviso é exclusivo de quem enviou", ("NotificationClosed", a, 3) in signals and ("NotificationClosed", a, 3) not in other_signals)
-call("CloseNotification", GLib.Variant("(u)", (b,)), other)
 other.close_sync(None)
+wait(0.2)
+check("outro programa não substitui aviso de quem já saiu", notify("Outro nome", replaces=b, app="outro") != b)
+check("o mesmo programa, aberto de novo, substitui", notify("De volta", replaces=b) == b)
+clear()
+ids = []
+for text in ("10%", "20%", "30%"):
+    extra = ["-r", ids[-1]] if ids else []
+    ids.append(subprocess.run(["notify-send", "-p", "-e", "-t", "2000", *extra, "Volume", text], capture_output=True, text=True).stdout.strip())
+check("notify-send -r troca o aviso anterior", len(set(ids)) == 1 and ids[0].isdigit())
+wait(3)
 clear()
 
 # Tempo na tela.

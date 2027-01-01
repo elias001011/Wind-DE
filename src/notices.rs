@@ -54,6 +54,8 @@ struct Notice {
     id: u32,
     /// Nome único conferido pelo D-Bus. Ausente nos avisos internos.
     sender: Option<String>,
+    /// Nome que o programa disse ter.
+    program: String,
     /// Arquivo .desktop do aplicativo, quando dá para saber.
     app: Option<String>,
     title: String,
@@ -242,8 +244,12 @@ impl Notices {
         match method {
             "Notify" => match sender.filter(|s| s.starts_with(':')).and_then(|s| self.read(s, args)) {
                 Some((n, replaces)) => {
-                    let id = self.add(n, replaces);
-                    call.return_value(Some(&(id,).to_variant()));
+                    let me = self.clone();
+                    glib::spawn_future_local(async move {
+                        let replaces = if me.may_replace(&n, replaces).await { replaces } else { 0 };
+                        let id = me.add(n, replaces);
+                        call.return_value(Some(&(id,).to_variant()));
+                    });
                 }
                 None => bus::refuse(call, "org.freedesktop.DBus.Error.InvalidArgs", "aviso inválido"),
             },
@@ -281,6 +287,7 @@ impl Notices {
         let n = Notice {
             id: 0,
             sender: Some(sender.to_string()),
+            program: name,
             picture: picture(&hints, &icon, text("image-path").or_else(|| text("image_path")), app.as_deref()),
             app,
             title,
@@ -349,6 +356,7 @@ impl Notices {
         let n = Notice {
             id: 0,
             sender: None,
+            program: String::new(),
             app: None,
             title: title.into(),
             body: markup::escape(body),
@@ -367,8 +375,23 @@ impl Notices {
 
     // Lista.
 
+    /// Um programa só troca os próprios avisos. O `notify-send -r` é outra conexão a cada vez, então também vale trocar
+    /// o aviso de um programa de mesmo nome que já saiu do barramento. Com o dono ainda aberto, ninguém mexe.
+    async fn may_replace(&self, n: &Notice, id: u32) -> bool {
+        let old = self.list.borrow().iter().find(|o| id != 0 && o.id == id).cloned();
+        let (Some(old), Some(c)) = (old, self.bus.borrow().clone()) else { return false };
+        let Some(owner) = &old.sender else { return false };
+        if old.sender == n.sender {
+            return true;
+        }
+        let dbus = bus::object("org.freedesktop.DBus", "/org/freedesktop/DBus");
+        let here = bus::call(&c, &dbus, "org.freedesktop.DBus", "NameHasOwner", Some(&(owner,).to_variant())).await;
+        old.program == n.program && here.is_ok_and(|v| v.child_value(0).get() == Some(false))
+    }
+
+    /// `replaces` já passou por `may_replace`.
     fn add(self: &Rc<Self>, mut n: Notice, replaces: u32) -> u32 {
-        let known = replaces != 0 && n.sender.is_some() && self.list.borrow().iter().any(|o| o.id == replaces && o.sender == n.sender);
+        let known = replaces != 0 && self.list.borrow().iter().any(|o| o.id == replaces);
         n.id = if known {
             replaces
         } else {
