@@ -140,10 +140,10 @@ pub fn drawing(path: &Path) -> Option<gio::Icon> {
     Some(gio::BytesIcon::new(&glib::Bytes::from_owned(data)).upcast())
 }
 
-/// Papel de parede pode chegar a 8K, mas não deve abrir imagens arbitrariamente
+/// Papel de parede pode ser a foto inteira de um celular (50 megapixels ou mais), mas não deve abrir imagens arbitrariamente
 /// grandes, formatos demais ou arquivos especiais no processo da interface.
 const WALL_FILE: u64 = 64 << 20;
-const WALL_BYTES: u64 = 128 << 20;
+const WALL_BYTES: u64 = 512 << 20;
 
 fn wallpaper_size(w: u32, h: u32) -> bool {
     (1..=16384).contains(&w) && (1..=16384).contains(&h) && u64::from(w) * u64::from(h) * 4 <= WALL_BYTES
@@ -273,6 +273,7 @@ mod tests {
     #[test]
     fn wallpaper_and_screen_capture_sizes_are_bounded() {
         assert!(wallpaper_size(7680, 4320));
+        assert!(wallpaper_size(8160, 6120));
         assert!(!wallpaper_size(16384, 16384));
         assert!(!wallpaper_size(0, 100));
         assert!(reduce(&[0; 4], 2, 2, 100).is_none());
