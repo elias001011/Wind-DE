@@ -488,7 +488,6 @@ impl Sky {
                 line.append(&col);
             }
             let scroll = gtk::ScrolledWindow::builder()
-                .overlay_scrolling(false)
                 .child(&line)
                 .vscrollbar_policy(gtk::PolicyType::Never)
                 .focusable(true)
