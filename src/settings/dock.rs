@@ -15,7 +15,7 @@ pub fn build(app: &Rc<App>) -> gtk::Widget {
     let styles = gtk::Box::builder().spacing(px(14)).homogeneous(true).build();
     let loose = card_choice(tr("Flutuante"), &look::wallpaper(app, 200, 76), &mock(false, false));
     let full = card_choice(tr("Largura toda"), &look::wallpaper(app, 200, 76), &mock(true, false));
-    let floating = card_choice(tr("Largura toda flutuante"), &look::wallpaper(app, 200, 76), &mock(true, true));
+    let floating = card_choice(tr("Largura flutuante"), &look::wallpaper(app, 200, 76), &mock(true, true));
     full.set_group(Some(&loose));
     floating.set_group(Some(&loose));
     if bar.floating_full {

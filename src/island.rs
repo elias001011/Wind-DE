@@ -68,7 +68,7 @@ impl Tile {
         let root = gtk::Box::builder().css_classes(["tile"]).hexpand(true).build();
         let ic = Icon::new(icon, px(21));
         let title_l = ui::label(title, "tile-title");
-        let inner = gtk::Box::builder().spacing(px(9)).build();
+        let inner = gtk::Box::builder().spacing(px(8)).build();
         inner.append(&ic);
         let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         let subtitle = ui::label("", "tile-subtitle");

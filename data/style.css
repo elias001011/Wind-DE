@@ -211,12 +211,12 @@ scrolledwindow undershoot, scrolledwindow overshoot { background: none; box-shad
 
 .tile { border-radius: 99px; min-height: 48px; background-color: var(--w-up); }
 .tile.on { background-color: var(--w-accent); color: var(--w-on-accent); }
-.wind-popup .tile-main { padding: 0 4px 0 16px; border-radius: 99px; }
+.wind-popup .tile-main { padding: 0 0 0 14px; border-radius: 99px; }
 .wind-popup .tile-main:last-child { padding-right: 16px; }
 /* O realce cobre o botão inteiro, e a seta tem o círculo dela: nenhuma borda cortada no meio. */
 .wind-popup .tile:hover { background-color: var(--w-hover); }
 .wind-popup .tile.on:hover { background-color: color-mix(in srgb, var(--w-on-accent) 7%, var(--w-accent)); }
-.wind-popup .tile-more { min-width: 36px; min-height: 36px; margin: 6px; border-radius: 99px; color: var(--w-dim); }
+.wind-popup .tile-more { min-width: 32px; min-height: 32px; margin: 8px 7px 8px 0; border-radius: 99px; color: var(--w-dim); }
 .wind-popup .tile.on .tile-more { color: alpha(var(--w-on-accent), 0.7); }
 .wind-popup .tile-more:hover, .wind-popup .tile-more.open { background-color: alpha(var(--w-fg), 0.07); }
 .wind-popup .tile.on .tile-more:hover, .wind-popup .tile.on .tile-more.open { background-color: alpha(var(--w-on-accent), 0.10); }
@@ -488,7 +488,9 @@ entry.ask-field { outline: none; border: none; box-shadow: none; }
 .set-progress > trough > progress { all: unset; min-height: 6px; border-radius: 99px; background-color: var(--w-accent); }
 .set-empty { padding: 90px 0; color: var(--w-dim); }
 .set-brand { margin: 4px 4px 0; }
-.set-brand + box > .set-head:first-child, .set-part + .set-part > .set-head:first-child, .set-part + .set-part > box > .set-head:first-child { margin-top: 26px; }
+.set-alone { padding-top: 14px; }
+.set-alone > .set-note:first-child { margin-top: 0; }
+.set-note + box > .set-head:first-child, .set-brand + box > .set-head:first-child, .set-part + .set-part > .set-head:first-child, .set-part + .set-part > box > .set-head:first-child { margin-top: 26px; }
 .set-mark { min-width: 64px; min-height: 64px; border-radius: 18px; background-color: var(--w-up); }
 .set-big { font-size: 24px; font-weight: 600; }
 .wind-settings .set-row .pill-button { min-height: 42px; }
