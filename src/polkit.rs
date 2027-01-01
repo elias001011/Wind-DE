@@ -190,6 +190,16 @@ fn subject(args: &str) -> Option<String> {
                 let (login, name) = account.split_once(' ')?;
                 Some(tf!("Novo nome de {}: {}", plain(login), plain(name)))
             }
+            "admin" => match account.split_once(' ')? {
+                (login, "sim") => Some(tf!("{} vira administrador", plain(login))),
+                (login, "nao") => Some(tf!("{} deixa de ser administrador", plain(login))),
+                _ => None,
+            },
+            "apagar" => match account.split_once(' ')? {
+                (login, "guardar") => Some(tf!("Apagar a conta {}. Os arquivos ficam guardados.", plain(login))),
+                (login, "tudo") => Some(tf!("Apagar a conta {} e todos os arquivos dela", plain(login))),
+                _ => None,
+            },
             _ => None,
         };
     }

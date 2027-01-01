@@ -4381,3 +4381,51 @@ msgstr "{} to {}"
 
 msgid "Para adicionar"
 msgstr "To add"
+
+msgid "{} vira administrador"
+msgstr "{} becomes an administrator"
+
+msgid "{} deixa de ser administrador"
+msgstr "{} stops being an administrator"
+
+msgid "Apagar a conta {}. Os arquivos ficam guardados."
+msgstr "Delete the account {}. Its files are kept."
+
+msgid "Apagar a conta {} e todos os arquivos dela"
+msgstr "Delete the account {} and all its files"
+
+msgid "Apagar a conta {}"
+msgstr "Delete the account {}"
+
+msgid "Administrador"
+msgstr "Administrator"
+
+msgid "Pode instalar programas e mudar o sistema, com a própria senha."
+msgstr "Can install programs and change the system, with their own password."
+
+msgid "Apagar a conta"
+msgstr "Delete the account"
+
+msgid "Você escolhe se os arquivos dela ficam guardados."
+msgstr "You choose whether its files are kept."
+
+msgid "Apagar também todos os arquivos dela"
+msgstr "Also delete all its files"
+
+msgid "Sem marcar abaixo, a pasta pessoal fica guardada, e só o administrador abre."
+msgstr "If you don't tick below, the home folder is kept, and only the administrator can open it."
+
+msgid "Apagar esta conta?"
+msgstr "Delete this account?"
+
+msgid "precisa sobrar um administrador"
+msgstr "one administrator has to remain"
+
+msgid "a conta está em uso"
+msgstr "the account is in use"
+
+msgid "não consegui apagar a conta"
+msgstr "could not delete the account"
+
+msgid "a conta saiu, mas a pasta dela ficou em /home"
+msgstr "the account is gone, but its folder stayed in /home"

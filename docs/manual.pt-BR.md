@@ -300,7 +300,7 @@ Português e inglês, conforme o idioma do sistema. Quem usa outro idioma vê o 
 
 ### Outras contas locais
 
-Configurações → Contas permite criar uma conta comum e mudar o nome ou redefinir a senha de outra conta local; um administrador precisa autorizar cada operação. As senhas nunca passam pelos argumentos do comando. A senha de uma conta nova deve ter pelo menos oito caracteres.
+Configurações → Contas permite criar uma conta comum e mudar o nome ou redefinir a senha de outra conta local; um administrador precisa autorizar cada operação. As senhas nunca passam pelos argumentos do comando. A senha de uma conta nova deve ter pelo menos oito caracteres. Ali também se dá ou tira a permissão de administrador, e se apaga a conta: sem marcar que os arquivos vão junto, a pasta pessoal fica guardada em `/home`, com `-guardada` no nome e só para o administrador. O computador nunca fica sem um administrador com senha, e uma conta em uso não é apagada.
 
 A tela de bloqueio pode trocar para uma tela de entrada já aberta na mesma estação, quando o gerenciador de entrada oferece uma. A área de trabalho atual continua bloqueada, e a tela de entrada autentica o outro usuário. Na configuração de uma só sessão do greetd, salve o trabalho e saia da sessão antes de entrar em outra conta. A troca rápida para uma sessão nova depende do gerenciador de entrada.
 

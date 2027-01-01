@@ -40,6 +40,25 @@ pub async fn set_other_name(login: &str, name: &str) -> Result<(), String> {
     system::run(&["conta", "nome", login, name.trim()]).await
 }
 
+/// Administrador é quem está no grupo sudo, o mesmo que o instalador usa e o polkit confere.
+pub fn is_admin(login: &str) -> bool {
+    admin_in(&std::fs::read_to_string("/etc/group").unwrap_or_default(), login)
+}
+
+fn admin_in(groups: &str, login: &str) -> bool {
+    let line = groups.lines().find(|l| l.starts_with("sudo:"));
+    line.and_then(|l| l.rsplit(':').next()).is_some_and(|l| l.split(',').any(|u| u == login))
+}
+
+pub async fn set_admin(login: &str, on: bool) -> Result<(), String> {
+    system::run(&["conta", "admin", login, if on { "sim" } else { "nao" }]).await
+}
+
+/// Sem `files`, a pasta pessoal fica guardada em /home, só para o administrador.
+pub async fn delete(login: &str, files: bool) -> Result<(), String> {
+    system::run(&["conta", "apagar", login, if files { "tudo" } else { "guardar" }]).await
+}
+
 pub async fn new_password(login: &str, new: Secret, create: bool) -> Result<(), String> {
     if !good_login(login) {
         return Err(tr("Nome de usuário inválido.").into());
@@ -124,6 +143,13 @@ mod tests {
             assert!(!good_name(bad), "{bad:?}");
         }
         assert!(good_name(&"é".repeat(LONGEST)) && !good_name(&"é".repeat(LONGEST + 1)));
+    }
+
+    #[test]
+    fn who_is_admin() {
+        let g = "root:x:0:\nsudo:x:27:ana,bia\nusers:x:100:caio\n";
+        assert!(admin_in(g, "ana") && admin_in(g, "bia"));
+        assert!(!admin_in(g, "caio") && !admin_in(g, "an") && !admin_in("", "ana") && !admin_in(g, ""));
     }
 
     #[test]

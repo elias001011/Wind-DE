@@ -1,6 +1,6 @@
 //! Alto da página Contas: o nome e a senha de quem está usando o computador.
 
-use super::{Card, head, row, say};
+use super::{Card, head, row, say, switch_with};
 use crate::i18n::tr;
 use crate::secret::{self, Secret};
 use crate::ui::px;
@@ -57,16 +57,18 @@ pub fn fill(root: &gtk::Box) {
     root.append(&card.0);
 
     root.append(&head(tr("Outras contas deste computador")));
-    let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+    let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(px(10)).build();
     root.append(&list);
-    local_accounts(&list);
+    local_accounts(&list, None);
 }
 
 /// Só administradores podem mudar outras contas. Cada pedido tem sua própria autorização.
-fn local_accounts(list: &gtk::Box) {
+///
+/// `said` é o que houve com a mudança de administrador de uma conta, que aparece na linha dela.
+fn local_accounts(list: &gtk::Box, said: Option<(&str, &str)>) {
     crate::ui::clear(list);
     let card = Card::new();
-    let add = gtk::Button::builder().label(tr("Adicionar")).css_classes(["pill-button"]).build();
+    let add = gtk::Button::builder().label(tr("Adicionar")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
     let line = row(Some("user"), tr("Criar conta"), tr("Uma conta comum, com sua própria senha."), Some(add.upcast_ref()));
     let (l, w) = (list.downgrade(), line.clone());
     add.connect_clicked(move |b| {
@@ -78,7 +80,7 @@ fn local_accounts(list: &gtk::Box) {
                 && password(PasswordAction::Create(login)).await
             {
                 if let Some(l) = l.upgrade() {
-                    local_accounts(&l);
+                    local_accounts(&l, None);
                 }
             } else {
                 b.set_sensitive(true);
@@ -87,10 +89,11 @@ fn local_accounts(list: &gtk::Box) {
         });
     });
     card.add(&line);
+    list.append(&card.0);
     for a in account::others() {
         let buttons = gtk::Box::builder().spacing(px(8)).build();
-        let name = gtk::Button::builder().label(tr("Mudar o nome")).css_classes(["pill-button"]).build();
-        let passwd = gtk::Button::builder().label(tr("Mudar a senha")).css_classes(["pill-button"]).build();
+        let name = gtk::Button::builder().label(tr("Mudar o nome")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
+        let passwd = gtk::Button::builder().label(tr("Mudar a senha")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
         let title = shown(&a.login, &a.name);
         name.update_property(&[gtk::accessible::Property::Label(&tf!("Mudar o nome de {}", a.login))]);
         passwd.update_property(&[gtk::accessible::Property::Label(&tf!("Mudar a senha de {}", a.login))]);
@@ -105,7 +108,7 @@ fn local_accounts(list: &gtk::Box) {
                 if let Some(new) = dialog::name("user", tr("Mudar o nome"), tr("Nome"), &who.name, tr("Mudar"), account::good_name).await {
                     match account::set_other_name(&who.login, &new).await {
                         Ok(()) => {
-                            if let Some(l) = l.upgrade() { local_accounts(&l); }
+                            if let Some(l) = l.upgrade() { local_accounts(&l, None); }
                         }
                         Err(e) if !e.is_empty() => say(&w, &e),
                         _ => {}
@@ -114,7 +117,7 @@ fn local_accounts(list: &gtk::Box) {
                 b.set_sensitive(true);
             });
         });
-        let (w, login) = (line.clone(), a.login);
+        let (w, login, who) = (line.clone(), a.login.clone(), a.clone());
         passwd.connect_clicked(move |b| {
             let (w, login, b) = (w.clone(), login.clone(), b.clone());
             b.set_sensitive(false);
@@ -125,9 +128,50 @@ fn local_accounts(list: &gtk::Box) {
                 b.set_sensitive(true);
             });
         });
+        let card = Card::new();
         card.add(&line);
+
+        let (l, login) = (list.downgrade(), who.login.clone());
+        let hint = said.filter(|(w, _)| *w == login).map_or(tr("Pode instalar programas e mudar o sistema, com a própria senha."), |s| s.1);
+        card.add(&switch_with(Some("shield"), tr("Administrador"), hint, account::is_admin(&login), move |on| {
+            let (l, login) = (l.clone(), login.clone());
+            glib::spawn_future_local(async move {
+                let r = account::set_admin(&login, on).await;
+                // Feito, cancelado ou recusado, a lista mostra como ficou.
+                let said = r.err().filter(|e| !e.is_empty());
+                if let Some(l) = l.upgrade() {
+                    local_accounts(&l, said.as_deref().map(|e| (login.as_str(), e)));
+                }
+            });
+        }));
+
+        let b = gtk::Button::builder().label(tr("Apagar")).css_classes(["pill-button"]).valign(gtk::Align::Center).build();
+        b.update_property(&[gtk::accessible::Property::Label(&tf!("Apagar a conta {}", who.login))]);
+        let line = row(Some("trash"), tr("Apagar a conta"), tr("Você escolhe se os arquivos dela ficam guardados."), Some(b.upcast_ref()));
+        let (l, w) = (list.downgrade(), line.clone());
+        b.connect_clicked(move |b| {
+            let (l, w, b, who) = (l.clone(), w.clone(), b.clone(), who.clone());
+            glib::spawn_future_local(async move {
+                let files = gtk::CheckButton::builder().label(tr("Apagar também todos os arquivos dela")).css_classes(["ask-check"]).build();
+                let lines = [shown(&who.login, &who.name), tr("Sem marcar abaixo, a pasta pessoal fica guardada, e só o administrador abre.").into()];
+                let d = dialog::Dialog::new("wind-conta", "trash", tr("Apagar esta conta?"), &lines, Some(files.upcast_ref()), tr("Apagar"));
+                if !d.answer().await {
+                    return;
+                }
+                b.set_sensitive(false);
+                match account::delete(&who.login, files.is_active()).await {
+                    Ok(()) => {
+                        if let Some(l) = l.upgrade() { local_accounts(&l, None); }
+                    }
+                    Err(e) if !e.is_empty() => say(&w, &e),
+                    _ => {}
+                }
+                b.set_sensitive(true);
+            });
+        });
+        card.add(&line);
+        list.append(&card.0);
     }
-    list.append(&card.0);
 }
 
 #[derive(Clone)]

@@ -513,7 +513,7 @@ nome)
     usermod -c "$2$resto" "$(echo "$conta" | cut -d: -f1)" || recusar "o sistema não aceitou a mudança"
     ;;
 conta)
-    case "$2/$#" in criar/3 | senha/3 | nome/4) ;; *) recusar "pedido desconhecido" ;; esac
+    case "$2/$#" in criar/3 | senha/3 | nome/4 | admin/4 | apagar/4) ;; *) recusar "pedido desconhecido" ;; esac
     case "$3" in [a-z]*) ;; *) recusar "nome de usuário inválido" ;; esac
     case "$3" in *[!a-z0-9_-]*) recusar "nome de usuário inválido" ;; esac
     [ "${#3}" -le 32 ] || recusar "nome de usuário inválido"
@@ -559,6 +559,42 @@ conta)
         dados=$(printf %s "$conta" | cut -d: -f5)
         case "$dados" in *,*) resto=",${dados#*,}" ;; *) resto= ;; esac
         usermod -c "$4$resto" -- "$login" || recusar "o sistema não aceitou a mudança"
+        ;;
+    admin | apagar)
+        # O computador nunca fica sem quem possa mudar o sistema: sobra ao menos um administrador com senha.
+        sobra_administrador() {
+            for outro in $(awk -F: '$1 == "sudo" { gsub(",", " ", $4); print $4 }' /etc/group); do
+                [ "$outro" != "$login" ] || continue
+                [ "$(passwd -S "$outro" 2>/dev/null | awk '{print $2}')" = P ] && return 0
+            done
+            return 1
+        }
+        case "$2/$4" in
+        admin/sim) usermod -a -G sudo -- "$login" || recusar "o sistema não aceitou a mudança" ;;
+        admin/nao)
+            sobra_administrador || recusar "precisa sobrar um administrador"
+            gpasswd -d "$login" sudo || recusar "o sistema não aceitou a mudança"
+            ;;
+        apagar/guardar | apagar/tudo)
+            sobra_administrador || recusar "precisa sobrar um administrador"
+            ! pgrep -u "$uid" >/dev/null || recusar "a conta está em uso"
+            pasta=$(printf %s "$conta" | cut -d: -f6)
+            # Só a pasta pessoal de costume é mexida. Uma em outro lugar, ou um atalho, fica onde está.
+            [ "$pasta" = "/home/$login" ] && [ -d "$pasta" ] && [ ! -L "$pasta" ] || pasta=
+            if [ "$4" = tudo ] && [ -n "$pasta" ]; then
+                userdel -r -- "$login" || recusar "não consegui apagar a conta"
+            else
+                userdel -- "$login" || recusar "não consegui apagar a conta"
+                if [ -n "$pasta" ]; then
+                    # O número da conta pode ser dado a outra pessoa: a pasta guardada passa a ser só do administrador.
+                    novo="$pasta-guardada" n=2
+                    while [ -e "$novo" ] || [ -L "$novo" ]; do novo="$pasta-guardada-$n" n=$((n + 1)); done
+                    chown root:root "$pasta" && chmod 700 "$pasta" && mv -T -- "$pasta" "$novo" || recusar "a conta saiu, mas a pasta dela ficou em /home"
+                fi
+            fi
+            ;;
+        *) recusar "pedido desconhecido" ;;
+        esac
         ;;
     esac
     ;;

@@ -300,7 +300,7 @@ Portuguese and English, following the system language. Anyone using another lang
 
 ### Other local accounts
 
-Settings → Accounts can create a standard account and change the name or reset the password of another local account; an administrator must authorize every operation. Passwords are never passed in command arguments. New user passwords must have at least eight characters.
+Settings → Accounts can create a standard account and change the name or reset the password of another local account; an administrator must authorize every operation. Passwords are never passed in command arguments. New user passwords must have at least eight characters. It also gives or takes away administrator rights and deletes the account: unless you tick that the files go too, the home folder stays in `/home`, with `-guardada` in its name and only for the administrator. The computer is never left without an administrator who has a password, and an account in use is not deleted.
 
 The lock screen can switch to an already running greeter on the same seat when the display manager offers one. The current desktop stays locked, and the greeter authenticates the other user. With greetd's single-session configuration, first save your work and log out to sign into a different account. Fast switching to a new session needs display-manager support.
 
