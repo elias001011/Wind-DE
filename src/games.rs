@@ -393,6 +393,28 @@ fn allowed(groups: &str, user: &str) -> bool {
     line.and_then(|l| l.rsplit(':').next()).is_some_and(|l| l.split(',').any(|u| u == user))
 }
 
+/// O GameMode ligado à mão no painel. Quem fica registrado é a própria interface, até a pessoa desligar ou a sessão acabar.
+pub async fn hold(on: bool) -> bool {
+    let Some(c) = bus::session().await else { return false };
+    let (method, flags) = if on { ("RegisterGame", gio::DBusCallFlags::NONE) } else { ("UnregisterGame", gio::DBusCallFlags::NO_AUTO_START) };
+    let args = (std::process::id() as i32,).to_variant();
+    match c.call_future(Some(GAMEMODE), "/com/feralinteractive/GameMode", GAMEMODE, method, Some(&args), None, flags, 5000).await {
+        // Zero é "feito"; negativo é recusa.
+        Ok(r) => r.child_value(0).get() == Some(0i32),
+        Err(_) => !on,
+    }
+}
+
+/// O GameMode está ligado agora, por um jogo ou à mão? E é por nós? Só pergunta: se ele não estiver aberto, continua fechado.
+pub async fn held() -> (bool, bool) {
+    let Some(c) = bus::session().await else { return (false, false) };
+    let args = (std::process::id() as i32,).to_variant();
+    let flags = gio::DBusCallFlags::NO_AUTO_START;
+    let r = c.call_future(Some(GAMEMODE), "/com/feralinteractive/GameMode", GAMEMODE, "QueryStatus", Some(&args), None, flags, 5000).await;
+    let now: i32 = r.ok().and_then(|r| r.child_value(0).get()).unwrap_or(0);
+    (now > 0, now == 2)
+}
+
 /// Pede o desempenho máximo enquanto o processo existir. O GameMode percebe sozinho quando ele fecha.
 pub fn boost(pid: u32) {
     if !system::has("gamemoded") {

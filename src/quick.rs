@@ -50,7 +50,7 @@ pub fn image(own: &Own, size: i32, icon: impl Fn(&str) -> gtk::Widget) -> gtk::W
     }
 }
 
-fn run(own: &Own) {
+pub fn run(own: &Own) {
     match &own.run {
         Run::App(id) => {
             if let Some(a) = apps::find(id) {

@@ -40,7 +40,8 @@ const PORTABLE: &[(&str, &str)] = &[
     ("painel", "botoes"),
     ("energia", "porcentagem_ilha"),
 ];
-const TILES: &[&str] = &["internet", "bluetooth", "energia", "microfone", "aviao", "vpn", "captura"];
+/// Quantos botões o painel pode guardar, contando os atalhos da própria pessoa.
+const MOST_TILES: usize = 64;
 
 type Address = (String, String);
 type Values = BTreeMap<Address, String>;
@@ -341,7 +342,7 @@ fn valid_entry(e: &Entry) -> bool {
         ("dock", "transparencia") => value.parse::<i32>().is_ok_and(|v| config::Bar::CLEAR.contains(&v)),
         ("dock", "atalhos") => config::Quick::ALL.iter().any(|(_, id, _)| id == &value),
         ("dock", "fixados") => list(value, 128, desktop),
-        ("painel", "botoes") => list(value, TILES.len(), |k| TILES.contains(&k)),
+        ("painel", "botoes") => list(value, MOST_TILES, |k| crate::island::PANEL_TILES.contains(&k) || own_group(k)),
         _ => matches!(value, "true" | "false"),
     }
 }

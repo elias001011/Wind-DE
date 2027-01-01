@@ -4354,3 +4354,30 @@ msgstr "Offer the layouts at the top"
 
 msgid "Ao soltar uma janela na borda de cima, aparece uma lingueta com os jeitos de dividir a tela."
 msgstr "Dropping a window on the top edge shows a tab with the ways to split the screen."
+
+msgid "Os avisos vão direto para a lista"
+msgstr "Notifications go straight to the list"
+
+msgid "Tema escuro"
+msgstr "Dark theme"
+
+msgid "Desempenho máximo enquanto estiver ligado"
+msgstr "Full performance while it is on"
+
+msgid "Ligado por um jogo"
+msgstr "Turned on by a game"
+
+msgid "O GameMode não respondeu."
+msgstr "GameMode did not answer."
+
+msgid "Um app ou comando seu"
+msgstr "An app or command of yours"
+
+msgid "Criar nos atalhos"
+msgstr "Create it in Shortcuts"
+
+msgid "{} até {}"
+msgstr "{} to {}"
+
+msgid "Para adicionar"
+msgstr "To add"

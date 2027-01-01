@@ -3,9 +3,12 @@
 
 use crate::audio::{self, Audio};
 use crate::clock::{self, Clock};
+use crate::colors::Theme;
+use crate::config::Config;
 use crate::drives::{Drive, Drives};
 use crate::i18n::tr;
 use crate::icon::{self, Icon};
+use crate::keys::Own;
 use crate::level::Level;
 use crate::media::Media;
 use crate::notices::Notices;
@@ -13,7 +16,7 @@ use crate::opening::Opening;
 use crate::tray::Tray;
 use crate::ui::{self, Popup, px};
 use crate::vpn::{self, Vpn};
-use crate::{bt, bus, net, power, space};
+use crate::{apps, bt, bus, config, games, keys, net, night, power, quick, space, support, system};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
@@ -24,14 +27,21 @@ use std::time::Duration;
 const WIDTH: i32 = 396;
 /// O vão entre os botões do painel.
 const GAP: i32 = 10;
-const PANEL_TILES: [&str; 7] = ["internet", "bluetooth", "energia", "microfone", "aviao", "vpn", "captura"];
+pub const PANEL_TILES: [&str; 12] = [
+    "internet", "bluetooth", "energia", "microfone", "aviao", "vpn", "captura",
+    "nao_perturbe", "luz_noturna", "tema_escuro", "gamemode", "teclado_na_tela",
+];
+/// Os primeiros vêm de fábrica; os outros a pessoa adiciona. Depois deles, na mesma conta, vêm os atalhos dela.
+const FACTORY: usize = 7;
+const OWN: usize = PANEL_TILES.len();
 const PER_PAGE: usize = 6;
 
-fn panel_order(saved: Option<Vec<String>>) -> Vec<usize> {
-    let Some(saved) = saved else { return (0..PANEL_TILES.len()).collect() };
+fn panel_order(saved: Option<Vec<String>>, own: &[Own]) -> Vec<usize> {
+    let Some(saved) = saved else { return (0..FACTORY).collect() };
     let mut order = Vec::new();
     for key in saved {
-        if let Some(id) = PANEL_TILES.iter().position(|k| *k == key)
+        let known = PANEL_TILES.iter().position(|k| *k == key).or_else(|| own.iter().position(|o| o.group == key).map(|i| OWN + i));
+        if let Some(id) = known
             && !order.contains(&id)
         {
             order.push(id);
@@ -40,8 +50,9 @@ fn panel_order(saved: Option<Vec<String>>) -> Vec<usize> {
     order
 }
 
-fn read_panel_order() -> Vec<usize> {
-    panel_order(crate::config::read().string_list("painel", "botoes").ok().map(|list| list.iter().map(ToString::to_string).collect()))
+fn read_panel_order(own: &[Own]) -> Vec<usize> {
+    let saved = crate::config::read().string_list("painel", "botoes").ok();
+    panel_order(saved.map(|list| list.iter().map(ToString::to_string).collect()), own)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,11 +76,24 @@ struct Tile {
 
 impl Tile {
     fn new(icon: &str, title: &str, more: bool) -> Self {
-        let root = gtk::Box::builder().css_classes(["tile"]).hexpand(true).build();
         let ic = Icon::new(icon, px(21));
+        Self::with(ic.clone().upcast(), ic, title, more)
+    }
+
+    /// Um atalho da pessoa: abre um aplicativo ou roda um comando, sem estado de ligado.
+    fn own(own: &Own) -> Self {
+        let name = quick::title(own);
+        let picture = quick::image(own, px(21), |i| Icon::new(i, px(21)).upcast());
+        let tile = Self::with(picture, Icon::new("", px(21)), &name, false);
+        tile.set(false, &name);
+        tile
+    }
+
+    fn with(picture: gtk::Widget, ic: Icon, title: &str, more: bool) -> Self {
+        let root = gtk::Box::builder().css_classes(["tile"]).hexpand(true).build();
         let title_l = ui::label(title, "tile-title");
         let inner = gtk::Box::builder().spacing(px(8)).build();
-        inner.append(&ic);
+        inner.append(&picture);
         let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         let subtitle = ui::label("", "tile-subtitle");
         subtitle.set_ellipsize(gtk::pango::EllipsizeMode::End);
@@ -290,6 +314,15 @@ pub struct Island {
     edit_tiles: gtk::Button,
     tile_editor: gtk::ScrolledWindow,
     tile_list: gtk::Box,
+    t_quiet: Tile,
+    t_night: Tile,
+    t_dark: Tile,
+    t_boost: Tile,
+    t_touch: Tile,
+    /// Os atalhos da pessoa, na ordem do `wind.conf`.
+    own: RefCell<Vec<(Own, Tile)>>,
+    notices: Rc<Notices>,
+    config: Config,
     volume: Slider,
     light: Slider,
     light_how: RefCell<Option<power::Light>>,
@@ -428,7 +461,7 @@ impl Island {
         }
     }
 
-    pub fn new(app: &gtk::Application, clock: &Clock, notices: Rc<Notices>, tray: Rc<Tray>, drives: Rc<Drives>) -> Rc<Self> {
+    pub fn new(app: &gtk::Application, clock: &Clock, config: Config, notices: Rc<Notices>, tray: Rc<Tray>, drives: Rc<Drives>) -> Rc<Self> {
         let window = ui::bar(app, "wind-island");
         let shell = gtk::Box::builder().build();
         let pill = gtk::Box::builder().css_classes(["pill", "island"]).build();
@@ -612,7 +645,7 @@ impl Island {
             .overlay_scrolling(false)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
-            .max_content_height(px(260))
+            .max_content_height(px(330))
             .visible(false)
             .build();
         main.append(&tile_editor);
@@ -705,7 +738,15 @@ impl Island {
             vpns: RefCell::default(),
             page: Cell::new(""),
             shown: RefCell::default(),
-            tile_order: RefCell::new(read_panel_order()),
+            tile_order: RefCell::new(read_panel_order(&config.get().keys.own)),
+            own: RefCell::new(config.get().keys.own.iter().map(|o| (o.clone(), Tile::own(o))).collect()),
+            t_quiet: Tile::new("bell-off", tr("Não perturbe"), false),
+            t_night: Tile::new("sun", tr("Luz noturna"), false),
+            t_dark: Tile::new("moon", tr("Tema escuro"), false),
+            t_boost: Tile::new("gamepad", "GameMode", false),
+            t_touch: Tile::new("keyboard", tr("Teclado na tela"), false),
+            notices,
+            config: config.clone(),
             tile_page: Cell::default(),
             pager,
             previous_tiles,
@@ -741,6 +782,7 @@ impl Island {
         });
         me.t_shot.set(false, tr("Foto ou vídeo da tela"));
         me.wire();
+        me.wire_extras();
         let weak = Rc::downgrade(&me);
         let sound = Audio::new(false, move |s| {
             if let Some(me) = weak.upgrade() {
@@ -1241,9 +1283,11 @@ impl Island {
         self.point();
         self.tile_page.set(0);
         self.edit_panel(false);
+        self.show_extras();
         self.layout();
         // Sem Wi-Fi ou se todos os botões estiverem ocultos, outro controle recebe o teclado.
-        if !self.shown.borrow().first().is_some_and(|id| self.tiles()[*id].main.grab_focus()) {
+        let first = self.shown.borrow().first().and_then(|id| self.tile(*id));
+        if !first.is_some_and(|(_, main)| main.grab_focus()) {
             self.popup.panel.child_focus(gtk::DirectionType::TabForward);
         }
 
@@ -1302,13 +1346,151 @@ impl Island {
         (n.wifi_device && n.wifi_on) || self.bt.borrow().on
     }
 
-    fn tiles(&self) -> [&Tile; 7] {
-        [&self.t_net, &self.t_bt, &self.t_energy, &self.t_mic, &self.t_plane, &self.t_vpn, &self.t_shot]
+    fn tiles(&self) -> [&Tile; OWN] {
+        [
+            &self.t_net, &self.t_bt, &self.t_energy, &self.t_mic, &self.t_plane, &self.t_vpn, &self.t_shot,
+            &self.t_quiet, &self.t_night, &self.t_dark, &self.t_boost, &self.t_touch,
+        ]
     }
 
-    fn available_tiles(&self) -> [bool; 7] {
+    /// O botão de um número, fixo ou da pessoa: a peça inteira e a parte que se aperta.
+    fn tile(&self, id: usize) -> Option<(gtk::Box, gtk::Button)> {
+        match self.tiles().get(id) {
+            Some(t) => Some((t.root.clone(), t.main.clone())),
+            None => self.own.borrow().get(id - OWN).map(|(_, t)| (t.root.clone(), t.main.clone())),
+        }
+    }
+
+    fn available_tiles(&self) -> Vec<bool> {
         let (wifi, blue) = (self.net.borrow().wifi_device, self.bt.borrow().adapter.is_some());
-        [true, blue, self.t_energy.works.get(), self.t_mic.works.get(), wifi || blue, !self.vpns.borrow().is_empty(), true]
+        let mut all = vec![true, blue, self.t_energy.works.get(), self.t_mic.works.get(), wifi || blue, !self.vpns.borrow().is_empty(), true];
+        all.extend([true, true, true, self.t_boost.works.get(), true]);
+        all.extend(self.own.borrow().iter().map(|(o, _)| !matches!(&o.run, keys::Run::App(id) if apps::find(id).is_none())));
+        all
+    }
+
+    /// Os botões que só espelham uma preferência. O GameMode é perguntado a quem cuida dele.
+    fn show_extras(self: &Rc<Self>) {
+        let d = self.config.get();
+        self.t_quiet.set(d.quiet, tr("Os avisos vão direto para a lista"));
+        let time = |m: i32| format!("{:02}:{:02}", m / 60, m % 60);
+        let hours = tf!("{} até {}", time(d.night.from), time(d.night.to));
+        self.t_night.set(d.night.on, &hours);
+        self.t_night.name(if d.night.on { &hours } else { "" });
+        self.t_dark.set(d.look.theme.is_dark(), "");
+        self.t_touch.set(d.touch_keys, "");
+        drop(d);
+        if !games::boost_ready() {
+            self.t_boost.works.set(false);
+            return;
+        }
+        self.t_boost.works.set(true);
+        let me = self.clone();
+        glib::spawn_future_local(async move {
+            let (on, ours) = games::held().await;
+            me.show_boost(on, ours);
+        });
+    }
+
+    fn show_boost(&self, on: bool, ours: bool) {
+        self.t_boost.set(on, tr("Desempenho máximo enquanto estiver ligado"));
+        self.t_boost.name(if on && !ours { tr("Ligado por um jogo") } else { "" });
+    }
+
+    /// Grava uma preferência que outra parte da Wind aplica.
+    fn prefer(&self, group: &str, key: &str, on: bool) {
+        config::save(group, key, if on { "true" } else { "false" });
+        crate::tell("recarregar");
+    }
+
+    fn wire_extras(self: &Rc<Self>) {
+        let on = |tile: &Tile, f: fn(&Rc<Self>)| {
+            let me = Rc::downgrade(self);
+            tile.main.connect_clicked(move |_| {
+                if let Some(me) = me.upgrade() {
+                    f(&me);
+                }
+            });
+        };
+        on(&self.t_quiet, |me| {
+            me.notices.toggle_quiet();
+            me.show_extras();
+        });
+        // Os programas destes dois são baixados na página deles, na primeira vez.
+        on(&self.t_night, |me| {
+            if system::has(night::PROGRAM) {
+                me.prefer("luz_noturna", "ligada", !me.config.get().night.on);
+            } else {
+                me.popup.close();
+                crate::settings_page("tela");
+            }
+        });
+        on(&self.t_touch, |me| {
+            if system::has(support::KEYBOARD) {
+                me.prefer("acessibilidade", "teclado_na_tela", !me.config.get().touch_keys);
+            } else {
+                me.popup.close();
+                crate::settings_page("acessibilidade");
+            }
+        });
+        on(&self.t_dark, |me| {
+            let theme = me.config.get().look.theme;
+            if theme.is_dark() {
+                // No claro a escolha do preto não aparece, e não pode se perder.
+                let black = theme == Theme::Dark { black: true };
+                config::save("aparencia", "preto_absoluto", if black { "true" } else { "false" });
+            }
+            config::save("aparencia", "tema", if theme.is_dark() { "claro" } else { "escuro" });
+            crate::tell("recarregar");
+        });
+        on(&self.t_boost, |me| {
+            let me = me.clone();
+            glib::spawn_future_local(async move {
+                let (_, ours) = games::held().await;
+                if !games::hold(!ours).await {
+                    me.say_note(tr("O GameMode não respondeu."));
+                }
+                let (on, ours) = games::held().await;
+                me.show_boost(on, ours);
+            });
+        });
+        self.wire_own();
+    }
+
+    fn wire_own(self: &Rc<Self>) {
+        for (own, tile) in self.own.borrow().iter() {
+            let (me, own) = (Rc::downgrade(self), own.clone());
+            tile.main.connect_clicked(move |_| {
+                if let Some(me) = me.upgrade() {
+                    me.popup.close();
+                    quick::run(&own);
+                }
+            });
+        }
+    }
+
+    fn say_note(&self, text: &str) {
+        self.note.set_label(text);
+        self.note.set_visible(!text.is_empty());
+    }
+
+    /// O `wind.conf` mudou: a ordem dos botões e, se for o caso, os atalhos da pessoa.
+    fn read_order(self: &Rc<Self>) {
+        let now = self.config.get().keys.own.clone();
+        let same = self.own.borrow().iter().map(|(o, _)| o).eq(now.iter());
+        let order = read_panel_order(&now);
+        if same && *self.tile_order.borrow() == order {
+            return;
+        }
+        if !same {
+            ui::clear(&self.grid);
+            self.shown.borrow_mut().clear();
+            self.own.replace(now.iter().map(|o| (o.clone(), Tile::own(o))).collect());
+            self.wire_own();
+        }
+        self.tile_order.replace(order);
+        self.layout();
+        self.fill_tile_editor(None);
     }
 
     /// Mostra só os botões escolhidos que têm o que controlar neste computador.
@@ -1344,10 +1526,16 @@ impl Island {
             }
         }
         let net = if now.contains(&5) { vec![&self.p_wifi] } else { vec![&self.p_wifi, &self.p_vpn] };
-        let pages = [net, vec![&self.p_bt], vec![&self.p_energy], vec![], vec![], vec![&self.p_vpn], vec![]];
-        let tiles = self.tiles();
-        for t in tiles {
-            t.root.unparent_from_box();
+        let pages = |id: usize| match id {
+            0 => net.clone(),
+            1 => vec![&self.p_bt],
+            2 => vec![&self.p_energy],
+            5 => vec![&self.p_vpn],
+            _ => vec![],
+        };
+        let tile = |id: usize| self.tile(id).map(|(root, _)| root);
+        for t in (0..available.len()).filter_map(tile) {
+            t.unparent_from_box();
         }
         for p in [&self.p_wifi, &self.p_bt, &self.p_energy, &self.p_vpn] {
             p.root.unparent_from_box();
@@ -1355,9 +1543,9 @@ impl Island {
         ui::clear(&self.grid);
         for pair in now.chunks(2) {
             let row = gtk::Box::builder().homogeneous(true).spacing(px(GAP)).margin_top(px(GAP)).build();
-            pair.iter().for_each(|&id| row.append(&tiles[id].root));
+            pair.iter().filter_map(|&id| tile(id)).for_each(|t| row.append(&t));
             self.grid.append(&row);
-            pair.iter().flat_map(|&id| pages[id].iter()).for_each(|p| self.grid.append(&p.root));
+            pair.iter().flat_map(|&id| pages(id)).for_each(|p| self.grid.append(&p.root));
         }
         self.shown.replace(now);
     }
@@ -1385,11 +1573,22 @@ impl Island {
         let order = self.tile_order.borrow().clone();
         let available = self.available_tiles();
         let selected: Vec<usize> = order.iter().copied().filter(|&id| available[id]).collect();
-        let others = (0..PANEL_TILES.len()).filter(|&id| available[id] && !selected.contains(&id));
-        let names = [tr("Internet"), "Bluetooth", tr("Energia"), tr("Microfone"), tr("Modo avião"), "VPN", tr("Capturar")];
-        for id in selected.iter().copied().chain(others) {
+        let others = (0..available.len()).filter(|&id| available[id] && !selected.contains(&id));
+        let mut names: Vec<String> = [tr("Internet"), "Bluetooth", tr("Energia"), tr("Microfone"), tr("Modo avião"), "VPN", tr("Capturar")]
+            .into_iter()
+            .chain([tr("Não perturbe"), tr("Luz noturna"), tr("Tema escuro"), "GameMode", tr("Teclado na tela")])
+            .map(String::from)
+            .collect();
+        names.extend(self.own.borrow().iter().map(|(o, _)| quick::title(o)));
+        let count = selected.len();
+        for (n, id) in selected.iter().copied().chain(others).enumerate() {
+            if n == count {
+                let title = ui::label(tr("Para adicionar"), "group");
+                title.set_margin_top(px(if count > 0 { 10 } else { 0 }));
+                self.tile_list.append(&title);
+            }
             let row = gtk::Box::builder().spacing(px(6)).css_classes(["tile-edit-row"]).build();
-            let name = ui::label(names[id], "tile-title");
+            let name = ui::label(&names[id], "tile-title");
             name.set_hexpand(true);
             row.append(&name);
             if let Some(at) = selected.iter().position(|&i| i == id) {
@@ -1443,6 +1642,19 @@ impl Island {
             row.append(&b);
             self.tile_list.append(&row);
         }
+        // Os da pessoa são os atalhos dela: um lugar só para criar, e servem também ao teclado e ao botão de atalhos.
+        let row = gtk::Box::builder().spacing(px(6)).css_classes(["tile-edit-row"]).build();
+        let name = ui::label(tr("Um app ou comando seu"), "tile-title");
+        name.set_hexpand(true);
+        row.append(&name);
+        let new = ui::icon_button("next", px(16), tr("Criar nos atalhos"), "round");
+        let popup = self.popup.clone();
+        new.connect_clicked(move |_| {
+            popup.close();
+            crate::settings_page("atalhos");
+        });
+        row.append(&new);
+        self.tile_list.append(&row);
         if let Some(button) = focus_to {
             button.grab_focus();
         } else if focus.is_some() {
@@ -1451,7 +1663,10 @@ impl Island {
     }
 
     fn save_tile_order(self: &Rc<Self>, focus: (usize, EditorAction)) {
-        let keys = self.tile_order.borrow().iter().map(|&id| PANEL_TILES[id].to_string()).collect::<Vec<_>>();
+        let own = self.own.borrow();
+        let key = |&id: &usize| PANEL_TILES.get(id).map(|k| k.to_string()).or_else(|| own.get(id - OWN).map(|(o, _)| o.group.clone()));
+        let keys = self.tile_order.borrow().iter().filter_map(key).collect::<Vec<_>>();
+        drop(own);
         crate::config::save("painel", "botoes", &crate::config::join(&keys));
         self.layout();
         // Espera o clique terminar antes de substituir a linha em que ele aconteceu.
@@ -1688,7 +1903,7 @@ impl Island {
         self.pill.set_orientation(axis);
         self.line.set_orientation(axis);
         self.battery_group.set_orientation(axis);
-        self.preferences_changed();
+        self.show_percent();
         self.line.set_spacing(ui::bar_px(13));
         // Os ícones ficam de um lado e a hora do outro.
         let (start, top) = if axis == gtk::Orientation::Vertical { (0, 4) } else { (22, 0) };
@@ -1699,7 +1914,13 @@ impl Island {
     }
 
     /// Preferências que afetam a ilha sem precisar refazer toda a barra.
-    pub fn preferences_changed(&self) {
+    pub fn preferences_changed(self: &Rc<Self>) {
+        self.read_order();
+        self.show_extras();
+        self.show_percent();
+    }
+
+    fn show_percent(&self) {
         let show = crate::config::text("energia", "porcentagem_ilha").as_deref() == Some("true");
         if self.battery_text.get_visible() != show {
             self.battery_text.set_visible(show);
@@ -2270,8 +2491,11 @@ mod panel_order_tests {
 
     #[test]
     fn order_is_backward_compatible_and_ignores_unknown_or_duplicate_keys() {
-        assert_eq!(panel_order(None), (0..7).collect::<Vec<_>>());
-        assert!(panel_order(Some(Vec::new())).is_empty());
-        assert_eq!(panel_order(Some(["captura", "internet", "unknown", "captura"].map(String::from).to_vec())), [6, 0]);
+        let own = |n: u32| Own { group: format!("atalho {n}"), keys: keys::NONE.into(), run: keys::Run::Command("true".into()), name: None, icon: None, quick: false };
+        let own = [own(1), own(4)];
+        assert_eq!(panel_order(None, &own), (0..7).collect::<Vec<_>>());
+        assert!(panel_order(Some(Vec::new()), &own).is_empty());
+        let saved = ["captura", "internet", "unknown", "captura", "atalho 4", "gamemode", "atalho 9"].map(String::from).to_vec();
+        assert_eq!(panel_order(Some(saved), &own), [6, 0, OWN + 1, 10]);
     }
 }

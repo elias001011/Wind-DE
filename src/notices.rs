@@ -208,6 +208,11 @@ impl Notices {
         me
     }
 
+    /// O mesmo que a chave no fim da lista.
+    pub fn toggle_quiet(&self) {
+        self.quiet.set_active(!self.quiet.is_active());
+    }
+
     /// `f` recebe se há algo novo e se o "não perturbe" está ligado.
     pub fn on_state(&self, f: impl Fn(bool, bool) + 'static) {
         *self.on_state.borrow_mut() = Some(Box::new(f));

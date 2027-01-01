@@ -465,7 +465,7 @@ fn start(app: &gtk::Application) {
     }
     let schedule = updates::Schedule::new(config.clone(), notices.clone(), dock.clone());
     let rules = energy::Rules::start(config.clone(), screen.clone(), notices.clone());
-    let island = island::Island::new(app, &clock, notices.clone(), tray::Tray::new(app), drives::Drives::new(notices.clone()));
+    let island = island::Island::new(app, &clock, config.clone(), notices.clone(), tray::Tray::new(app), drives::Drives::new(notices.clone()));
     let recorder = record::Recorder::new(app, notices.clone());
     let quick = quick::QuickKeys::new(app, config.clone());
     let bars = bars::Bars::new(app, dock.clone(), island.clone(), quick.clone(), recorder.pill.clone(), screen.clone());
