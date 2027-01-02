@@ -3,8 +3,9 @@
 set -e
 cd "$(dirname "$0")"
 [ -n "$WIND_BIN" ] || cargo build --release --locked
-# "0.7.0-beta.1" vira "0.7.0~beta.1", que o apt entende como anterior à 0.7.0.
-version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr - '~')
+# "0.7.0-beta.1" vira "0.7.0~beta.1", que o apt entende como anterior à 0.7.0. SUFIXO="~teste" faz o mesmo com a versão
+# que já está no Cargo.toml, para a ISO de teste do Wind OS.
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1 | tr - '~')$SUFIXO
 arch=$(dpkg --print-architecture)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
